@@ -2,8 +2,9 @@
 import { computed, ref } from 'vue';
 import { useConfirm } from 'primevue/useconfirm';
 import Button from 'primevue/button';
-import MentionTextarea from '@/components/common/MentionTextarea.vue';
-import RichText from '@/components/common/RichText.vue';
+import MarkdownEditor from '@/components/common/MarkdownEditor.vue';
+import DocPreview from '@/components/docs/DocPreview.vue';
+import { useTicketImages } from '@/composables/useTicketImages';
 import type { CommentDTO } from '@shared/types';
 import UserAvatar from '@/components/common/UserAvatar.vue';
 import { useAuthStore } from '@/stores/auth';
@@ -29,6 +30,7 @@ const replying = ref(false);
 const editing = ref(false);
 const draft = ref('');
 const saving = ref(false);
+const { images, pending } = useTicketImages(() => props.comment.ticketId, draft);
 
 const author = computed(() => (props.comment.userId ? project.usersById.get(props.comment.userId) : undefined));
 const replies = computed(() => props.childrenByParent.get(props.comment.id) ?? []);
@@ -49,6 +51,7 @@ function startEdit(): void {
 
 async function saveEdit(): Promise<void> {
   const body = draft.value.trim();
+  if (pending.value > 0) return;
   if (!body || body === props.comment.body) {
     editing.value = false;
     return;
@@ -96,13 +99,14 @@ function askDelete(): void {
 
       <p v-if="comment.deleted" class="body muted"><em>{{ $t('Message supprimé') }}</em></p>
       <div v-else-if="editing" class="edit">
-        <MentionTextarea v-model="draft" auto-resize rows="2" maxlength="5000" fluid autofocus @keydown.ctrl.enter="saveEdit" @keydown.esc="editing = false" />
+        <MarkdownEditor v-model="draft" :images="images" auto-resize rows="2" maxlength="5000" fluid autofocus @keydown.ctrl.enter.prevent="saveEdit" @keydown.meta.enter.prevent="saveEdit" @escape="editing = false" />
         <div class="row">
-          <Button :label="$t('Enregistrer')" size="small" :loading="saving" @click="saveEdit" />
+          <Button :label="$t('Enregistrer')" size="small" :loading="saving || pending > 0" @click="saveEdit" />
           <Button :label="$t('Annuler')" size="small" severity="secondary" text @click="editing = false" />
         </div>
       </div>
-      <p v-else class="body"><RichText :text="comment.body" /></p>
+      <!-- Rendu de la documentation, comme la description du ticket (titres repliés retenus par commentaire). -->
+      <DocPreview v-else class="body" :text="comment.body" :nodes="[]" note-path="" :users="[]" obsidian standalone :fold-key="`comment:${comment.id}`" />
 
       <div v-if="!editing && (canReply || canEdit || canDelete)" class="actions">
         <button v-if="canReply" type="button" class="link" @click="replying = !replying"><i class="pi pi-reply"></i> {{ $t('Répondre') }}</button>
@@ -146,7 +150,6 @@ function askDelete(): void {
 }
 .body {
   margin: 0.15rem 0 0;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .actions {

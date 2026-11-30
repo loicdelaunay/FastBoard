@@ -2,15 +2,10 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
-import { attachmentMarkdown } from '@shared/attachmentMarkdown';
 import MarkdownEditor from '@/components/common/MarkdownEditor.vue';
 import DocPreview from '@/components/docs/DocPreview.vue';
-import type { MarkdownImageSupport } from '@/components/common/markdownImages';
 import { claimFiles, droppedFiles, hasFiles } from '@/composables/useFileDrop';
-import { t } from '@/i18n';
-import { useProjectStore } from '@/stores/project';
-import { attachmentUrl, isImageAttachment } from '@/utils/files';
-import { notifyError } from '@/utils/notify';
+import { useTicketImages } from '@/composables/useTicketImages';
 
 /**
  * Description d'un ticket en Markdown : affichage mis en forme, édition au clic avec barre d'outils, et mode plein
@@ -19,7 +14,6 @@ import { notifyError } from '@/utils/notify';
  */
 const props = defineProps<{ ticketId: number; value: string; editable: boolean }>();
 const emit = defineEmits<{ save: [value: string] }>();
-const project = useProjectStore();
 
 const draft = ref(props.value);
 /** Titres repliés de la description, retenus sur l'appareil pour chaque ticket. */
@@ -72,46 +66,21 @@ function closeFullscreen(): void {
 
 // --- Images : jointes au ticket, affichées dans le texte -------------------------------------------------------------
 
-const canAttach = computed(() => props.editable && project.can('attachment.create') && !project.archived && project.fieldOn('attachments'));
-const pending = ref(0);
-
-/** Remplace un repère « Envoi… » par le Markdown final (ou le retire). */
-function settle(token: string, markdown: string): void {
-  draft.value = markdown ? draft.value.replace(token, markdown) : draft.value.replace(`${token}\n`, '').replace(token, '');
-  pending.value -= 1;
+const { images, pending } = useTicketImages(
+  () => props.ticketId,
+  draft,
   // Le champ a été quitté pendant l'envoi : le texte s'enregistre maintenant, avec l'image.
-  if (!editing.value && !fullscreen.value) saveDraft();
-}
-
-const images = computed<MarkdownImageSupport | undefined>(() =>
-  canAttach.value
-    ? {
-        emptyText: t('Aucune image jointe à ce ticket : importez-en une.'),
-        choices: () =>
-          (project.attachments[props.ticketId] ?? [])
-            .filter((attachment) => attachment.kind === 'file' && isImageAttachment(attachment))
-            .map((attachment) => ({ key: String(attachment.id), name: attachment.name, thumb: attachmentUrl(attachment, true), markdown: attachmentMarkdown(attachment, true) })),
-        upload: (file, token) => {
-          pending.value += 1;
-          project
-            .addAttachment(props.ticketId, file)
-            .then((attachment) => settle(token, attachmentMarkdown(attachment, attachment.kind === 'file' && isImageAttachment(attachment))))
-            .catch((error) => {
-              settle(token, '');
-              notifyError(error, t('Envoi impossible'));
-            });
-        },
-      }
-    : undefined,
+  () => !editing.value && !fullscreen.value && saveDraft(),
 );
+const canAttachHere = computed(() => props.editable && images.value !== undefined);
 
 /** Fichiers lâchés sur la description affichée : elle passe en édition, et ils s'ajoutent à la fin. */
 function onViewDragOver(event: DragEvent): void {
-  if (!images.value || !hasFiles(event)) return;
+  if (!canAttachHere.value || !hasFiles(event)) return;
   event.preventDefault();
 }
 function onViewDrop(event: DragEvent): void {
-  if (!images.value || !hasFiles(event)) return;
+  if (!canAttachHere.value || !hasFiles(event)) return;
   event.preventDefault();
   claimFiles(event);
   const files = droppedFiles(event);
@@ -132,7 +101,7 @@ function onViewDrop(event: DragEvent): void {
         :id="`ticket-description-${ticketId}`"
         ref="editor"
         v-model="draft"
-        :images="images"
+        :images="editable ? images : undefined"
         rows="6"
         auto-resize
         maxlength="20000"
@@ -140,7 +109,7 @@ function onViewDrop(event: DragEvent): void {
         @blur="commit"
         @escape="cancel"
       />
-      <small class="muted hint">{{ $t('Markdown comme dans la documentation : **gras**, ==surlignage==, listes, tableaux, `code`, $formule$, ```mermaid, encadrés > [!note], propriétés --- en tête. Échap annule, cliquer ailleurs enregistre.') }}<template v-if="images">{{ ` ${$t('Collez ou glissez une image pour l’insérer au curseur.')}` }}</template></small>
+      <small class="muted hint">{{ $t('Markdown comme dans la documentation : **gras**, ==surlignage==, listes, tableaux, `code`, $formule$, ```mermaid, encadrés > [!note], propriétés --- en tête. Échap annule, cliquer ailleurs enregistre.') }}<template v-if="canAttachHere">{{ ` ${$t('Collez ou glissez une image pour l’insérer au curseur.')}` }}</template></small>
     </template>
     <div
       v-else
@@ -149,7 +118,7 @@ function onViewDrop(event: DragEvent): void {
       :tabindex="editable ? 0 : -1"
       :role="editable ? 'button' : undefined"
       :aria-label="editable ? $t('Modifier la description') : undefined"
-      :data-image-drop="images ? '' : undefined"
+      :data-image-drop="canAttachHere ? '' : undefined"
       @click="startEdit"
       @keydown.enter.self.prevent="startEdit()"
       @dragover="onViewDragOver"
@@ -169,7 +138,7 @@ function onViewDrop(event: DragEvent): void {
       @hide="closeFullscreen"
     >
       <div class="split" :class="{ single: !editable }">
-        <MarkdownEditor v-if="editable" ref="bigEditor" v-model="draft" :images="images" maxlength="20000" class="big-editor" :placeholder="$t('Markdown, @ pour mentionner')" @escape="fullscreen = false" />
+        <MarkdownEditor v-if="editable" ref="bigEditor" v-model="draft" :images="editable ? images : undefined" maxlength="20000" class="big-editor" :placeholder="$t('Markdown, @ pour mentionner')" @escape="fullscreen = false" />
         <div class="preview">
           <DocPreview v-if="draft.trim()" :text="draft" :nodes="[]" note-path="" :users="[]" obsidian standalone :fold-key="foldKey" />
           <p v-else class="muted">{{ $t('Aucune description.') }}</p>

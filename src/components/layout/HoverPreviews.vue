@@ -143,6 +143,8 @@ function openBoard(): void {
 const allComments = computed(() => (content.value?.kind === 'comments' ? content.value.comments.filter((comment) => !comment.deleted) : []));
 const comments = computed(() => allComments.value.slice(-COMMENTS_SHOWN));
 const hiddenCount = computed(() => allComments.value.length - comments.value.length);
+/** Un commentaire en aperçu : ses images (Markdown) réduites à leur nom, le reste tel quel. */
+const commentText = (body: string): string => body.replace(/!\[([^\]]*)\]\([^)]*\)/g, (_all, name: string) => `🖼 ${name || 'image'}`);
 const userOf = (id: number | null): UserSummaryDTO | undefined => (id === null ? undefined : project.usersById.get(id));
 
 function openTicket(): void {
@@ -194,7 +196,7 @@ function openTicket(): void {
               <strong class="truncate">{{ userOf(comment.userId)?.name ?? $t('Ancien compte') }}</strong>
               <span class="muted small when">{{ formatRelative(comment.createdAt) }}</span>
             </header>
-            <RichText class="body" :text="comment.body" />
+            <RichText class="body" :text="commentText(comment.body)" />
           </li>
         </ul>
       </template>

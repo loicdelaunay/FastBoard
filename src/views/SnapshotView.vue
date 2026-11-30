@@ -13,7 +13,6 @@ import type { AttachmentDTO, CategoryDTO, CommentDTO, DeliveryDTO, PriorityDTO, 
 import { api } from '@/api';
 import { ApiError } from '@/api/http';
 import BoardCanvas from '@/components/boards/BoardCanvas.vue';
-import MarkdownView from '@/components/common/MarkdownView.vue';
 import DocPreview from '@/components/docs/DocPreview.vue';
 import { t } from '@/i18n';
 import { connection } from '@/offline/connection';
@@ -407,7 +406,7 @@ const attachmentUrl = (attachment: AttachmentDTO, download = false): string | nu
             <p class="muted small">
               <strong>{{ personName(comment.userId) }}</strong> · <span v-tooltip.top="formatDateTime(comment.createdAt)">{{ formatRelative(comment.createdAt) }}</span>
             </p>
-            <MarkdownView :text="comment.body" :resolver="projectResolver" />
+            <DocPreview :text="comment.body" :nodes="[]" note-path="" :users="[]" obsidian standalone :mention-resolver="projectResolver" :fold-key="`snapshot-comment:${comment.id}`" />
           </div>
         </aside>
       </template>
