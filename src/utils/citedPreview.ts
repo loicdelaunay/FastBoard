@@ -1,5 +1,17 @@
 import { lineCited, type LineRange } from '@shared/citations';
-import { markdownBlocks } from '@/utils/markdown';
+import { propertyBlocks } from '@shared/docProperties';
+import { markdownBlocks, type MarkdownBlock } from '@/utils/markdown';
+
+/**
+ * Un bloc de propriétés (---…---) est rendu en un seul tableau ; le Markdown, lui, y voit des traits et des titres
+ * soulignés. Sans cette fusion, les blocs ne correspondent plus aux éléments rendus et seuls les titres sont numérotés.
+ */
+function withPropertyBlocks(text: string, blocks: MarkdownBlock[]): MarkdownBlock[] {
+  const properties = propertyBlocks(text);
+  if (!properties.length) return blocks;
+  const inside = (block: MarkdownBlock) => properties.some((entry) => block.from < entry.to && block.to > entry.from);
+  return [...properties.map((entry): MarkdownBlock => ({ from: entry.from, to: entry.to, type: 'frontmatter' })), ...blocks.filter((block) => !inside(block))].sort((a, b) => a.from - b.from);
+}
 
 /**
  * Lignes citées d'une note, en lecture : les blocs rendus qui les contiennent sont surlignés (classe `md-cited`). Au
@@ -90,7 +102,7 @@ function codeBands(element: HTMLElement, source: string, first: number, last: nu
 
 export function markCitedBlocks(root: HTMLElement, text: string, obsidian: boolean, ranges: readonly LineRange[]): HTMLElement[] {
   clearCitedBlocks(root);
-  const blocks = markdownBlocks(text, obsidian);
+  const blocks = withPropertyBlocks(text, markdownBlocks(text, obsidian));
   const elements = [...root.children] as HTMLElement[];
   if (!blocks.length || blocks.length !== elements.length) return [];
   const lineAt = lineCounter(text);
@@ -139,7 +151,7 @@ export function clearPreviewLines(root: HTMLElement): void {
 export function numberPreviewLines(root: HTMLElement, text: string, obsidian: boolean, headings: readonly number[]): void {
   clearPreviewLines(root);
   root.classList.add('md-numbered');
-  const blocks = markdownBlocks(text, obsidian);
+  const blocks = withPropertyBlocks(text, markdownBlocks(text, obsidian));
   const elements = [...root.children] as HTMLElement[];
   if (!blocks.length || blocks.length !== elements.length) {
     const rendered = [...root.querySelectorAll<HTMLElement>(':scope > :is(h1, h2, h3, h4, h5, h6)')];
@@ -197,13 +209,19 @@ function alignPreviewNumbers(root: HTMLElement): void {
     const after = getComputedStyle(element, '::after');
     const lineHeight = parseFloat(after.lineHeight);
     if (!Number.isFinite(lineHeight)) continue;
-    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, { acceptNode: (node) => (node.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
+    // Première ligne de texte visible ; à défaut (une liste déroulante, un champ), le premier contrôle.
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, { acceptNode: (node) => (node.textContent?.trim() && !node.parentElement?.closest('select, option, textarea') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
     const node = walker.nextNode();
-    if (!node) continue;
-    const start = (node.textContent ?? '').search(/\S/);
-    range.setStart(node, start);
-    range.setEnd(node, start + 1);
-    const rect = [...range.getClientRects()].find((entry) => entry.height > 0);
+    let rect: DOMRect | undefined;
+    if (node) {
+      const start = (node.textContent ?? '').search(/\S/);
+      range.setStart(node, start);
+      range.setEnd(node, start + 1);
+      rect = [...range.getClientRects()].find((entry) => entry.height > 0);
+    }
+    // Un composant (Meta Bind) en tête de ligne : le numéro se centre sur lui (sa barre au survol, cachée, ne compte pas).
+    const control = [...element.querySelectorAll<HTMLElement>('.mb-field, select, input, textarea')].map((entry) => entry.getBoundingClientRect()).find((entry) => entry.height > 0);
+    if (control && (!rect || control.top < rect.top)) rect = control;
     if (!rect) continue;
     const top = (rect.top + rect.bottom) / 2 - element.getBoundingClientRect().top - lineHeight / 2;
     element.style.setProperty('--md-line-top', `${Math.round(top * 2) / 2}px`);

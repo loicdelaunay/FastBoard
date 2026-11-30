@@ -46,7 +46,7 @@ function fieldHtml(field: MetaBindField, source: string, values: ReadonlyMap<str
       return wrap(`<input class="mb-input mb-number-input" type="number" step="any" value="${escapeHtml(asText(value))}" placeholder="${placeholder}"${off}>`);
     case 'textArea':
     case 'editor':
-      return wrap(`<textarea class="mb-input mb-textarea" rows="3" placeholder="${placeholder}"${off}>${escapeHtml(asText(value))}</textarea>`, ' mb-block');
+      return wrap(`<textarea class="mb-input mb-textarea" rows="2" placeholder="${placeholder}"${off}>${escapeHtml(asText(value))}</textarea>`, ' mb-block');
     case 'slider': {
       const min = asNumber(argument(field, 'minValue', '0'), 0);
       const max = asNumber(argument(field, 'maxValue', '100'), 100);

@@ -620,12 +620,16 @@ function onClick(event: MouseEvent): void {
 .mb-field.mb-block {
   display: flex;
   flex-wrap: wrap;
-  margin: 0.15rem 0;
+}
+/* Un composant en bloc occupe déjà sa ligne : le retour à la ligne qui le suit en ajouterait une vide. */
+.mb-field.mb-block + br {
+  display: none;
 }
 .mb-input {
   min-width: 7rem;
   max-width: 100%;
-  padding: 0.15rem 0.45rem;
+  padding: 0.05rem 0.4rem;
+  line-height: 1.35;
   border: 1px solid var(--fb-border);
   border-radius: 6px;
   background: var(--fb-panel);
@@ -652,8 +656,8 @@ function onClick(event: MouseEvent): void {
 }
 .mb-toggle {
   position: relative;
-  width: 2.3rem;
-  height: 1.3rem;
+  width: 2rem;
+  height: 1.1rem;
   padding: 0;
   border: none;
   border-radius: 999px;
@@ -668,15 +672,15 @@ function onClick(event: MouseEvent): void {
   position: absolute;
   top: 0.15rem;
   left: 0.15rem;
-  width: 1rem;
-  height: 1rem;
+  width: 0.8rem;
+  height: 0.8rem;
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
   transition: transform 0.15s;
 }
 .mb-toggle[aria-checked='true'] .mb-knob {
-  transform: translateX(1rem);
+  transform: translateX(0.9rem);
 }
 .mb-range {
   width: 11rem;
@@ -700,7 +704,7 @@ function onClick(event: MouseEvent): void {
   position: relative;
   display: block;
   flex: 1;
-  height: 0.9rem;
+  height: 0.6rem;
   overflow: hidden;
   border-radius: 999px;
   background: color-mix(in srgb, var(--fb-text) 10%, transparent);
@@ -722,7 +726,7 @@ function onClick(event: MouseEvent): void {
   text-align: right;
 }
 .mb-option {
-  padding: 0.2rem 0.7rem;
+  padding: 0.05rem 0.6rem;
   border: 1px solid var(--fb-border);
   border-radius: 999px;
   background: transparent;
@@ -787,7 +791,7 @@ function onClick(event: MouseEvent): void {
   color: #fcd34d;
 }
 .mb-button {
-  padding: 0.3rem 0.95rem;
+  padding: 0.15rem 0.8rem;
   border: 1px solid var(--fb-border);
   border-radius: 6px;
   background: var(--fb-panel);
@@ -815,7 +819,7 @@ function onClick(event: MouseEvent): void {
   color: var(--fb-accent);
 }
 .md-meta-bind {
-  margin: 0.4rem 0 0.8rem;
+  margin: 0.2rem 0 0.4rem;
 }
 .mb-line + .mb-line {
   margin-top: 0.35rem;

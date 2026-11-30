@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.47.0';
+export const APP_VERSION = '2.47.1';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,15 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.47.1',
+    date: '2026-11-30',
+    changes: [
+      { category: 'Correction', text: 'Composant ajouté sur une ligne qui ne contient que des espaces : les espaces sont retirés (quatre espaces en début de ligne en faisaient un bloc de code).' },
+      { category: 'Correction', text: 'Numéros de ligne en « Lecture et écriture » : ils ne glissent plus d’une ligne après un bloc de propriétés, dont la marge échappait à la mesure de l’éditeur ; en Lecture, une note avec des propriétés est de nouveau numérotée bloc par bloc, et le numéro se centre sur un composant en tête de ligne.' },
+      { category: 'Amélioration', text: 'Composants plus compacts (marges et hauteurs réduites), sans ligne vide en trop après un composant en bloc.' },
+    ],
+  },
   {
     version: '2.47.0',
     date: '2026-11-30',

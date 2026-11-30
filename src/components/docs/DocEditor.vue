@@ -544,13 +544,23 @@ function insertComponent(result: ComponentInsert): void {
   const { state } = view;
   let at = Math.min(componentAt, state.doc.length);
   const line = state.doc.lineAt(at);
+  // Début de la partie remplacée : les espaces seuls avant le curseur sur sa ligne partent (quatre espaces en début de
+  // ligne en feraient un bloc de code, et le champ ne s'afficherait pas).
+  let from = at;
   let insert = result.text;
   if (result.block) {
-    // Un bouton est un bloc : après la ligne du curseur, séparé par une ligne vide.
-    at = line.to;
-    const before = state.sliceDoc(0, at);
-    const lead = !before || /\n\s*\n$/.test(before) ? '' : /\n$/.test(before) || !line.text.trim() ? '\n' : '\n\n';
-    insert = `${lead}${result.text}\n`;
+    // Un bouton est un bloc : sur la ligne du curseur si elle est vide (espaces compris), sinon après elle, séparé par
+    // une ligne vide.
+    if (!line.text.trim()) {
+      from = line.from;
+      at = line.to;
+      const before = state.sliceDoc(0, from);
+      insert = `${!before || /\n\s*\n$/.test(before) || /\n$/.test(before) ? '' : '\n'}${result.text}`;
+    } else {
+      at = line.to;
+      from = at;
+      insert = `\n\n${result.text}\n`;
+    }
   } else {
     // Jamais au milieu d'un code en ligne (un autre champ) : juste après lui.
     const offset = at - line.from;
@@ -559,11 +569,13 @@ function insertComponent(result: ComponentInsert): void {
       const close = line.text.indexOf('`', offset);
       at = close < 0 ? line.to : line.from + close + 1;
     }
-    if (at > line.from && !/\s$/.test(state.sliceDoc(at - 1, at))) insert = ` ${insert}`;
+    from = at;
+    if (at > line.from && !line.text.slice(0, at - line.from).trim()) from = line.from;
+    else if (at > line.from && !/\s$/.test(state.sliceDoc(at - 1, at))) insert = ` ${insert}`;
   }
   const changes = [];
   if (result.property) changes.push(setPropertyChange(state.doc.toString(), result.property.key, result.property.value));
-  changes.push({ from: at, insert });
+  changes.push({ from, to: at, insert });
   const changeSet = state.changes(changes);
   view.dispatch({ changes: changeSet, selection: { anchor: changeSet.mapPos(at, 1) }, userEvent: 'input' });
   view.focus();
@@ -1383,7 +1395,9 @@ onMounted(() => {
                 '.cm-lp-footnote': { color: 'var(--md-link, var(--fb-accent))', fontSize: '0.75em', verticalAlign: 'super' },
                 '.cm-live-block': { padding: '0.15rem 0.35rem', margin: '0 -0.35rem', borderRadius: '6px', cursor: 'text', whiteSpace: 'normal' },
                 // Propriétés éditables (comme Obsidian) : des champs discrets, qui ne se montrent qu'au survol ou à la saisie.
-                '.cm-props-editor': { whiteSpace: 'normal', cursor: 'default' },
+                // flow-root : les marges du tableau restent dans le bloc. Sinon elles en débordent, l'éditeur mesure le bloc
+                // plus court qu'il n'est, et tous les numéros de ligne suivants glissent vers le haut.
+                '.cm-props-editor': { display: 'flow-root', whiteSpace: 'normal', cursor: 'default' },
                 '.cm-props-editor .md-properties': { margin: '0.2rem 0 0.8rem' },
                 '.cm-props-head': { display: 'flex', alignItems: 'center', gap: '0.4rem' },
                 '.cm-props-head .md-properties-head': { cursor: 'default', marginBottom: '0.3rem' },
