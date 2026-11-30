@@ -1,3 +1,4 @@
+import { propertyBlocks } from './docProperties.ts';
 import { plainText } from './docComments.ts';
 
 /** Sommaire d'une note : ses titres et sous-titres, lus directement dans le source pour suivre la frappe sans ralentir. */
@@ -48,8 +49,16 @@ export function docOutline(text: string): DocHeading[] {
   let fence: string | null = null;
   // Propriétés en tête de note (---…---) : ni filet ni titre souligné.
   const front = /^﻿?---\s*$/.test(lines[0] ?? '') ? lines.findIndex((entry, index) => index > 0 && /^---\s*$/.test(entry)) : -1;
+  // Blocs de propriétés placés plus bas : leur dernière clé, au-dessus de « --- », n'est pas un titre.
+  const inProperties = new Set<number>();
+  for (const block of propertyBlocks(text)) {
+    if (block.head) continue;
+    const first = text.slice(0, block.from).split('\n').length - 1;
+    const count = text.slice(block.from, block.to).split('\n').length;
+    for (let line = first; line < first + count; line += 1) inProperties.add(line);
+  }
   lines.forEach((raw, index) => {
-    if (index <= front) return;
+    if (index <= front || inProperties.has(index)) return;
     const line = raw.replace(/\r$/, '');
     const marker = FENCE.exec(line)?.[1];
     if (fence) {

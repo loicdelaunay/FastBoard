@@ -1,9 +1,11 @@
 import { RangeSetBuilder, StateEffect, StateField, type EditorState, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
+import { propertyBlocks } from '@shared/docProperties';
 import { highlightCodeBlocks } from '@/utils/codeHighlight';
 import { markdownBlocks, renderMermaid, type MarkdownBlock } from '@/utils/markdown';
 import type { TextRange } from './commands';
 import { currentMatch, setFindState } from './findState';
+import { PropertiesWidget } from './propertiesWidget';
 import { flushTables, TableWidget, type TableOptions } from './tableWidget';
 
 /**
@@ -31,14 +33,14 @@ export const editRawBlock = StateEffect.define<TextRange>();
 /** Blocs rendus d'un seul tenant : les éditer ligne à ligne n'aurait pas de sens. */
 const COMPLEX = new Set(['code', 'table', 'html', 'blockMath', 'callout', 'frontmatter']);
 
-/** Blocs du texte, avec les propriétés d'Obsidian en tête de note comme un bloc à part. */
+/** Blocs du texte, avec les blocs de propriétés (en tête de note et plus bas) comme des blocs à part. */
 export function liveBlocks(text: string, obsidian: boolean): MarkdownBlock[] {
   const blocks = markdownBlocks(text, obsidian);
-  // Les propriétés en tête se rendent toujours (avec ou sans la syntaxe d'Obsidian).
-  void obsidian;
-  const front = /^\uFEFF?---[ \t]*\n[\s\S]*?\n?---[ \t]*(?=\n|$)/.exec(text);
-  if (!front) return blocks;
-  return [{ from: 0, to: front[0].length, type: 'frontmatter' }, ...blocks.filter((block) => block.from >= front[0].length)];
+  // Les propriétés se rendent toujours (avec ou sans la syntaxe d'Obsidian).
+  const properties = propertyBlocks(text);
+  if (!properties.length) return blocks;
+  const inside = (block: MarkdownBlock) => properties.some((entry) => block.from < entry.to && block.to > entry.from);
+  return [...properties.map((entry): MarkdownBlock => ({ from: entry.from, to: entry.to, type: 'frontmatter' })), ...blocks.filter((block) => !inside(block))].sort((a, b) => a.from - b.from);
 }
 
 class BlockWidget extends WidgetType {
@@ -106,6 +108,11 @@ function decorate(state: EditorState, value: Omit<LiveValue, 'decorations'>, opt
     // Le résultat choisi de la recherche (Ctrl F) est dans ce bloc : il s'affiche en Markdown, résultat surligné.
     const found = currentMatch(state);
     if (found && found.from < to && found.to > from) continue;
+    // Les propriétés s'éditent champ par champ, comme dans Obsidian.
+    if (block.type === 'frontmatter' && !state.readOnly) {
+      builder.add(from, to, Decoration.replace({ widget: new PropertiesWidget(state.sliceDoc(from, to), value.version, { openRaw: editRaw }), block: true }));
+      continue;
+    }
     // Un tableau s'écrit cellule par cellule, sans repasser en Markdown.
     if (block.type === 'table' && !state.readOnly) {
       builder.add(from, to, Decoration.replace({ widget: new TableWidget(state.sliceDoc(from, to), value.version, { from, to }, tables), block: true }));

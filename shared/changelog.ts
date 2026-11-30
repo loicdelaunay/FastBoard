@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.44.0';
+export const APP_VERSION = '2.45.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,15 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.45.0',
+    date: '2026-11-30',
+    changes: [
+      { category: 'Nouveauté', text: 'Propriétés éditables comme dans Obsidian en « Lecture et écriture » : nom et valeur modifiables sur place, case à cocher, sélecteur de date, de date et heure et de mois, étoiles cliquables, étiquettes et listes ajoutées ou retirées, type à choisir, propriété ajoutée ou supprimée ; seules ses lignes YAML sont réécrites.' },
+      { category: 'Nouveauté', text: 'Plusieurs blocs de propriétés dans une même note : en plus de celui de tête, un bloc « --- » placé plus bas (après une ligne vide, avec seulement des lignes « clé: valeur ») s’affiche lui aussi en tableau, sans devenir un titre du sommaire.' },
+      { category: 'Sécurité', text: 'Tests de sécurité de l’assistant IA et de la recherche sémantique : aucun outil, aucun contexte ni aucune recherche par le sens ne rend, à la personne ou au modèle, ce qui est hors de ses droits, même juste après un retrait d’accès ou un déplacement.' },
+    ],
+  },
   {
     version: '2.44.0',
     date: '2026-11-30',

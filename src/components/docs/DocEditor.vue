@@ -666,7 +666,7 @@ function pickCodeLanguage(event: MouseEvent, box: HTMLElement, chip: HTMLElement
 
 function onClick(event: MouseEvent): void {
   const element = event.target as HTMLElement;
-  if (!view || element.closest('.cm-table-editor')) return;
+  if (!view || element.closest('.cm-table-editor, .cm-props-editor')) return;
   const box = element.closest<HTMLElement>('.cm-live-block');
   const chip = element.closest<HTMLElement>('.md-code-lang');
   if (box && chip) {
@@ -1319,6 +1319,36 @@ onMounted(() => {
                 '.cm-lp-tag': { padding: '0 0.4em', borderRadius: '999px', backgroundColor: 'color-mix(in srgb, var(--md-tag, var(--fb-accent)) 14%, transparent)', color: 'var(--md-tag, var(--fb-accent))', fontSize: '0.9em' },
                 '.cm-lp-footnote': { color: 'var(--md-link, var(--fb-accent))', fontSize: '0.75em', verticalAlign: 'super' },
                 '.cm-live-block': { padding: '0.15rem 0.35rem', margin: '0 -0.35rem', borderRadius: '6px', cursor: 'text', whiteSpace: 'normal' },
+                // Propriétés éditables (comme Obsidian) : des champs discrets, qui ne se montrent qu'au survol ou à la saisie.
+                '.cm-props-editor': { whiteSpace: 'normal', cursor: 'default' },
+                '.cm-props-editor .md-properties': { margin: '0.2rem 0 0.8rem' },
+                '.cm-props-head': { display: 'flex', alignItems: 'center', gap: '0.4rem' },
+                '.cm-props-head .md-properties-head': { cursor: 'default', marginBottom: '0.3rem' },
+                '.cm-props-raw, .cm-prop-remove, .cm-props-add, .cm-prop-star, .cm-prop-pill-remove': { border: 'none', background: 'none', color: 'var(--fb-muted)', cursor: 'pointer', font: 'inherit', padding: '0.1rem 0.3rem', borderRadius: '5px' },
+                '.cm-props-raw': { marginLeft: 'auto', opacity: '0', fontSize: '0.8em' },
+                '.cm-props-editor:hover .cm-props-raw, .cm-props-raw:focus-visible': { opacity: '1' },
+                '.cm-props-raw:hover, .cm-prop-remove:hover, .cm-props-add:hover, .cm-prop-pill-remove:hover': { color: 'var(--fb-text)', backgroundColor: 'color-mix(in srgb, var(--fb-text) 8%, transparent)' },
+                '.cm-props-add': { marginTop: '0.25rem', fontSize: '0.85em' },
+                '.cm-prop .md-property-key': { position: 'relative', gap: '0.3rem' },
+                '.cm-prop-type': { position: 'relative', display: 'inline-flex', width: '1.3rem', justifyContent: 'center', flexShrink: '0' },
+                '.cm-prop-type-select': { position: 'absolute', inset: '0', opacity: '0', cursor: 'pointer', width: '100%' },
+                '.cm-prop-key, .cm-prop-input': { font: 'inherit', color: 'inherit', background: 'transparent', border: '1px solid transparent', borderRadius: '5px', padding: '0.05rem 0.3rem', minWidth: '0', width: '100%' },
+                '.cm-prop-key': { color: 'var(--fb-muted)' },
+                '.cm-prop-key:hover, .cm-prop-input:hover': { borderColor: 'var(--fb-border)' },
+                '.cm-prop-key:focus, .cm-prop-input:focus': { outline: 'none', borderColor: 'var(--fb-accent)', backgroundColor: 'var(--fb-panel)', color: 'var(--fb-text)' },
+                '.cm-prop-input::placeholder': { color: 'var(--fb-muted)', opacity: '0.7' },
+                '.cm-prop .md-property-value': { flexWrap: 'nowrap', whiteSpace: 'normal' },
+                '.cm-prop-remove': { marginLeft: 'auto', opacity: '0', fontSize: '0.75em', flexShrink: '0' },
+                '.cm-prop:hover .cm-prop-remove, .cm-prop-remove:focus-visible': { opacity: '1' },
+                '.cm-prop-list': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.3rem', flex: '1', minWidth: '0' },
+                '.cm-prop-list .md-prop-pill': { gap: '0.15rem', paddingRight: '0.15rem' },
+                '.cm-prop-pill-remove': { fontSize: '0.65em', padding: '0.1rem 0.2rem' },
+                '.cm-prop-list-input': { flex: '1', minWidth: '5rem', width: 'auto' },
+                '.cm-prop-star': { color: '#f59e0b', padding: '0 0.05rem' },
+                '.cm-prop-star:hover': { transform: 'scale(1.15)' },
+                '.cm-prop-linked': { display: 'flex', alignItems: 'center', gap: '0.2rem', flex: '1', minWidth: '0' },
+                '.cm-prop-open': { color: 'var(--fb-muted)', fontSize: '0.8em' },
+                '.cm-prop-check': { margin: '0 0.3rem', cursor: 'pointer' },
                 '.cm-live-block:hover': { backgroundColor: 'color-mix(in srgb, var(--fb-text) 4%, transparent)' },
                 // Tableaux : poignées ⋮⋮ de ligne (à gauche) et de colonne (au-dessus), sélection de cellules, comme dans Obsidian.
                 '.cm-table-editor': { position: 'relative', width: 'fit-content', maxWidth: '100%', padding: '0.7rem 1.4rem 1.4rem 0', whiteSpace: 'normal', outline: 'none' },

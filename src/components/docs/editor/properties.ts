@@ -1,7 +1,7 @@
 import type { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete';
 import { RangeSetBuilder, type Extension, type Text } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, type DecorationSet, type ViewUpdate } from '@codemirror/view';
-import { docProperties, FRONTMATTER, KNOWN_PROPERTIES, type DocPropertyType } from '@shared/docProperties';
+import { docProperties, FRONTMATTER, KNOWN_PROPERTIES, propertyBlocks, type DocPropertyType, type PropertyBlock } from '@shared/docProperties';
 import { t } from '@/i18n';
 
 /**
@@ -16,22 +16,26 @@ function frontmatterRange(doc: Text): { from: number; to: number } | null {
   return match ? { from: 0, to: match[0].replace(/\r?\n$/, '').length } : null;
 }
 
+/** Blocs de propriétés du texte : en tête, et plus bas dans la note. */
+const allBlocks = (doc: Text): PropertyBlock[] => propertyBlocks(doc.toString());
+
 const lineDecoration = Decoration.line({ class: 'cm-frontmatter-line' });
 const fenceDecoration = Decoration.line({ class: 'cm-frontmatter-line cm-frontmatter-fence' });
 const keyMark = Decoration.mark({ class: 'cm-frontmatter-key' });
 
 function decorate(view: EditorView): DecorationSet {
   const builder = new RangeSetBuilder<Decoration>();
-  const range = frontmatterRange(view.state.doc);
-  if (!range) return builder.finish();
   const { doc } = view.state;
-  const last = doc.lineAt(range.to).number;
-  for (let number = 1; number <= last; number += 1) {
-    const line = doc.line(number);
-    const fence = number === 1 || number === last;
-    builder.add(line.from, line.from, fence ? fenceDecoration : lineDecoration);
-    const key = fence ? null : /^([^\s#:-][^:]*?)\s*:/.exec(line.text);
-    if (key) builder.add(line.from, line.from + key[1]!.length, keyMark);
+  for (const range of allBlocks(doc)) {
+    const first = doc.lineAt(range.from).number;
+    const last = doc.lineAt(range.to).number;
+    for (let number = first; number <= last; number += 1) {
+      const line = doc.line(number);
+      const fence = number === first || number === last;
+      builder.add(line.from, line.from, fence ? fenceDecoration : lineDecoration);
+      const key = fence ? null : /^([^\s#:-][^:]*?)\s*:/.exec(line.text);
+      if (key) builder.add(line.from, line.from + key[1]!.length, keyMark);
+    }
   }
   return builder.finish();
 }
@@ -102,8 +106,10 @@ function valueOptions(type: DocPropertyType | undefined): Completion[] {
 
 /** Complétion dans le bloc de propriétés : les clés d'Obsidian et de FastBoard, puis des valeurs selon leur type. */
 export function propertyCompletions(context: CompletionContext): CompletionResult | null {
-  const range = frontmatterRange(context.state.doc);
-  if (!range || context.pos <= 3 || context.pos > range.to - 3) return null;
+  const { doc } = context.state;
+  // Le bloc où se trouve le curseur, entre ses deux lignes « --- ».
+  const range = allBlocks(doc).find((block) => context.pos > doc.lineAt(block.from).to && context.pos < doc.lineAt(block.to).from);
+  if (!range) return null;
   const line = context.state.doc.lineAt(context.pos);
   const before = line.text.slice(0, context.pos - line.from);
   const value = /^([^\s#:-][^:]*?)\s*:\s*(\S*)$/.exec(before);
@@ -114,7 +120,7 @@ export function propertyCompletions(context: CompletionContext): CompletionResul
   }
   const key = /^[\p{L}\p{N}_-]*$/u.exec(before);
   if (!key || (!key[0] && !context.explicit)) return null;
-  const used = new Set((docProperties(context.state.doc.sliceString(0, range.to + 4))?.properties ?? []).map((entry) => entry.key.toLowerCase()));
+  const used = new Set((docProperties(context.state.doc.sliceString(range.from, range.to))?.properties ?? []).map((entry) => entry.key.toLowerCase()));
   const labels = TYPE_LABELS();
   const options: Completion[] = KNOWN_PROPERTIES.filter((entry) => !used.has(entry.key)).map((entry, index) => ({
     label: entry.key,

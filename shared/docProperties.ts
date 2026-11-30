@@ -12,6 +12,10 @@
  * propriétés réservées `tags`, `aliases` et `cssclasses`. FastBoard en reconnaît quelques autres : mois (`2026-11`),
  * note sur un barème (`4/5`, `/5` à remplir), adresse web, lien vers une note (`[[Note]]`), personne mentionnée.
  * Les propriétés s'affichent en tableau en tête de note, repliable ; le texte reste le YAML, éditable tel quel.
+ *
+ * FastBoard accepte aussi d'autres blocs de propriétés plus bas dans la note (plusieurs entretiens dans une même page,
+ * par exemple) : une ligne `---` après une ligne vide, des lignes `clé: valeur` seulement, puis `---`. Obsidian, lui, n'en
+ * lit qu'un, en tête ; ailleurs, il y verrait des traits de séparation.
  */
 
 export type DocPropertyType =
@@ -64,7 +68,7 @@ export const KNOWN_PROPERTIES: ReadonlyArray<{ key: string; type: DocPropertyTyp
 
 const unquote = (value: string): string => {
   const text = value.trim();
-  if (/^"(.*)"$/s.test(text)) return text.slice(1, -1).replace(/\\"/g, '"').replace(/\\n/g, '\n');
+  if (/^"(.*)"$/s.test(text)) return text.slice(1, -1).replace(/\\(["\\n])/g, (_all, char: string) => (char === 'n' ? '\n' : char));
   if (/^'(.*)'$/s.test(text)) return text.slice(1, -1).replace(/''/g, "'");
   return text;
 };
@@ -93,9 +97,18 @@ function inlineList(body: string): string[] {
 /** Valeur d'une ligne, sans un commentaire final (` # …` hors guillemets). */
 const stripComment = (value: string): string => (/^["']/.test(value.trim()) ? value : value.replace(/\s+#.*$/, ''));
 
+/** Une propriété lue dans le YAML, avec ses lignes (`start` à `end`, comprises, comptées depuis 0 dans le YAML). */
+export interface PropertyRow {
+  key: string;
+  values: string[];
+  list: boolean;
+  start: number;
+  end: number;
+}
+
 /** Lit le YAML simple des propriétés : `clé: valeur`, listes `[a, b]` ou `- a`, blocs `|` et `>`. */
-export function parseProperties(yaml: string): Array<{ key: string; values: string[]; list: boolean }> {
-  const rows: Array<{ key: string; values: string[]; list: boolean }> = [];
+export function parseProperties(yaml: string): PropertyRow[] {
+  const rows: PropertyRow[] = [];
   const lines = yaml.split(/\r?\n/);
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index]!;
@@ -106,22 +119,25 @@ export function parseProperties(yaml: string): Array<{ key: string; values: stri
       last.list = true;
       const value = unquote(stripComment(item[1]!));
       if (value) last.values.push(value);
+      last.end = index;
       continue;
     }
-    const pair = /^([^\s#:][^:]*?)\s*:(?:[ \t]+(.*))?$/.exec(line);
+    // Clé simple, ou entre guillemets (elle peut alors contenir « : »).
+    const pair = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#:"'][^:]*?)\s*:(?:[ \t]+(.*))?$/.exec(line);
     if (!pair) continue;
     const key = unquote(pair[1]!);
     const raw = stripComment(pair[2] ?? '').trim();
     // Texte sur plusieurs lignes : `|` garde les retours à la ligne, `>` les replie en espaces.
     if (/^[|>][+-]?$/.test(raw)) {
+      const start = index;
       const block: string[] = [];
       while (index + 1 < lines.length && (/^\s+\S/.test(lines[index + 1]!) || !lines[index + 1]!.trim())) block.push(lines[(index += 1)]!.trim());
       const text = raw.startsWith('|') ? block.join('\n').trim() : block.join(' ').replace(/\s+/g, ' ').trim();
-      rows.push({ key, values: text ? [text] : [], list: false });
+      rows.push({ key, values: text ? [text] : [], list: false, start, end: index });
       continue;
     }
     const list = /^\[(.*)\]$/.exec(raw);
-    rows.push({ key, values: list ? inlineList(list[1]!) : raw && raw !== '~' && raw !== 'null' ? [unquote(raw)] : [], list: Boolean(list) });
+    rows.push({ key, values: list ? inlineList(list[1]!) : raw && raw !== '~' && raw !== 'null' ? [unquote(raw)] : [], list: Boolean(list), start: index, end: index });
   }
   return rows;
 }
@@ -142,24 +158,112 @@ export function valueType(value: string): Exclude<DocPropertyType, 'list' | 'tag
   return 'text';
 }
 
+/** Type et valeurs d'une propriété lue. */
+export function typedProperty({ key, values, list }: Pick<PropertyRow, 'key' | 'values' | 'list'>): DocProperty {
+  const reserved = RESERVED[key.toLowerCase()];
+  // Obsidian accepte aussi `tags: a, b` et `tags: #a #b`.
+  if (reserved) return { key, type: reserved, values: values.flatMap((value) => value.split(reserved === 'tags' ? /[,\s]+/ : /,/)).map((value) => unquote(value).replace(/^#/, '')).filter(Boolean) };
+  if (!values.length) return { key, type: list ? 'list' : 'empty', values };
+  if (list || values.length > 1) return { key, type: 'list', values };
+  return { key, type: valueType(values[0]!), values };
+}
+
 /** Propriétés en tête du texte (ou `null` sans bloc), et la fin du bloc. */
 export function docProperties(text: string): { properties: DocProperty[]; end: number } | null {
   const match = FRONTMATTER.exec(text);
   if (!match) return null;
-  const properties = parseProperties(match[1]!).map(({ key, values, list }): DocProperty => {
-    const reserved = RESERVED[key.toLowerCase()];
-    // Obsidian accepte aussi `tags: a, b` et `tags: #a #b`.
-    if (reserved) return { key, type: reserved, values: values.flatMap((value) => value.split(reserved === 'tags' ? /[,\s]+/ : /,/)).map((value) => unquote(value).replace(/^#/, '')).filter(Boolean) };
-    if (!values.length) return { key, type: 'empty', values };
-    if (list || values.length > 1) return { key, type: 'list', values };
-    return { key, type: valueType(values[0]!), values };
-  });
-  return { properties, end: match[0].length };
+  return { properties: parseProperties(match[1]!).map(typedProperty), end: match[0].length };
+}
+
+/** Bloc de propriétés dans le texte : de sa première ligne `---` à la fin de la dernière (saut de ligne exclu). */
+export interface PropertyBlock {
+  from: number;
+  to: number;
+  /** Le YAML, entre les deux lignes `---`. */
+  yaml: string;
+  /** Bloc en tête de note : les propriétés de la note, au sens d'Obsidian. */
+  head: boolean;
+}
+
+const FENCE_LINE = /^---[ \t]*$/;
+/** Ligne de propriété d'un bloc placé dans la note : `clé: valeur` (pas une adresse `https://…`), élément `- x` ou suite indentée. */
+const KEY_LINE = /^[^\s#:>|`*-][^:\n]{0,80}:(?:[ \t]|$)/;
+const MORE_LINE = /^(?:\s+-\s|\s+\S|-\s)/;
+const BODY_BLOCK_MAX = 200;
+
+/** Tous les blocs de propriétés : celui de tête, puis ceux placés plus bas (hors des blocs de code). */
+export function propertyBlocks(text: string): PropertyBlock[] {
+  const blocks: PropertyBlock[] = [];
+  const head = FRONTMATTER.exec(text);
+  let start = 0;
+  if (head) {
+    const end = head[0].replace(/\r?\n$/, '').length;
+    blocks.push({ from: 0, to: end, yaml: head[1]!, head: true });
+    start = head[0].length;
+  }
+  const lines: Array<{ from: number; text: string }> = [];
+  for (let offset = start; offset <= text.length; ) {
+    const newline = text.indexOf('\n', offset);
+    const end = newline < 0 ? text.length : newline;
+    lines.push({ from: offset, text: text.slice(offset, end).replace(/\r$/, '') });
+    if (newline < 0) break;
+    offset = newline + 1;
+  }
+  let fence: string | null = null;
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]!.text;
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (fence) {
+      if (marker && marker[0] === fence[0] && marker.length >= fence.length && !line.trim().slice(marker.length)) fence = null;
+      continue;
+    }
+    if (marker) {
+      fence = marker;
+      continue;
+    }
+    if (!FENCE_LINE.test(line)) continue;
+    // Après une ligne vide (ou en tête, sans bloc de tête) : sinon « --- » souligne un titre.
+    if (index > 0 ? lines[index - 1]!.text.trim() !== '' : start !== 0 || head !== null) continue;
+    if (!KEY_LINE.test(lines[index + 1]?.text ?? '')) continue;
+    let close = -1;
+    for (let next = index + 1; next < lines.length && next <= index + BODY_BLOCK_MAX; next += 1) {
+      const inner = lines[next]!.text;
+      if (FENCE_LINE.test(inner)) {
+        close = next;
+        break;
+      }
+      if (!KEY_LINE.test(inner) && !MORE_LINE.test(inner)) break;
+    }
+    if (close < 0) continue;
+    const from = lines[index]!.from;
+    const to = lines[close]!.from + lines[close]!.text.length;
+    blocks.push({ from, to, yaml: lines.slice(index + 1, close).map((entry) => entry.text).join('\n'), head: false });
+    index = close;
+  }
+  return blocks;
+}
+
+const KEY_NEEDS_QUOTES = /^[\s\-?:,[\]{}#&*!|>'"%@`]|:|\s$|^$/;
+const VALUE_NEEDS_QUOTES = /^[\s\-?:,[\]{}#&*!|>'"%@`]|: | #|\s$|^(?:~|null)$/i;
+const quoted = (value: string): string => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+const yamlKey = (key: string): string => (KEY_NEEDS_QUOTES.test(key) ? quoted(key) : key);
+const yamlValue = (value: string): string => (VALUE_NEEDS_QUOTES.test(value) ? quoted(value) : value);
+
+/** Lignes YAML d'une propriété, comme Obsidian les écrit (listes en `- élément`, texte sur plusieurs lignes en `|`). */
+export function propertyYaml(key: string, type: DocPropertyType, values: readonly string[]): string[] {
+  const name = yamlKey(key.trim() || 'propriété');
+  const kept = values.map((value) => value.trim()).filter(Boolean);
+  if (type === 'list' || type === 'tags' || type === 'aliases' || type === 'cssclasses') return [`${name}:`, ...kept.map((value) => `  - ${yamlValue(value)}`)];
+  const value = values[0] ?? '';
+  if (type === 'checkbox') return [`${name}: ${/^true$/i.test(value.trim()) ? 'true' : 'false'}`];
+  if (!value.trim()) return [`${name}:`];
+  if (value.includes('\n')) return [`${name}: |`, ...value.split('\n').map((line) => `  ${line}`)];
+  return [`${name}: ${yamlValue(value.trim())}`];
 }
 
 const escapeHtml = (text: string): string => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-const ICONS: Record<DocPropertyType, string> = {
+export const PROPERTY_ICONS: Record<DocPropertyType, string> = {
   text: 'pi pi-align-left',
   list: 'pi pi-list',
   number: 'pi pi-hashtag',
@@ -232,15 +336,27 @@ export function propertiesHtml(properties: readonly DocProperty[]): string {
           : pills
             ? property.values.map((value) => (property.type === 'list' ? `<span class="md-prop-pill">${inlineHtml(value)}</span>` : valueHtml(property.type, value))).join('')
             : valueHtml(property.type, property.values[0]!);
-      return `<div class="md-property" data-type="${property.type}"><span class="md-property-key"><i class="${ICONS[property.type]}" aria-hidden="true"></i>${escapeHtml(property.key)}</span><span class="md-property-value">${values}</span></div>`;
+      return `<div class="md-property" data-type="${property.type}"><span class="md-property-key"><i class="${PROPERTY_ICONS[property.type]}" aria-hidden="true"></i>${escapeHtml(property.key)}</span><span class="md-property-value">${values}</span></div>`;
     })
     .join('');
   return `<details class="md-properties" open><summary class="md-properties-head">Propriétés</summary><div class="md-properties-body">${rows}</div></details>`;
 }
 
-/** Remplace le bloc de propriétés en tête du texte par son tableau. */
+/**
+ * Remplace les blocs de propriétés par leur tableau : celui de tête, et ceux placés plus bas, qui gardent leur nombre de
+ * lignes (les lignes suivantes ne se décalent pas).
+ */
 export function renderProperties(text: string): string {
-  const found = docProperties(text);
-  if (!found) return text;
-  return `${propertiesHtml(found.properties)}\n\n${text.slice(found.end)}`;
+  let result = text;
+  for (const block of propertyBlocks(text).reverse()) {
+    const html = propertiesHtml(parseProperties(block.yaml).map(typedProperty));
+    if (block.head) {
+      const found = docProperties(result)!;
+      result = `${html}\n\n${result.slice(found.end)}`;
+    } else {
+      const lines = text.slice(block.from, block.to).split('\n').length;
+      result = `${result.slice(0, block.from)}${html}${'\n'.repeat(lines - 1)}${result.slice(block.to)}`;
+    }
+  }
+  return result;
 }
