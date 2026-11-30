@@ -1,3 +1,4 @@
+import { frontmatterOf, MetaBindWidget } from './metaBindLive';
 import { syntaxTree } from '@codemirror/language';
 import type { EditorState, Extension, Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
@@ -32,6 +33,8 @@ export interface LiveInlineOptions {
   mentionLabel: (kind: string, id: number, label: string, suffix: string) => string;
   /** Suit un lien rendu (adresse, note, mention) ; vrai s'il a été suivi. */
   follow: (element: HTMLElement, event: MouseEvent) => boolean;
+  /** Ouvre le lien d'un bouton Meta Bind (`[[Note]]` ou adresse web). */
+  openLink: (link: string) => void;
 }
 
 class TextWidget extends WidgetType {
@@ -417,11 +420,19 @@ function build(view: EditorView, options: LiveInlineOptions): DecorationSet {
           case 'LinkReference':
             code.push([from, to]);
             return false;
-          case 'InlineCode':
+          case 'InlineCode': {
+            // Champ Meta Bind (`INPUT[…]`, `VIEW[…]`) : affiché en champ, sauf quand le curseur y entre.
+            const source = doc.sliceString(from, to).replace(/^`+|`+$/g, '');
+            if (/^(INPUT|VIEW)\[/.test(source) && !touches(from, to)) {
+              code.push([from, to]);
+              swap(from, to, new MetaBindWidget(source, frontmatterOf(state), !state.readOnly, options.openLink));
+              return false;
+            }
             code.push([from, to]);
             decorations.push(mark('cm-lp-code').range(from, to));
             if (!touches(from, to)) for (const child of node.node.getChildren('CodeMark')) hide(child.from, child.to);
             return false;
+          }
           case 'Emphasis':
           case 'StrongEmphasis':
             decorations.push(mark(name === 'Emphasis' ? 'cm-lp-em' : 'cm-lp-strong').range(from, to));

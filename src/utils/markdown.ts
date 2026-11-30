@@ -298,6 +298,10 @@ function createMarked(resolver: MentionResolver, obsidian = false, boardPreviews
         if (language === 'mermaid') {
           return `<div class="md-mermaid" data-code="${toBase64(text)}"><pre class="md-mermaid-source">${escapeHtml(text)}</pre></div>`;
         }
+        // Champs et boutons Meta Bind : remplis d'après les propriétés de la note, une fois le HTML assaini.
+        if (language === 'meta-bind' || language === 'meta-bind-button') {
+          return `<div class="md-meta-bind" data-kind="${language === 'meta-bind' ? 'input' : 'button'}" data-source="${escapeHtml(encodeURIComponent(text))}"></div>`;
+        }
         if (language === 'math' || language === 'latex' || language === 'katex') {
           return `<div class="md-math">${math(text, true)}</div>`;
         }

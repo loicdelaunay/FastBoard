@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { foldKeyOf, hiddenByFolds } from '@shared/docFolds';
-import { headingKey } from '@shared/docLinks';
+import { headingKey, resolveDocLink } from '@shared/docLinks';
+import { noteValues, type MetaBindValue } from '@shared/metaBind';
+import { wireMetaBind } from '@/utils/metaBind';
 import ContextMenu from 'primevue/contextmenu';
 import type { MenuItem } from 'primevue/menuitem';
 import type { DocCommentDTO, DocQuote } from '@shared/docComments';
@@ -40,6 +42,8 @@ const emit = defineEmits<{
   'focus-comment': [commentId: number];
   /** Nouveau langage d'un bloc de code, retrouvé dans le texte par son langage, son code et son rang parmi les mêmes. */
   'code-language': [change: { lang: string; code: string; occurrence: number; next: string }];
+  /** Champ Meta Bind modifié : la propriété et sa nouvelle valeur. */
+  'meta-bind': [change: { target: string; value: MetaBindValue }];
 }>();
 
 const root = ref<HTMLElement | null>(null);
@@ -61,7 +65,7 @@ watch(
 onBeforeUnmount(() => window.clearTimeout(timer));
 
 const context = computed(() => {
-  const base = { nodes: props.nodes, notePath: props.notePath, users: props.users, obsidian: props.obsidian };
+  const base = { nodes: props.nodes, notePath: props.notePath, users: props.users, obsidian: props.obsidian, text: shown.value, writable: props.writable === true };
   const frozen = props.frozenFiles ?? [];
   if (!frozen.length) return base;
   // Les images figées prennent la place de celles de l'espace au même chemin ; celles qui ont disparu y reviennent.
@@ -173,12 +177,31 @@ watch([foldsVersion, foldId], () => applyFolds());
 // Le rendu change aussi sans changement du texte (commentaires, notes intégrées) : les flèches se reposent.
 let observer: MutationObserver | null = null;
 onMounted(() => {
+  // Champs Meta Bind : leurs changements remontent à la vue de l'espace, qui écrit dans le document partagé.
+  if (root.value) {
+    wireMetaBind(root.value, {
+      values: () => noteValues(props.text),
+      apply: (target, value) => props.writable && emit('meta-bind', { target, value }),
+      open: (link) => openMetaBindLink(link),
+    });
+  }
   const container = article();
   if (!container) return;
   observer = new MutationObserver(() => applyFolds());
   observer.observe(container, { childList: true });
 });
 onBeforeUnmount(() => observer?.disconnect());
+
+/** Lien d'un bouton Meta Bind : une note de l'espace (`[[Note]]`), ou une adresse web dans un nouvel onglet. */
+function openMetaBindLink(link: string): void {
+  const wiki = /^\[\[([^\]|#]+)/.exec(link.trim());
+  if (wiki) {
+    const node = resolveDocLink(props.nodes, props.notePath, wiki[1]!.trim());
+    if (node) emit('open', node);
+    return;
+  }
+  if (/^https?:\/\//i.test(link.trim())) window.open(link.trim(), '_blank', 'noopener');
+}
 
 const languagePicker = ref<InstanceType<typeof CodeLanguagePicker> | null>(null);
 
@@ -196,6 +219,8 @@ function pickCodeLanguage(event: MouseEvent, chip: HTMLElement): void {
 
 function onClick(event: MouseEvent): void {
   const element = event.target as HTMLElement;
+  // Champs Meta Bind : ils réagissent d'eux-mêmes (voir wireMetaBind).
+  if (element.closest('.mb-field')) return;
   const fold = element.closest<HTMLElement>('.md-fold');
   if (fold?.parentElement) {
     event.preventDefault();

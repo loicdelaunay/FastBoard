@@ -5,6 +5,7 @@ import { highlightCodeBlocks } from '@/utils/codeHighlight';
 import { markdownBlocks, renderMermaid, type MarkdownBlock } from '@/utils/markdown';
 import type { TextRange } from './commands';
 import { currentMatch, setFindState } from './findState';
+import { frontmatterOf, wireInEditor } from './metaBindLive';
 import { PropertiesWidget } from './propertiesWidget';
 import { flushTables, TableWidget, type TableOptions } from './tableWidget';
 
@@ -22,6 +23,8 @@ export interface LiveOptions {
   follow: (element: HTMLElement, event: MouseEvent) => boolean;
   undo: (view: EditorView) => void;
   redo: (view: EditorView) => void;
+  /** Ouvre le lien d'un bouton Meta Bind. */
+  openLink: (link: string) => void;
 }
 
 const setFocus = StateEffect.define<boolean>();
@@ -48,17 +51,20 @@ class BlockWidget extends WidgetType {
   readonly version: number;
   readonly block: TextRange;
   readonly options: LiveOptions;
+  /** Propriétés de la note, pour un bloc qui contient des champs Meta Bind (il se redessine quand elles changent). */
+  readonly bound: string;
 
-  constructor(source: string, version: number, block: TextRange, options: LiveOptions) {
+  constructor(source: string, version: number, block: TextRange, options: LiveOptions, bound = '') {
     super();
     this.source = source;
     this.version = version;
     this.block = block;
     this.options = options;
+    this.bound = bound;
   }
 
   override eq(other: BlockWidget): boolean {
-    return other.source === this.source && other.version === this.version;
+    return other.source === this.source && other.version === this.version && other.bound === this.bound;
   }
 
   override toDOM(view: EditorView): HTMLElement {
@@ -73,6 +79,7 @@ class BlockWidget extends WidgetType {
     for (const image of box.querySelectorAll('img')) image.addEventListener('load', () => view.requestMeasure());
     void renderMermaid(box, document.documentElement.classList.contains('app-dark')).then(() => view.requestMeasure());
     void highlightCodeBlocks(box);
+    if (box.querySelector('.mb-field')) wireInEditor(view, box, this.options.openLink);
     return box;
   }
 
@@ -119,7 +126,8 @@ function decorate(state: EditorState, value: Omit<LiveValue, 'decorations'>, opt
       continue;
     }
     if (value.focused && state.selection.ranges.some((range) => range.from <= to && range.to >= from)) continue;
-    const widget = new BlockWidget(state.sliceDoc(from, to), value.version, { from, to }, options);
+    const source = state.sliceDoc(from, to);
+    const widget = new BlockWidget(source, value.version, { from, to }, options, /INPUT\[|VIEW\[|```meta-bind/.test(source) ? `${frontmatterOf(state)}|${state.readOnly}` : '');
     builder.add(from, to, Decoration.replace({ widget, block: true }));
   }
   return builder.finish();

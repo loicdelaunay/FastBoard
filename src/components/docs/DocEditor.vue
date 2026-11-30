@@ -31,6 +31,10 @@ import { mentionFilterInfo, mentionFilters, searchMentions, type MentionFilter, 
 import MentionPickerDialog from '@/components/common/MentionPickerDialog.vue';
 import DocImagePickerDialog from '@/components/docs/DocImagePickerDialog.vue';
 import DocPdfDropDialog, { type PdfDropChoice } from '@/components/docs/DocPdfDropDialog.vue';
+import MetaBindDialog, { type ComponentInsert } from '@/components/docs/MetaBindDialog.vue';
+import type { ComponentKind } from './editor/metaBindTypes';
+import { noteValues, setPropertyChange } from '@shared/metaBind';
+import type { DocProperty } from '@shared/docProperties';
 import CodeLanguagePicker from '@/components/docs/CodeLanguagePicker.vue';
 import { fenceLanguageChange, matchingFences } from '@shared/codeFences';
 import { notify, notifyError } from '@/utils/notify';
@@ -67,6 +71,7 @@ const numbersOf = (on: boolean) =>
 import { docComments, setDocComments } from './editor/comments';
 import { headingFolds, restoreHeadingFolds } from './editor/folding';
 import { propertiesEditing, propertyCompletions } from './editor/properties';
+import { frontmatterOf } from './editor/metaBindLive';
 import { foldsVersion, noteFoldId, readFolds, writeFolds } from '@/utils/docFolds';
 import { docHighlight, docLiveHighlight } from './editor/highlight';
 import { editImageSource, liveInline } from './editor/liveInline';
@@ -515,7 +520,52 @@ function onPicked(event: Event): void {
 
 // « Image » (barre d’outils, « / ») : une image déjà dans l’espace, ou une nouvelle depuis l’ordinateur.
 const imagePickerOpen = ref(false);
-const handlers: ToolHandlers = { pickImage: () => (imagePickerOpen.value = true) };
+// « Insérer → Composant » : un champ Meta Bind composé dans un dialogue, posé au curseur.
+const componentOpen = ref(false);
+const componentKind = ref<ComponentKind | null>(null);
+const componentValues = ref<ReadonlyMap<string, DocProperty>>(new Map());
+let componentAt = 0;
+const handlers: ToolHandlers = {
+  pickImage: () => (imagePickerOpen.value = true),
+  component: (kind) => {
+    if (!view || props.readonly) return;
+    componentAt = view.state.selection.main.head;
+    componentKind.value = kind ?? null;
+    componentValues.value = noteValues(frontmatterOf(view.state));
+    componentOpen.value = true;
+  },
+};
+
+/** Pose le composant composé (en ligne, ou en bloc pour un bouton) et ajoute sa propriété si elle manque. */
+function insertComponent(result: ComponentInsert): void {
+  if (!view) return;
+  const { state } = view;
+  let at = Math.min(componentAt, state.doc.length);
+  const line = state.doc.lineAt(at);
+  let insert = result.text;
+  if (result.block) {
+    // Un bouton est un bloc : après la ligne du curseur, séparé par une ligne vide.
+    at = line.to;
+    const before = state.sliceDoc(0, at);
+    const lead = !before || /\n\s*\n$/.test(before) ? '' : /\n$/.test(before) || !line.text.trim() ? '\n' : '\n\n';
+    insert = `${lead}${result.text}\n`;
+  } else {
+    // Jamais au milieu d'un code en ligne (un autre champ) : juste après lui.
+    const offset = at - line.from;
+    const ticks = [...line.text.slice(0, offset).matchAll(/`/g)].length;
+    if (ticks % 2 === 1) {
+      const close = line.text.indexOf('`', offset);
+      at = close < 0 ? line.to : line.from + close + 1;
+    }
+    if (at > line.from && !/\s$/.test(state.sliceDoc(at - 1, at))) insert = ` ${insert}`;
+  }
+  const changes = [];
+  if (result.property) changes.push(setPropertyChange(state.doc.toString(), result.property.key, result.property.value));
+  changes.push({ from: at, insert });
+  const changeSet = state.changes(changes);
+  view.dispatch({ changes: changeSet, selection: { anchor: changeSet.mapPos(at, 1) }, userEvent: 'input' });
+  view.focus();
+}
 
 /** Image de l’espace choisie : son lien s’insère au curseur, comme une image envoyée. */
 function insertExistingImage(node: DocNodeDTO): void {
@@ -550,7 +600,8 @@ function commentsIn(state: EditorState, block: { from: number; to: number }): Do
 }
 
 const live = livePreview({
-  render: (source, block, state) => renderDocBlock(source, { nodes: props.nodes, notePath: props.notePath, users: props.users, obsidian: props.obsidian }, commentsIn(state, block)),
+  render: (source, block, state) => renderDocBlock(source, { nodes: props.nodes, notePath: props.notePath, users: props.users, obsidian: props.obsidian, text: frontmatterOf(state), writable: !state.readOnly }, commentsIn(state, block)),
+  openLink: openMetaBindLink,
   obsidian: () => props.obsidian ?? false,
   follow: (element, event) => followCell(element, event),
   undo: (editor) => void yUndoManagerKeymap[0]!.run!(editor),
@@ -608,7 +659,17 @@ function followRendered(element: HTMLElement, event: MouseEvent): boolean {
   return true;
 }
 
+/** Lien d'un bouton Meta Bind : une note de l'espace (`[[Note]]`), ou une adresse web dans un nouvel onglet. */
+function openMetaBindLink(link: string): void {
+  const wiki = /^\[\[([^\]|#]+)/.exec(link.trim());
+  if (wiki) {
+    const node = resolveDocLink(props.nodes, props.notePath, wiki[1]!.trim());
+    if (node) emit('open', node);
+  } else if (/^https?:\/\//i.test(link.trim())) window.open(link.trim(), '_blank', 'noopener');
+}
+
 const inline = liveInline({
+  openLink: openMetaBindLink,
   obsidian: () => props.obsidian ?? false,
   skipped: (state) => live.complexRanges(state),
   imageUrl: (target) => {
@@ -666,7 +727,7 @@ function pickCodeLanguage(event: MouseEvent, box: HTMLElement, chip: HTMLElement
 
 function onClick(event: MouseEvent): void {
   const element = event.target as HTMLElement;
-  if (!view || element.closest('.cm-table-editor, .cm-props-editor')) return;
+  if (!view || element.closest('.cm-table-editor, .cm-props-editor, .mb-field')) return;
   const box = element.closest<HTMLElement>('.cm-live-block');
   const chip = element.closest<HTMLElement>('.md-code-lang');
   if (box && chip) {
@@ -1448,6 +1509,7 @@ onBeforeUnmount(() => {
     <CodeLanguagePicker ref="languagePicker" />
     <DocImagePickerDialog v-model:visible="imagePickerOpen" :nodes="nodes" :note-path="notePath" @pick="insertExistingImage" @upload="picker?.click()" />
     <DocPdfDropDialog :file="pdfFile" @choose="onPdfChoice" />
+    <MetaBindDialog v-model:visible="componentOpen" :kind="componentKind" :properties="componentValues" @insert="insertComponent" />
     <MentionPickerDialog v-model:visible="mentionPickerOpen" :sources="mentionSources" :query="mentionPending?.query" :filter="mentionPending?.filter" @pick="pickMention" />
   </div>
 </template>

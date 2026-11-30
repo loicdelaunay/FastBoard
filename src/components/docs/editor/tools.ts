@@ -1,3 +1,4 @@
+import type { ComponentKind } from './metaBindTypes';
 import type { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete';
 import { pickedCompletion } from '@codemirror/autocomplete';
 import type { EditorView } from '@codemirror/view';
@@ -19,6 +20,8 @@ export interface DocTool {
 
 export interface ToolHandlers {
   pickImage: () => void;
+  /** Ouvre le dialogue des composants Meta Bind (type choisi d'avance, ou non). */
+  component?: (kind?: ComponentKind) => void;
 }
 
 export function inlineTools(): DocTool[] {
@@ -57,6 +60,7 @@ export function insertTools(handlers: ToolHandlers): DocTool[] {
     { label: t('Lien vers une note'), icon: 'pi pi-file', keywords: 'wiki note', run: (view) => insertText(view, '[[') },
     { label: t('Date du jour'), icon: 'pi pi-calendar', keywords: 'date today', run: (view) => insertText(view, new Date().toLocaleDateString()) },
     { label: t('Propriétés'), icon: 'pi pi-list', keywords: 'properties frontmatter yaml metadata', run: (view) => insertProperties(view) },
+    ...(handlers.component ? [{ label: t('Composant…'), icon: 'pi pi-sliders-h', keywords: 'meta bind input champ bouton toggle slider composant', run: () => handlers.component!() }] : []),
   ];
 }
 

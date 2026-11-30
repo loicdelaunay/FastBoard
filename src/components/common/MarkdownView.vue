@@ -571,6 +571,220 @@ function onClick(event: MouseEvent): void {
   margin-left: 0.2em;
   text-decoration: none;
 }
+/* Champs Meta Bind (lecture, « Lecture et écriture » et aperçu du dialogue) : hors de .markdown, l'éditeur en affiche aussi. */
+.mb-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  vertical-align: middle;
+  font-size: 0.95em;
+  line-height: 1.4;
+  white-space: normal;
+}
+.mb-field.mb-block {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0.15rem 0;
+}
+.mb-input {
+  min-width: 7rem;
+  max-width: 100%;
+  padding: 0.15rem 0.45rem;
+  border: 1px solid var(--fb-border);
+  border-radius: 6px;
+  background: var(--fb-panel);
+  color: var(--fb-text);
+  font: inherit;
+}
+.mb-input:focus {
+  outline: none;
+  border-color: var(--fb-accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fb-accent) 20%, transparent);
+}
+.mb-number-input {
+  width: 7rem;
+  min-width: 0;
+}
+.mb-textarea {
+  width: 100%;
+  resize: vertical;
+}
+.mb-field :disabled,
+.mb-field [aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+.mb-toggle {
+  position: relative;
+  width: 2.3rem;
+  height: 1.3rem;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fb-text) 22%, transparent);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.mb-toggle[aria-checked='true'] {
+  background: var(--fb-accent);
+}
+.mb-knob {
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  transition: transform 0.15s;
+}
+.mb-toggle[aria-checked='true'] .mb-knob {
+  transform: translateX(1rem);
+}
+.mb-range {
+  width: 11rem;
+  accent-color: var(--fb-accent);
+}
+.mb-range-value,
+.mb-bound {
+  color: var(--fb-muted);
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
+}
+.mb-range-value {
+  min-width: 1.5rem;
+  color: var(--fb-text);
+  font-weight: 600;
+}
+.mb-type-progressBar {
+  flex-wrap: nowrap;
+}
+.mb-progress {
+  position: relative;
+  display: block;
+  flex: 1;
+  height: 0.9rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fb-text) 10%, transparent);
+  cursor: pointer;
+}
+.mb-progress-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--fb-accent);
+  transition: width 0.15s;
+}
+.mb-progress-label {
+  flex-shrink: 0;
+  min-width: 4.5rem;
+  color: var(--fb-muted);
+  font-size: 0.85em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.mb-option {
+  padding: 0.2rem 0.7rem;
+  border: 1px solid var(--fb-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fb-text);
+  font: inherit;
+  cursor: pointer;
+}
+.mb-option[aria-pressed='true'] {
+  border-color: var(--fb-accent);
+  background: var(--fb-accent);
+  color: #fff;
+}
+.mb-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-right: 0.6rem;
+  cursor: pointer;
+}
+.mb-check input {
+  accent-color: var(--fb-accent);
+}
+.mb-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  padding: 0.05rem 0.25rem 0.05rem 0.55rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fb-accent) 12%, transparent);
+  font-size: 0.92em;
+}
+.mb-pill-remove {
+  border: none;
+  background: none;
+  color: var(--fb-muted);
+  font: inherit;
+  cursor: pointer;
+}
+.mb-list-add {
+  min-width: 6rem;
+  width: 9rem;
+}
+.mb-view {
+  padding: 0.02rem 0.4rem;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--fb-accent) 10%, transparent);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.mb-empty {
+  color: var(--fb-muted);
+  font-weight: 400;
+}
+.mb-error {
+  padding: 0.05rem 0.45rem;
+  border-radius: 5px;
+  background: color-mix(in srgb, #f59e0b 14%, transparent);
+  color: #b45309;
+  font-size: 0.85em;
+}
+.app-dark .mb-error {
+  color: #fcd34d;
+}
+.mb-button {
+  padding: 0.3rem 0.95rem;
+  border: 1px solid var(--fb-border);
+  border-radius: 6px;
+  background: var(--fb-panel);
+  color: var(--fb-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.mb-button:hover:not(:disabled) {
+  border-color: var(--fb-accent);
+}
+.mb-button.mb-style-primary {
+  border-color: var(--fb-accent);
+  background: var(--fb-accent);
+  color: #fff;
+}
+.mb-button.mb-style-destructive {
+  border-color: #dc2626;
+  background: #dc2626;
+  color: #fff;
+}
+.mb-button.mb-style-plain {
+  border-color: transparent;
+  background: transparent;
+  color: var(--fb-accent);
+}
+.md-meta-bind {
+  margin: 0.4rem 0 0.8rem;
+}
+.mb-line + .mb-line {
+  margin-top: 0.35rem;
+}
 .markdown .md-properties {
   margin: 0 0 1.2rem;
   padding: 0.2rem 0 0.4rem;

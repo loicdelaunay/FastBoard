@@ -2,6 +2,8 @@ import { DOC_COMMENT_LIMITS, findQuote, type DocCommentDTO, type DocQuote } from
 import { ref } from 'vue';
 import { findHeading, imageSize, resolveDocLink } from '@shared/docLinks';
 import { prepareDocText, sectionOf } from '@shared/docObsidian';
+import { noteValues } from '@shared/metaBind';
+import { finishMetaBind } from './metaBind';
 import { docBaseName, docFileIcon, docTitle, type DocNodeDTO } from '@shared/docs';
 import type { UserSummaryDTO } from '@shared/types';
 import { t } from '@/i18n';
@@ -18,6 +20,10 @@ export interface DocRenderContext {
   obsidian?: boolean;
   /** Adresse d'une image de l'espace (le site web public ne passe pas par l'API de la documentation). */
   fileUrl?: (nodeId: number) => string;
+  /** Texte de la note (au moins son bloc de propriétés) : les champs Meta Bind en lisent les valeurs. */
+  text?: string;
+  /** Les champs Meta Bind sont modifiables. */
+  writable?: boolean;
 }
 
 export { prepareDocText, sectionOf };
@@ -158,6 +164,7 @@ export function finishDocHtml(html: string, context: DocRenderContext, comments:
     link.dataset.node = String(node.id);
   }
   finishProperties(box);
+  if (box.querySelector('code, .md-meta-bind')) finishMetaBind(box, noteValues(context.text ?? ''), context.writable === true);
   markComments(box, comments);
   return box.innerHTML;
 }

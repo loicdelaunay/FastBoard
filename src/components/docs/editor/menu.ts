@@ -8,6 +8,7 @@ import { addTableColumn, addTableRow, deleteBlock, duplicateBlock, isTaskDone, s
 import { openLightbox } from '@/utils/lightbox';
 import { editRaw } from './live';
 import { tableAction, tableClear, tableCopy, tablePaste, tableRange, tableSize } from './tableWidget';
+import { componentTypes } from './metaBindTypes';
 import { inlineTools, insertTools, lineTools, type DocTool, type ToolHandlers } from './tools';
 
 /** Ce qui se trouve sous le clic droit. */
@@ -143,7 +144,17 @@ export function editorMenu(view: EditorView, target: MenuTarget, handlers: MenuH
 
   items.push(
     { label: t('Transformer en'), icon: 'pi pi-sync', items: lineTools().map((tool) => toItem(view, tool, here)) },
-    { label: t('Insérer'), icon: 'pi pi-plus-circle', items: insertTools(handlers).map((tool) => toItem(view, tool, here)) },
+    {
+      label: t('Insérer'),
+      icon: 'pi pi-plus-circle',
+      items: [
+        ...insertTools({ pickImage: handlers.pickImage }).map((tool) => toItem(view, tool, here)),
+        // Composants Meta Bind : chacun ouvre le dialogue qui le compose (propriété, options, aperçu).
+        ...(handlers.component
+          ? [{ separator: true }, { label: t('Composant'), icon: 'pi pi-sliders-h', items: componentTypes().map((type) => ({ label: type.label, icon: type.icon, command: () => handlers.component!(type.id) })) }]
+          : []),
+      ],
+    },
   );
 
   if (block) {

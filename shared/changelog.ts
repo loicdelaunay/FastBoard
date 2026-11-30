@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.45.1';
+export const APP_VERSION = '2.46.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,15 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.46.0',
+    date: '2026-11-30',
+    changes: [
+      { category: 'Nouveauté', text: 'Champs liés aux propriétés, comme le module Meta Bind d’Obsidian (même syntaxe) : `INPUT[toggle:fait]`, curseur, liste déroulante, choix unique ou multiple, nombre, texte, date, heure, liste, barre de progression… lisent et modifient les propriétés --- de la note, en Lecture comme en Lecture et écriture.' },
+      { category: 'Nouveauté', text: 'Valeurs calculées d’après les propriétés avec `VIEW[…]` (par exemple prix × quantité, ou un texte avec `[text]`), et boutons `meta-bind-button` qui changent une propriété (par exemple « x + 1 ») ou ouvrent une note ou une adresse.' },
+      { category: 'Nouveauté', text: 'Clic droit → Insérer → Composant (et « / Composant ») : un dialogue compose chaque élément sans écrire sa syntaxe (propriété liée, options, minimum et maximum, calcul, action du bouton), avec un aperçu manipulable ; la propriété manquante est ajoutée à la note.' },
+    ],
+  },
   {
     version: '2.45.1',
     date: '2026-11-30',

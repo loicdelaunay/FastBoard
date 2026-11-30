@@ -32,6 +32,7 @@ import DocOutline from '@/components/docs/DocOutline.vue';
 import DocPreview from '@/components/docs/DocPreview.vue';
 import DocSidePanel from '@/components/docs/DocSidePanel.vue';
 import DocFileView from '@/components/docs/DocFileView.vue';
+import { setPropertyChange, type MetaBindValue } from '@shared/metaBind';
 import DocSiteDialog from '@/components/docs/DocSiteDialog.vue';
 import DocSpaceDialog from '@/components/docs/DocSpaceDialog.vue';
 import DocTrashDialog from '@/components/docs/DocTrashDialog.vue';
@@ -940,6 +941,17 @@ function setCodeLanguage(change: { lang: string; code: string; occurrence: numbe
   });
 }
 
+/** Champ Meta Bind modifié en lecture : la propriété change dans le bloc --- de tête, dans le document partagé. */
+function setMetaBind(change: { target: string; value: MetaBindValue }): void {
+  const current = session.value;
+  if (!current?.canWrite.value) return;
+  const { from, to, insert } = setPropertyChange(current.text.toString(), change.target, change.value);
+  current.doc.transact(() => {
+    if (to > from) current.text.delete(from, to - from);
+    if (insert) current.text.insert(from, insert);
+  });
+}
+
 // --- Déplacer vers un autre espace ---
 const moveOpen = ref(false);
 const moveItems = ref<Array<{ id: number; name: string; kind: string }>>([]);
@@ -1589,7 +1601,7 @@ const recent = computed(() =>
                 />
               </div>
               <div v-if="!writing || (showPreview && !live)" ref="previewPane" class="pane preview" @scroll.passive="onPreviewScroll">
-                <DocPreview v-if="content" :text="content" :nodes="store.nodes" :note-path="selected.path" :users="users" :comments="store.comments" :obsidian="obsidian" :editable="store.canEdit" :writable="canWrite" @open="openNode" @comment="startComment" @focus-comment="focusComment" @code-language="setCodeLanguage" />
+                <DocPreview v-if="content" :text="content" :nodes="store.nodes" :note-path="selected.path" :users="users" :comments="store.comments" :obsidian="obsidian" :editable="store.canEdit" :writable="canWrite" @open="openNode" @comment="startComment" @focus-comment="focusComment" @code-language="setCodeLanguage" @meta-bind="setMetaBind" />
                 <p v-else class="muted empty-note">{{ canWrite ? $t('Cette note est vide. Passez en écriture pour la rédiger.') : $t('Cette note est vide.') }}</p>
               </div>
             </div>
