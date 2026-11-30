@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.46.1';
+export const APP_VERSION = '2.47.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,15 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.47.0',
+    date: '2026-11-30',
+    changes: [
+      { category: 'Nouveauté', text: 'Propriétés : un format demandé (YYYY-MM, YYYY-MM-DD, DD/MM/YYYY, DD/MM/YYYY HH:mm, HH:mm…) affiche le sélecteur qui va avec (mois, date, date et heure, heure), et la valeur choisie est écrite dans ce même format ; vidé, le champ redevient un gabarit à remplir. Nouveau type Heure.' },
+      { category: 'Nouveauté', text: 'Composants Meta Bind : la valeur choisie est aussi écrite dans le Markdown du composant (defaultValue), qui l’emporte quand on le copie ou le réutilise dans une autre note ; un composant sans propriété garde ainsi sa valeur.' },
+      { category: 'Amélioration', text: 'Au survol d’un composant, « Copier le composant » (son Markdown, valeur comprise) et, en « Lecture et écriture », « Modifier le Markdown », comme pour le bloc de propriétés.' },
+    ],
+  },
   {
     version: '2.46.1',
     date: '2026-11-30',

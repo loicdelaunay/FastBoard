@@ -2,7 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { foldKeyOf, hiddenByFolds } from '@shared/docFolds';
 import { headingKey, resolveDocLink } from '@shared/docLinks';
-import { noteValues, type MetaBindValue } from '@shared/metaBind';
+import { noteValues, type MetaBindWrite } from '@shared/metaBind';
+import { notify } from '@/utils/notify';
 import { wireMetaBind } from '@/utils/metaBind';
 import ContextMenu from 'primevue/contextmenu';
 import type { MenuItem } from 'primevue/menuitem';
@@ -43,7 +44,7 @@ const emit = defineEmits<{
   /** Nouveau langage d'un bloc de code, retrouvé dans le texte par son langage, son code et son rang parmi les mêmes. */
   'code-language': [change: { lang: string; code: string; occurrence: number; next: string }];
   /** Champ Meta Bind modifié : la propriété et sa nouvelle valeur. */
-  'meta-bind': [change: { target: string; value: MetaBindValue }];
+  'meta-bind': [change: MetaBindWrite];
 }>();
 
 const root = ref<HTMLElement | null>(null);
@@ -181,8 +182,11 @@ onMounted(() => {
   if (root.value) {
     wireMetaBind(root.value, {
       values: () => noteValues(props.text),
-      apply: (target, value) => props.writable && emit('meta-bind', { target, value }),
+      apply: ({ element: _element, ...write }) => {
+        if (props.writable) emit('meta-bind', write);
+      },
       open: (link) => openMetaBindLink(link),
+      copy: (markdown) => void copyText(markdown).then(() => notify('success', t('Composant copié'), t('Collez-le dans une note : il garde sa valeur.'))),
     });
   }
   const container = article();

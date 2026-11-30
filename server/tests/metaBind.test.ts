@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { actionValue, buttonSource, evaluateMath, inputSource, noteValues, options, parseButton, parseMetaBind, propertyValue, setPropertyChange, viewResult, boundValue, type MetaBindInput, type MetaBindView } from '../../shared/metaBind.ts';
+import { actionValue, buttonSource, fieldPositions, fieldValue, metaBindChanges, withFieldValue, evaluateMath, inputSource, noteValues, options, parseButton, parseMetaBind, propertyValue, setPropertyChange, viewResult, boundValue, type MetaBindInput, type MetaBindView } from '../../shared/metaBind.ts';
 
 const apply = (text: string, key: string, value: Parameters<typeof setPropertyChange>[2]): string => {
   const change = setPropertyChange(text, key, value);
@@ -78,5 +78,41 @@ describe('Meta Bind (champs liés aux propriétés)', () => {
     const block = buttonSource({ label: 'Terminer', style: 'primary', tooltip: '', actions: [{ type: 'updateMetadata', bindTarget: 'fait', evaluate: false, value: 'true' }] });
     const yaml = block.split('\n').slice(1, -1).join('\n');
     assert.deepEqual(parseButton(yaml).actions, [{ type: 'updateMetadata', bindTarget: 'fait', evaluate: false, value: 'true', link: undefined }]);
+  });
+
+  it('garde la valeur choisie dans le Markdown du champ : copiable, et réutilisable ailleurs', () => {
+    assert.equal(withFieldValue('INPUT[toggle:fait]', true), 'INPUT[toggle(defaultValue(true)):fait]');
+    assert.equal(withFieldValue('INPUT[slider(minValue(0), maxValue(10), defaultValue(3)):note]', 7), 'INPUT[slider(minValue(0), maxValue(10), defaultValue(7)):note]');
+    assert.equal(withFieldValue('INPUT[multiSelect(option(a), option(b)):x]', ['a', 'b']), 'INPUT[multiSelect(option(a), option(b), defaultValue(a, b)):x]');
+    assert.equal(withFieldValue('INPUT[text(defaultValue(Léa)):nom]', ''), 'INPUT[text:nom]', 'valeur vide : retirée');
+    assert.equal(withFieldValue('INPUT[text]', 'Rendez-vous: 14 h'), 'INPUT[text(defaultValue("Rendez-vous: 14 h"))]');
+    // Collé dans une note sans la propriété, il montre sa valeur ; la propriété, quand elle existe, l'emporte.
+    const copied = parseMetaBind('INPUT[slider(defaultValue(7)):note]') as MetaBindInput;
+    assert.equal(fieldValue(copied, noteValues('# Sans propriétés')), 7);
+    assert.equal(fieldValue(copied, noteValues('---\nnote: 2\n---\n')), 2);
+    assert.deepEqual(fieldValue(parseMetaBind('INPUT[inlineList(defaultValue(a, "b, c")):l]') as MetaBindInput, new Map()), ['a', 'b, c']);
+  });
+
+  it('écrit la propriété et le champ, le bon parmi ses semblables, jamais dans un bloc de code', () => {
+    const text = [
+      '---',
+      'fait: false',
+      '---',
+      'A `INPUT[toggle:fait]` et B `INPUT[toggle:fait]`',
+      '```js',
+      'const s = "INPUT[toggle:fait]";',
+      '```',
+      '```meta-bind',
+      'INPUT[toggle:fait]',
+      '```',
+    ].join('\n');
+    const positions = fieldPositions(text, 'INPUT[toggle:fait]');
+    assert.equal(positions.length, 3, 'deux en ligne et un dans le bloc meta-bind, pas celui du code');
+    const changes = metaBindChanges(text, { target: 'fait', value: true, source: 'INPUT[toggle:fait]', occurrence: 1 });
+    let result = text;
+    for (const change of [...changes].reverse()) result = result.slice(0, change.from) + change.insert + result.slice(change.to);
+    assert.equal(result, text.replace('fait: false', 'fait: true').replace('B `INPUT[toggle:fait]`', 'B `INPUT[toggle(defaultValue(true)):fait]`'));
+    const unbound = metaBindChanges('Note : `INPUT[number]`', { target: null, value: 4, source: 'INPUT[number]', occurrence: 0 });
+    assert.deepEqual(unbound, [{ from: 8, to: 21, insert: 'INPUT[number(defaultValue(4))]' }], 'sans propriété : seul le champ garde sa valeur');
   });
 });

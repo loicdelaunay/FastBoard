@@ -1,3 +1,4 @@
+import { dateField, isDateTemplate } from './dateTemplates.ts';
 /**
  * Propriétés d'une note, comme dans Obsidian : un bloc YAML en tête, entre deux lignes `---`.
  *
@@ -26,6 +27,7 @@ export type DocPropertyType =
   | 'date'
   | 'datetime'
   | 'month'
+  | 'time'
   | 'rating'
   | 'url'
   | 'link'
@@ -146,6 +148,8 @@ const RESERVED: Record<string, DocPropertyType> = { tags: 'tags', tag: 'tags', a
 
 /** Type d'une valeur seule, comme Obsidian le déduit (et quelques formes en plus). */
 export function valueType(value: string): Exclude<DocPropertyType, 'list' | 'tags' | 'aliases' | 'cssclasses' | 'empty'> {
+  // Date ou heure dans un autre format (30/11/2026, 14:30), ou gabarit à remplir (YYYY-MM, DD/MM/YYYY, HH:mm).
+  const dated = (): DocPropertyType | null => dateField(value)?.kind ?? null;
   const text = value.trim();
   if (/^(true|false)$/i.test(text)) return 'checkbox';
   if (/^-?\d+(?:[.,]\d+)?$/.test(text)) return 'number';
@@ -153,6 +157,8 @@ export function valueType(value: string): Exclude<DocPropertyType, 'list' | 'tag
   if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/.test(text)) return 'datetime';
   if (/^\d{4}-(0[1-9]|1[0-2])$/.test(text)) return 'month';
   if (/^(\d+(?:[.,]\d+)?)?\s*\/\s*(\d{1,2})$/.test(text)) return 'rating';
+  const date = dated();
+  if (date) return date as 'date' | 'month' | 'datetime' | 'time';
   if (/^https?:\/\/\S+$/i.test(text)) return 'url';
   if (/^\[\[[^\]]+\]\]$/.test(text)) return 'link';
   return 'text';
@@ -271,6 +277,7 @@ export const PROPERTY_ICONS: Record<DocPropertyType, string> = {
   date: 'pi pi-calendar',
   datetime: 'pi pi-clock',
   month: 'pi pi-calendar',
+  time: 'pi pi-clock',
   rating: 'pi pi-star',
   url: 'pi pi-globe',
   link: 'pi pi-file',
@@ -312,6 +319,10 @@ function valueHtml(type: DocPropertyType, value: string): string {
     case 'date':
     case 'datetime':
     case 'month':
+    case 'time':
+      // Gabarit à remplir (YYYY-MM…) : montré comme tel ; une date au format ISO est mise en forme à la lecture.
+      if (isDateTemplate(value)) return `<span class="md-prop-template" title="À remplir">${escapeHtml(value.trim())}</span>`;
+      if (type === 'time' || !/^\d{4}-\d{2}/.test(value.trim())) return `<span class="md-prop-date-text">${escapeHtml(value.trim())}</span>`;
       return `<time class="md-prop-date" datetime="${escapeHtml(value.trim())}" data-kind="${type}">${escapeHtml(value.trim())}</time>`;
     case 'rating':
       return ratingHtml(value);

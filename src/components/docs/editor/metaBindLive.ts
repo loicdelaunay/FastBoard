@@ -1,6 +1,9 @@
 import { WidgetType, type EditorView } from '@codemirror/view';
 import type { EditorState } from '@codemirror/state';
-import { noteValues, setPropertyChange, type MetaBindValue } from '@shared/metaBind';
+import { fieldPositions, metaBindChanges, noteValues, type MetaBindWrite } from '@shared/metaBind';
+import { t } from '@/i18n';
+import { copyText } from '@/utils/docRender';
+import { notify } from '@/utils/notify';
 import { metaBindHtml, wireMetaBind } from '@/utils/metaBind';
 
 /**
@@ -15,16 +18,52 @@ export function frontmatterOf(state: EditorState): string {
   return match ? match[0] : '';
 }
 
-export function applyMetaBind(view: EditorView, target: string, value: MetaBindValue): void {
+/**
+ * Écrit un champ : sa propriété, et la valeur gardée dans son Markdown. Le champ est retrouvé à sa place : le premier
+ * de ce texte à partir de l'élément affiché (un bloc peut en contenir plusieurs semblables : leur rang dans le bloc).
+ */
+export function applyMetaBind(view: EditorView, write: MetaBindWrite & { element: HTMLElement }): void {
   if (view.state.readOnly) return;
-  const change = setPropertyChange(view.state.doc.toString(), target, value);
-  if (view.state.sliceDoc(change.from, change.to) === change.insert) return;
-  view.dispatch({ changes: change, userEvent: 'input' });
+  const text = view.state.doc.toString();
+  let occurrence = write.occurrence;
+  if (write.source) {
+    let at = 0;
+    try {
+      at = view.posAtDOM(write.element);
+    } catch {
+      // Élément déjà retiré : on garde le rang calculé.
+    }
+    const first = fieldPositions(text, write.source).findIndex((position) => position >= at);
+    occurrence = (first < 0 ? 0 : first) + (write.occurrence ?? 0);
+  }
+  const changes = metaBindChanges(text, { ...write, occurrence });
+  if (!changes.length) return;
+  view.dispatch({ changes, userEvent: 'input' });
+}
+
+/** « Modifier le Markdown » d'un composant : le curseur y entre, son Markdown réapparaît. */
+export function editMetaBind(view: EditorView, element: HTMLElement): void {
+  if (view.state.readOnly) return;
+  let at: number;
+  try {
+    at = view.posAtDOM(element);
+  } catch {
+    return;
+  }
+  const inline = element.closest('.cm-mb') !== null;
+  view.focus();
+  view.dispatch({ selection: { anchor: Math.min(view.state.doc.length, at + (inline ? 1 : 0)) }, scrollIntoView: true });
 }
 
 /** Fait réagir les champs d'un élément rendu dans l'éditeur. */
 export function wireInEditor(view: EditorView, root: HTMLElement, open: (link: string) => void): void {
-  wireMetaBind(root, { values: () => noteValues(frontmatterOf(view.state)), apply: (target, value) => applyMetaBind(view, target, value), open });
+  wireMetaBind(root, {
+    values: () => noteValues(frontmatterOf(view.state)),
+    apply: (write) => applyMetaBind(view, write),
+    open,
+    copy: (markdown) => void copyText(markdown).then(() => notify('success', t('Composant copié'), t('Collez-le dans une note : il garde sa valeur.'))),
+    edit: (element) => editMetaBind(view, element),
+  });
 }
 
 /** Champ `INPUT[…]` ou `VIEW[…]` écrit en code dans une ligne. */
@@ -49,7 +88,7 @@ export class MetaBindWidget extends WidgetType {
   override toDOM(view: EditorView): HTMLElement {
     const box = document.createElement('span');
     box.className = 'cm-mb';
-    box.innerHTML = metaBindHtml(this.source, noteValues(this.frontmatter), this.writable);
+    box.innerHTML = metaBindHtml(this.source, noteValues(this.frontmatter), this.writable, this.writable);
     wireInEditor(view, box, this.open);
     return box;
   }

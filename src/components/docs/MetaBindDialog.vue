@@ -8,7 +8,8 @@ import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
 import Textarea from 'primevue/textarea';
 import type { DocProperty } from '@shared/docProperties';
-import { buttonSource, inputSource, propertyValue, type MetaBindArgument, type MetaBindValue } from '@shared/metaBind';
+import { buttonSource, inputSource, propertyValue, withFieldValue, type MetaBindArgument, type MetaBindValue } from '@shared/metaBind';
+import { copyText } from '@/utils/docRender';
 import { t } from '@/i18n';
 import { metaBindButtonHtml, metaBindHtml, wireMetaBind } from '@/utils/metaBind';
 import { componentTypes, type ComponentKind } from './editor/metaBindTypes';
@@ -192,13 +193,15 @@ watch(preview, (root) => {
   if (!root) return;
   wireMetaBind(root, {
     values: () => trial.value,
-    apply: (name, value) => {
+    apply: ({ target: name, value }) => {
+      if (!name) return;
       const next = new Map(trial.value);
       const existing = [...next.keys()].find((entry) => entry.toLowerCase() === name.toLowerCase()) ?? name;
       next.set(existing, toProperty(existing, value));
       trial.value = next;
     },
     open: () => undefined,
+    copy: (markdown) => void copyText(markdown),
   });
 });
 
@@ -216,10 +219,13 @@ function insertVariable(name: string): void {
 
 function submit(): void {
   if (invalid.value) return;
+  // La valeur choisie dans l'aperçu est écrite dans le composant (defaultValue) : copié ailleurs, il la garde.
+  const chosen = isInput.value ? propertyValue([...trial.value.values()].find((property) => property.key.toLowerCase() === key.value.toLowerCase())) : null;
+  const written = isInput.value && chosen !== null ? withFieldValue(source.value, chosen) : source.value;
   emit('insert', {
-    text: kind.value === 'button' ? source.value : `\`${source.value}\``,
+    text: kind.value === 'button' ? source.value : `\`${written}\``,
     block: kind.value === 'button',
-    property: needsProperty.value && create.value ? { key: key.value, value: startValue.value } : null,
+    property: needsProperty.value && create.value ? { key: key.value, value: chosen ?? startValue.value } : null,
   });
   visible.value = false;
 }

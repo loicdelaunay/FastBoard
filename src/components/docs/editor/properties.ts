@@ -61,6 +61,7 @@ const TYPE_LABELS = (): Record<DocPropertyType, string> => ({
   date: t('Date'),
   datetime: t('Date et heure'),
   month: t('Mois'),
+  time: t('Heure'),
   rating: t('Note sur un barème'),
   url: t('Adresse web'),
   link: t('Lien vers une note'),
@@ -88,10 +89,11 @@ function valueOptions(type: DocPropertyType | undefined): Completion[] {
         { label: 'true', detail: t('coché') },
         { label: 'false', detail: t('décoché') },
       ];
+    // La date du jour, ou un gabarit à remplir plus tard avec le sélecteur (en « Lecture et écriture »).
     case 'date':
-      return [{ label: today(), detail: t('aujourd’hui') }];
+      return [{ label: today(), detail: t('aujourd’hui') }, { label: 'YYYY-MM-DD', detail: t('à remplir') }, { label: 'DD/MM/YYYY', detail: t('à remplir') }, { label: 'YYYY-MM', detail: t('mois à remplir') }];
     case 'datetime':
-      return [{ label: nowIso(), detail: t('maintenant') }];
+      return [{ label: nowIso(), detail: t('maintenant') }, { label: 'YYYY-MM-DD HH:mm', detail: t('à remplir') }, { label: 'DD/MM/YYYY HH:mm', detail: t('à remplir') }];
     case 'rating':
       return [{ label: '/5', detail: t('à noter sur 5') }, { label: '/10', detail: t('à noter sur 10') }];
     case 'tags':

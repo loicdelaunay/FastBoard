@@ -1,6 +1,7 @@
 import { WidgetType, type EditorView } from '@codemirror/view';
 import { parseProperties, propertyBlocks, propertyYaml, PROPERTY_ICONS, typedProperty, valueType, type DocProperty, type DocPropertyType } from '@shared/docProperties';
 import { t } from '@/i18n';
+import { dateField, formatWith, fromPicker, PICKER_INPUT, pickerValue, type DateKind } from '@shared/dateTemplates';
 import type { TextRange } from './commands';
 
 /**
@@ -26,7 +27,7 @@ let pendingFocus: { from: number; index: number; field: 'key' | 'value' } | null
 const LIST_TYPES = new Set<DocPropertyType>(['list', 'tags', 'aliases', 'cssclasses']);
 const RESERVED = new Set(['tags', 'tag', 'aliases', 'alias', 'cssclasses', 'cssclass']);
 /** Types proposés au choix, comme dans Obsidian (plus le mois et la note en étoiles). */
-const CHOSEN: DocPropertyType[] = ['text', 'list', 'number', 'checkbox', 'date', 'datetime', 'month', 'rating'];
+const CHOSEN: DocPropertyType[] = ['text', 'list', 'number', 'checkbox', 'date', 'datetime', 'month', 'time', 'rating'];
 const TYPE_LABELS = (): Record<string, string> => ({
   text: t('Texte'),
   list: t('Liste'),
@@ -35,12 +36,14 @@ const TYPE_LABELS = (): Record<string, string> => ({
   date: t('Date'),
   datetime: t('Date et heure'),
   month: t('Mois'),
+  time: t('Heure'),
   rating: t('Note sur un barème'),
 });
 
 const pad = (value: number): string => String(value).padStart(2, '0');
-function today(kind: 'date' | 'datetime' | 'month'): string {
+function today(kind: 'date' | 'datetime' | 'month' | 'time'): string {
   const now = new Date();
+  if (kind === 'time') return `${pad(now.getHours())}:${pad(now.getMinutes())}`;
   const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
   if (kind === 'month') return date;
   const day = `${date}-${pad(now.getDate())}`;
@@ -61,6 +64,7 @@ function convert(property: DocProperty, type: DocPropertyType): string[] {
     case 'date':
     case 'datetime':
     case 'month':
+    case 'time':
       return [valueType(first) === type ? first : today(type)];
     case 'rating':
       return [valueType(first) === 'rating' ? first : '/5'];
@@ -343,6 +347,9 @@ class PropertiesEditor {
       return list;
     }
 
+    const dated = dateEditor(row, first, commit, mark);
+    if (dated) return dated;
+
     const input = mark(element('input', 'cm-prop-input')) as HTMLInputElement;
     const picker = row.type === 'date' ? 'date' : row.type === 'datetime' ? 'datetime-local' : row.type === 'month' ? 'month' : null;
     const shown = row.type === 'datetime' ? first.replace(' ', 'T').slice(0, 16) : first;
@@ -387,6 +394,45 @@ class PropertiesEditor {
     }
     return input;
   }
+}
+
+const ISO: Record<DateKind, string> = { date: 'YYYY-MM-DD', month: 'YYYY-MM', datetime: 'YYYY-MM-DDTHH:mm', time: 'HH:mm' };
+
+/**
+ * Date, mois, date et heure ou heure : le sélecteur du navigateur qui va avec le format demandé (un gabarit à remplir
+ * comme `YYYY-MM` ou `DD/MM/YYYY HH:mm`, ou celui de la valeur déjà écrite). La valeur choisie est réécrite dans ce
+ * format ; vider le champ remet le gabarit, pour qu'il reste à remplir.
+ */
+function dateEditor(row: Row, first: string, commit: (values: string[], type?: DocPropertyType) => void, mark: (input: HTMLElement) => HTMLElement): HTMLElement | null {
+  const field = dateField(first);
+  const kind = field?.kind ?? (row.type === 'date' || row.type === 'month' || row.type === 'datetime' || row.type === 'time' ? row.type : null);
+  if (!kind) return null;
+  const format = field?.format ?? ISO[kind];
+  const template = field !== null && field.parts === null;
+  const wrap = element('span', 'cm-prop-dated');
+  const input = mark(element('input', 'cm-prop-input cm-prop-picker')) as HTMLInputElement;
+  input.type = PICKER_INPUT[kind];
+  input.value = pickerValue(kind, field?.parts ?? null);
+  input.addEventListener('change', () => {
+    const parts = fromPicker(kind, input.value);
+    // Vidé : le format revient comme gabarit à remplir (la note garde la forme demandée).
+    const next = parts ? formatWith(parts, format) : field ? format : '';
+    if (next !== first) commit([next], kind);
+  });
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      input.blur();
+    }
+  });
+  wrap.append(input);
+  // Le format gardé, quand ce n'est pas celui du sélecteur : la note s'écrit comme demandé.
+  if (format !== ISO[kind] || template) {
+    const chip = element('span', template ? 'cm-prop-format to-fill' : 'cm-prop-format', template ? t('{format} à remplir', { format }) : format);
+    chip.title = t('Format de la valeur écrite dans la note');
+    wrap.append(chip);
+  }
+  return wrap;
 }
 
 export class PropertiesWidget extends WidgetType {

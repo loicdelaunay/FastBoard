@@ -24,6 +24,8 @@ export interface DocRenderContext {
   text?: string;
   /** Les champs Meta Bind sont modifiables. */
   writable?: boolean;
+  /** Rendu dans l'éditeur (« Lecture et écriture ») : les composants proposent « Modifier le Markdown ». */
+  live?: boolean;
 }
 
 export { prepareDocText, sectionOf };
@@ -109,6 +111,7 @@ function markComments(root: HTMLElement, comments: readonly DocCommentDTO[]): vo
 /** Bloc des propriétés : son titre dans la langue de la personne, et les dates à son format. */
 function finishProperties(box: HTMLElement): void {
   for (const head of box.querySelectorAll('.md-properties-head')) head.textContent = t('Propriétés');
+  for (const template of box.querySelectorAll<HTMLElement>('.md-prop-template')) template.title = t('À remplir');
   for (const time of box.querySelectorAll<HTMLTimeElement>('time.md-prop-date')) {
     const value = time.dateTime;
     const kind = time.dataset.kind;
@@ -164,7 +167,7 @@ export function finishDocHtml(html: string, context: DocRenderContext, comments:
     link.dataset.node = String(node.id);
   }
   finishProperties(box);
-  if (box.querySelector('code, .md-meta-bind')) finishMetaBind(box, noteValues(context.text ?? ''), context.writable === true);
+  if (box.querySelector('code, .md-meta-bind')) finishMetaBind(box, noteValues(context.text ?? ''), context.writable === true, context.live === true && context.writable === true);
   markComments(box, comments);
   return box.innerHTML;
 }

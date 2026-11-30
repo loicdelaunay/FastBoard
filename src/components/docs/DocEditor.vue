@@ -602,7 +602,7 @@ function commentsIn(state: EditorState, block: { from: number; to: number }): Do
 }
 
 const live = livePreview({
-  render: (source, block, state) => renderDocBlock(source, { nodes: props.nodes, notePath: props.notePath, users: props.users, obsidian: props.obsidian, text: frontmatterOf(state), writable: !state.readOnly }, commentsIn(state, block)),
+  render: (source, block, state) => renderDocBlock(source, { nodes: props.nodes, notePath: props.notePath, users: props.users, obsidian: props.obsidian, text: frontmatterOf(state), writable: !state.readOnly, live: true }, commentsIn(state, block)),
   openLink: openMetaBindLink,
   obsidian: () => props.obsidian ?? false,
   follow: (element, event) => followCell(element, event),
@@ -1412,6 +1412,10 @@ onMounted(() => {
                 '.cm-prop-linked': { display: 'flex', alignItems: 'center', gap: '0.2rem', flex: '1', minWidth: '0' },
                 '.cm-prop-open': { color: 'var(--fb-muted)', fontSize: '0.8em' },
                 '.cm-prop-check': { margin: '0 0.3rem', cursor: 'pointer' },
+                '.cm-prop-dated': { display: 'flex', alignItems: 'center', gap: '0.4rem', flex: '1', minWidth: '0' },
+                '.cm-prop-picker': { width: 'auto', minWidth: '9rem', colorScheme: 'light dark' },
+                '.cm-prop-format': { padding: '0 0.4rem', borderRadius: '5px', backgroundColor: 'color-mix(in srgb, var(--fb-text) 7%, transparent)', color: 'var(--fb-muted)', fontFamily: FONT_MONO, fontSize: '0.75em', whiteSpace: 'nowrap' },
+                '.cm-prop-format.to-fill': { backgroundColor: 'color-mix(in srgb, #f59e0b 15%, transparent)', color: 'var(--fb-text)' },
                 '.cm-live-block:hover': { backgroundColor: 'color-mix(in srgb, var(--fb-text) 4%, transparent)' },
                 // Tableaux : poignées ⋮⋮ de ligne (à gauche) et de colonne (au-dessus), sélection de cellules, comme dans Obsidian.
                 '.cm-table-editor': { position: 'relative', width: 'fit-content', maxWidth: '100%', padding: '0.7rem 1.4rem 1.4rem 0', whiteSpace: 'normal', outline: 'none' },

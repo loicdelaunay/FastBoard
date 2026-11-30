@@ -32,7 +32,7 @@ import DocOutline from '@/components/docs/DocOutline.vue';
 import DocPreview from '@/components/docs/DocPreview.vue';
 import DocSidePanel from '@/components/docs/DocSidePanel.vue';
 import DocFileView from '@/components/docs/DocFileView.vue';
-import { setPropertyChange, type MetaBindValue } from '@shared/metaBind';
+import { metaBindChanges, type MetaBindWrite } from '@shared/metaBind';
 import DocSiteDialog from '@/components/docs/DocSiteDialog.vue';
 import DocSpaceDialog from '@/components/docs/DocSpaceDialog.vue';
 import DocTrashDialog from '@/components/docs/DocTrashDialog.vue';
@@ -942,13 +942,16 @@ function setCodeLanguage(change: { lang: string; code: string; occurrence: numbe
 }
 
 /** Champ Meta Bind modifié en lecture : la propriété change dans le bloc --- de tête, dans le document partagé. */
-function setMetaBind(change: { target: string; value: MetaBindValue }): void {
+function setMetaBind(change: MetaBindWrite): void {
   const current = session.value;
   if (!current?.canWrite.value) return;
-  const { from, to, insert } = setPropertyChange(current.text.toString(), change.target, change.value);
+  // La propriété, et la valeur gardée dans le champ lui-même : appliquées de la fin vers le début du texte.
+  const changes = metaBindChanges(current.text.toString(), change).reverse();
   current.doc.transact(() => {
-    if (to > from) current.text.delete(from, to - from);
-    if (insert) current.text.insert(from, insert);
+    for (const { from, to, insert } of changes) {
+      if (to > from) current.text.delete(from, to - from);
+      if (insert) current.text.insert(from, insert);
+    }
   });
 }
 

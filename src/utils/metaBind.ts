@@ -1,5 +1,5 @@
 import type { DocProperty } from '@shared/docProperties';
-import { actionValue, argument, boundValue, options, parseButton, parseMetaBind, propertyValue, viewResult, type MetaBindField, type MetaBindValue } from '@shared/metaBind';
+import { actionValue, argument, boundValue, fieldValue, options, parseButton, parseMetaBind, propertyValue, viewResult, type MetaBindField, type MetaBindInput, type MetaBindValue, type MetaBindWrite } from '@shared/metaBind';
 import { t } from '@/i18n';
 
 /**
@@ -16,17 +16,23 @@ const asNumber = (value: MetaBindValue, fallback: number): number => {
 };
 
 /** HTML d'un champ `INPUT[…]` ou `VIEW[…]` (source telle qu'écrite) ; `writable` : modifiable. */
-export function metaBindHtml(source: string, values: ReadonlyMap<string, DocProperty>, writable: boolean): string {
+export function metaBindHtml(source: string, values: ReadonlyMap<string, DocProperty>, writable: boolean, editable = false): string {
   const field = parseMetaBind(source);
   if (!field) return `<code>${escapeHtml(source)}</code>`;
-  return fieldHtml(field, source, values, writable);
+  return fieldHtml(field, source, values, writable).replace(/<\/span>$/, `${toolsHtml(editable)}</span>`);
+}
+
+/** Petite barre au survol d'un composant : le copier (son Markdown, valeur comprise), l'ouvrir en Markdown. */
+function toolsHtml(editable: boolean): string {
+  const button = (tool: string, icon: string, label: string) => `<button type="button" class="mb-tool" data-mb-tool="${tool}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}"><i class="pi ${icon}" aria-hidden="true"></i></button>`;
+  return `<span class="mb-tools" contenteditable="false">${button('copy', 'pi-copy', t('Copier le composant'))}${editable ? button('edit', 'pi-code', t('Modifier le Markdown')) : ''}</span>`;
 }
 
 function fieldHtml(field: MetaBindField, source: string, values: ReadonlyMap<string, DocProperty>, writable: boolean): string {
   const data = `data-mb="${escapeHtml(encodeURIComponent(source))}"`;
   if (field.kind === 'view') return `<span class="mb-field mb-view" ${data}>${escapeHtml(viewResult(field, values)) || '<span class="mb-empty">—</span>'}</span>`;
   if (field.unsupported) return `<span class="mb-field mb-error" ${data} title="${escapeHtml(source)}">${escapeHtml(t('Champ « {type} » non pris en charge', { type: field.type }))}</span>`;
-  const value = propertyValue(boundValue(values, field.target));
+  const value = fieldValue(field, values);
   const off = writable ? '' : ' disabled';
   const title = field.target ? ` title="${escapeHtml(field.target)}"` : '';
   const wrap = (inner: string, extra = '') => `<span class="mb-field mb-type-${field.type}${extra}" ${data}${title}>${inner}</span>`;
@@ -101,18 +107,22 @@ function fieldHtml(field: MetaBindField, source: string, values: ReadonlyMap<str
 }
 
 /** HTML d'un bouton (bloc `meta-bind-button`). */
-export function metaBindButtonHtml(yaml: string, writable: boolean): string {
+export function metaBindButtonHtml(yaml: string, writable: boolean, editable = false): string {
   const button = parseButton(yaml);
   const supported = button.actions.every((action) => action.type === 'updateMetadata' || action.type === 'open');
   const title = button.tooltip || (supported ? '' : t('Certaines actions de ce bouton ne sont pas prises en charge.'));
-  return `<span class="mb-field mb-button-field" data-mb-button="${escapeHtml(encodeURIComponent(yaml))}"><button type="button" class="mb-button mb-style-${button.style}"${title ? ` title="${escapeHtml(title)}"` : ''}${writable || button.actions.every((action) => action.type === 'open') ? '' : ' disabled'}>${escapeHtml(button.label)}</button></span>`;
+  return `<span class="mb-field mb-button-field" data-mb-button="${escapeHtml(encodeURIComponent(yaml))}"><button type="button" class="mb-button mb-style-${button.style}"${title ? ` title="${escapeHtml(title)}"` : ''}${writable || button.actions.every((action) => action.type === 'open') ? '' : ' disabled'}>${escapeHtml(button.label)}</button>${toolsHtml(editable)}</span>`;
 }
 
 export interface MetaBindWiring {
   /** Valeurs actuelles des propriétés (lues à chaque action). */
   values: () => ReadonlyMap<string, DocProperty>;
   /** Écrit une propriété. */
-  apply: (target: string, value: MetaBindValue) => void;
+  apply: (write: MetaBindWrite & { element: HTMLElement }) => void;
+  /** Copie le Markdown d'un composant. */
+  copy: (markdown: string) => void;
+  /** Ouvre le Markdown d'un composant (« Lecture et écriture ») ; absent : pas de bouton. */
+  edit?: (element: HTMLElement) => void;
   /** Ouvre un lien d'un bouton (`[[Note]]` ou adresse web). */
   open: (link: string) => void;
 }
@@ -129,19 +139,34 @@ export function wireMetaBind(root: HTMLElement, wiring: MetaBindWiring): void {
   if ((root as HTMLElement & { mbWired?: boolean }).mbWired) return;
   (root as HTMLElement & { mbWired?: boolean }).mbWired = true;
   const current = (target: string | null) => propertyValue(boundValue(wiring.values(), target));
-  const write = (target: string | null, value: MetaBindValue) => {
-    if (target) wiring.apply(target, value);
+  /** Écrit la propriété liée et la valeur gardée dans le champ (lequel, parmi ses semblables, dans l'ordre du texte). */
+  const writeField = (found: { box: HTMLElement; field: MetaBindInput }, value: MetaBindValue) => {
+    // Une note intégrée (![[…]]) montre les champs d'une autre note : on ne les écrit pas d'ici.
+    if (found.box.closest('.md-embed')) return;
+    const source = decodeURIComponent(found.box.dataset.mb ?? '');
+    const same = [...root.querySelectorAll<HTMLElement>('.mb-field[data-mb]')].filter((element) => element.dataset.mb === found.box.dataset.mb && !element.closest('.md-embed'));
+    wiring.apply({ target: found.field.target, value, source, occurrence: Math.max(0, same.indexOf(found.box)), element: found.box });
   };
+  const fieldCurrent = (field: MetaBindInput) => fieldValue(field, wiring.values());
 
   root.addEventListener('click', (event) => {
     const element = event.target as HTMLElement;
+    const tool = element.closest<HTMLElement>('[data-mb-tool]');
+    if (tool) {
+      event.preventDefault();
+      event.stopPropagation();
+      const box = tool.closest<HTMLElement>('.mb-field')!;
+      if (tool.dataset.mbTool === 'edit') wiring.edit?.(box);
+      else wiring.copy(box.dataset.mbButton !== undefined ? `\`\`\`meta-bind-button\n${decodeURIComponent(box.dataset.mbButton)}\n\`\`\`` : `\`${decodeURIComponent(box.dataset.mb ?? '')}\``);
+      return;
+    }
     const buttonBox = element.closest<HTMLElement>('.mb-button-field');
     if (buttonBox && element.closest('button')) {
       event.preventDefault();
       event.stopPropagation();
       const button = parseButton(decodeURIComponent(buttonBox.dataset.mbButton ?? ''));
       for (const action of button.actions) {
-        if (action.type === 'updateMetadata' && action.bindTarget) write(action.bindTarget, actionValue(action, current(action.bindTarget)));
+        if (action.type === 'updateMetadata' && action.bindTarget) wiring.apply({ target: action.bindTarget, value: actionValue(action, current(action.bindTarget)), element: buttonBox });
         else if (action.type === 'open' && action.link) wiring.open(action.link);
       }
       return;
@@ -152,20 +177,20 @@ export function wireMetaBind(root: HTMLElement, wiring: MetaBindWiring): void {
     // Rien de ce qui se passe dans un champ n'ouvre le bloc en Markdown, ni ne suit un lien.
     event.stopPropagation();
     if (element.closest('[data-mb-act="toggle"]:not([disabled])')) {
-      const on = current(field.target) === true;
-      write(field.target, !on);
+      const on = fieldCurrent(field) === true;
+      writeField(found, !on);
       return;
     }
     const option = element.closest<HTMLElement>('[data-mb-option]:not([disabled])');
     if (option) {
-      write(field.target, option.dataset.mbOption!);
+      writeField(found, option.dataset.mbOption!);
       return;
     }
     const remove = element.closest<HTMLElement>('[data-mb-remove]');
     if (remove) {
-      const list = current(field.target);
+      const list = fieldCurrent(field);
       const items = Array.isArray(list) ? list : asText(list) ? [asText(list)] : [];
-      write(field.target, items.filter((_item, index) => index !== Number(remove.dataset.mbRemove)));
+      writeField(found, items.filter((_item, index) => index !== Number(remove.dataset.mbRemove)));
       return;
     }
     const bar = element.closest<HTMLElement>('.mb-progress:not([aria-disabled])');
@@ -175,7 +200,7 @@ export function wireMetaBind(root: HTMLElement, wiring: MetaBindWiring): void {
       const max = Number(bar.dataset.max);
       const step = Number(bar.dataset.step) || 1;
       const raw = min + ((event.clientX - rect.left) / Math.max(1, rect.width)) * (max - min);
-      write(field.target, Math.min(max, Math.max(min, Math.round(raw / step) * step)));
+      writeField(found, Math.min(max, Math.max(min, Math.round(raw / step) * step)));
     }
   });
 
@@ -191,14 +216,14 @@ export function wireMetaBind(root: HTMLElement, wiring: MetaBindWiring): void {
     const { field, box } = found;
     if (element.classList.contains('mb-list-add')) return;
     if (element instanceof HTMLInputElement && element.dataset.mbMulti !== undefined) {
-      write(field.target, [...box.querySelectorAll<HTMLInputElement>('input[data-mb-multi]')].filter((input) => input.checked).map((input) => input.dataset.mbMulti!));
+      writeField(found, [...box.querySelectorAll<HTMLInputElement>('input[data-mb-multi]')].filter((input) => input.checked).map((input) => input.dataset.mbMulti!));
       return;
     }
     if (field.type === 'number' || field.type === 'slider') {
-      write(field.target, element.value === '' ? null : Number(element.value));
+      writeField(found, element.value === '' ? null : Number(element.value));
       return;
     }
-    write(field.target, element.value);
+    writeField(found, element.value);
   });
 
   root.addEventListener('keydown', (event) => {
@@ -213,10 +238,10 @@ export function wireMetaBind(root: HTMLElement, wiring: MetaBindWiring): void {
     const found = fieldOf(input);
     const value = input.value.trim();
     if (!found || !value) return;
-    const list = current(found.field.target);
+    const list = fieldCurrent(found.field);
     const items = Array.isArray(list) ? list : asText(list) ? [asText(list)] : [];
     input.value = '';
-    write(found.field.target, [...items, value]);
+    writeField(found, [...items, value]);
   });
 
   root.addEventListener('keydown', (event) => {
@@ -228,21 +253,21 @@ export function wireMetaBind(root: HTMLElement, wiring: MetaBindWiring): void {
     if (!found) return;
     const step = Number(bar.dataset.step) || 1;
     const next = Number(bar.getAttribute('aria-valuenow')) + (event.key === 'ArrowRight' ? step : -step);
-    write(found.field.target, Math.min(Number(bar.dataset.max), Math.max(Number(bar.dataset.min), next)));
+    writeField(found, Math.min(Number(bar.dataset.max), Math.max(Number(bar.dataset.min), next)));
   });
 }
 
 /** Remplace, dans un HTML rendu, les champs Meta Bind (code en ligne `INPUT[…]`, blocs `meta-bind`) par leur affichage. */
-export function finishMetaBind(box: HTMLElement, values: ReadonlyMap<string, DocProperty>, writable: boolean): void {
+export function finishMetaBind(box: HTMLElement, values: ReadonlyMap<string, DocProperty>, writable: boolean, editable = false): void {
   for (const code of box.querySelectorAll<HTMLElement>('code')) {
     if (code.closest('pre')) continue;
     const source = code.textContent ?? '';
     if (!/^(INPUT|VIEW)\[/.test(source.trim())) continue;
-    code.outerHTML = metaBindHtml(source, values, writable);
+    code.outerHTML = metaBindHtml(source, values, writable, editable);
   }
   for (const block of box.querySelectorAll<HTMLElement>('.md-meta-bind')) {
     const source = decodeURIComponent(block.dataset.source ?? '');
-    if (block.dataset.kind === 'button') block.innerHTML = metaBindButtonHtml(source, writable);
-    else block.innerHTML = source.split('\n').filter((line) => line.trim()).map((line) => `<div class="mb-line">${metaBindHtml(line, values, writable)}</div>`).join('');
+    if (block.dataset.kind === 'button') block.innerHTML = metaBindButtonHtml(source, writable, editable);
+    else block.innerHTML = source.split('\n').filter((line) => line.trim()).map((line) => `<div class="mb-line">${metaBindHtml(line, values, writable, editable)}</div>`).join('');
   }
 }

@@ -356,6 +356,87 @@ export function actionValue(action: MetaBindAction, current: MetaBindValue): Met
   return raw;
 }
 
+// --- Valeur gardée dans le Markdown du champ (copiable, réutilisable) ----------------------------------------------------
+
+const LIST_INPUTS = new Set(['multiSelect', 'list', 'inlineList']);
+const NUMBER_INPUTS = new Set(['number', 'slider', 'progressBar']);
+
+/**
+ * Valeur écrite dans le champ lui-même (`defaultValue(…)`, comme dans Meta Bind) : celle qu'il montre tant que sa
+ * propriété n'existe pas, et la seule pour un champ sans propriété. FastBoard la tient à jour à chaque choix : le champ
+ * copié dans une autre note (ou ailleurs dans celle-ci) emporte sa valeur.
+ */
+export function fieldDefault(field: MetaBindInput): MetaBindValue | undefined {
+  const arg = field.args.find((entry) => entry.name === 'defaultValue');
+  if (!arg) return undefined;
+  if (LIST_INPUTS.has(field.type)) return arg.values;
+  const raw = arg.values[0] ?? '';
+  if (field.type === 'toggle') return /^true$/i.test(raw);
+  if (NUMBER_INPUTS.has(field.type)) return raw === '' || !Number.isFinite(Number(raw.replace(',', '.'))) ? null : Number(raw.replace(',', '.'));
+  return raw;
+}
+
+/** Valeur montrée par un champ : sa propriété si elle existe, sinon celle écrite dans le champ. */
+export function fieldValue(field: MetaBindInput, values: ReadonlyMap<string, DocProperty>): MetaBindValue {
+  const property = boundValue(values, field.target);
+  if (property) return propertyValue(property);
+  return fieldDefault(field) ?? null;
+}
+
+/** Le champ, réécrit avec cette valeur (`defaultValue(…)` ajouté, remplacé, ou retiré pour une valeur vide). */
+export function withFieldValue(source: string, value: MetaBindValue): string {
+  const field = parseMetaBind(source);
+  if (!field || field.kind !== 'input') return source;
+  const values = value === null ? [] : Array.isArray(value) ? value : [String(value)];
+  const args = field.args.filter((arg) => arg.name !== 'defaultValue');
+  if (values.length && !(values.length === 1 && values[0] === '')) args.push({ name: 'defaultValue', values });
+  return inputSource(field.type, args, field.target ?? '');
+}
+
+/** Débuts des champs `source` dans le texte, hors des blocs de code (sauf ceux de Meta Bind). */
+export function fieldPositions(text: string, source: string): number[] {
+  const positions: number[] = [];
+  let fence: { char: string; size: number; metaBind: boolean } | null = null;
+  let offset = 0;
+  for (const line of text.split('\n')) {
+    const marker = /^ {0,3}(`{3,}|~{3,})\s*([\w-]*)/.exec(line);
+    if (fence) {
+      if (marker && marker[1]![0] === fence.char && marker[1]!.length >= fence.size && !line.trim().slice(marker[1]!.length)) fence = null;
+      else if (fence.metaBind) for (let at = line.indexOf(source); at >= 0; at = line.indexOf(source, at + 1)) positions.push(offset + at);
+    } else if (marker) {
+      fence = { char: marker[1]![0]!, size: marker[1]!.length, metaBind: marker[2] === 'meta-bind' };
+    } else {
+      for (let at = line.indexOf(source); at >= 0; at = line.indexOf(source, at + 1)) positions.push(offset + at);
+    }
+    offset += line.length + 1;
+  }
+  return positions;
+}
+
+export interface MetaBindWrite {
+  /** Propriété liée (`null` : champ sans propriété). */
+  target: string | null;
+  value: MetaBindValue;
+  /** Champ tel qu'écrit, et lequel parmi ses semblables (dans l'ordre du texte) ; absent pour un bouton. */
+  source?: string;
+  occurrence?: number;
+}
+
+/**
+ * Changements à faire dans le texte de la note : la propriété (bloc de tête), et la valeur gardée dans le champ.
+ * Positions dans le texte d'origine, dans l'ordre croissant (les appliquer de la fin vers le début).
+ */
+export function metaBindChanges(text: string, write: MetaBindWrite): Array<{ from: number; to: number; insert: string }> {
+  const changes: Array<{ from: number; to: number; insert: string }> = [];
+  if (write.target) changes.push(setPropertyChange(text, write.target, write.value));
+  if (write.source) {
+    const at = fieldPositions(text, write.source)[write.occurrence ?? 0];
+    const next = withFieldValue(write.source, write.value);
+    if (at !== undefined && next !== write.source) changes.push({ from: at, to: at + write.source.length, insert: next });
+  }
+  return changes.sort((a, b) => a.from - b.from);
+}
+
 // --- Écriture d'un champ (dialogue « Insérer un composant ») ------------------------------------------------------------
 
 const argText = (value: string): string => (/[,()[\]:]/.test(value) ? `"${value.replace(/"/g, '')}"` : value);

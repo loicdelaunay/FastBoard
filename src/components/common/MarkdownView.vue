@@ -582,6 +582,41 @@ function onClick(event: MouseEvent): void {
   line-height: 1.4;
   white-space: normal;
 }
+.mb-field {
+  position: relative;
+}
+/* Barre au survol d'un composant : le copier (Markdown et valeur), l'ouvrir en Markdown (« Lecture et écriture »). */
+.mb-tools {
+  position: absolute;
+  bottom: 100%;
+  right: 0;
+  z-index: 5;
+  display: none;
+  gap: 0.1rem;
+  padding: 0.1rem;
+  border: 1px solid var(--fb-border);
+  border-radius: 6px;
+  background: var(--fb-panel);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 12%);
+  font-size: 0.75rem;
+  line-height: 1;
+}
+.mb-field:hover > .mb-tools,
+.mb-field:focus-within > .mb-tools {
+  display: inline-flex;
+}
+.mb-tool {
+  padding: 0.25rem 0.35rem;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: var(--fb-muted);
+  cursor: pointer;
+}
+.mb-tool:hover {
+  background: color-mix(in srgb, var(--fb-text) 8%, transparent);
+  color: var(--fb-text);
+}
 .mb-field.mb-block {
   display: flex;
   flex-wrap: wrap;
@@ -853,6 +888,13 @@ function onClick(event: MouseEvent): void {
 }
 .markdown .md-prop-empty {
   color: var(--fb-muted);
+}
+.markdown .md-prop-template {
+  padding: 0 0.4rem;
+  border-radius: 5px;
+  background: color-mix(in srgb, #f59e0b 15%, transparent);
+  font-family: var(--fb-font-mono, ui-monospace, monospace);
+  font-size: 0.85em;
 }
 .markdown .md-prop-number {
   font-variant-numeric: tabular-nums;
