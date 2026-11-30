@@ -128,7 +128,7 @@ function download(): void {
       <p v-else-if="loading" class="muted placeholder"><i class="pi pi-spin pi-spinner"></i> {{ $t('Chargement…') }}</p>
       <Button v-else-if="pages.length < pageCount" :label="$t('Afficher les pages suivantes')" icon="pi pi-angle-down" text @click="more" />
     </div>
-    <div v-else class="placeholder muted">
+    <div v-else class="placeholder muted other">
       <i :class="docFileIcon(node.path)" class="big"></i>
       <p>{{ $t('Ce fichier ne s’affiche pas dans la page : téléchargez-le pour l’ouvrir.') }}</p>
     </div>
@@ -193,6 +193,10 @@ function download(): void {
   margin: 0;
   padding: 2rem;
   text-align: center;
+}
+.placeholder.other {
+  justify-content: flex-start;
+  padding-top: 4rem;
 }
 .big {
   font-size: 3rem;

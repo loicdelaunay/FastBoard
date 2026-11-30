@@ -409,7 +409,7 @@ async function fork(): Promise<void> {
   background: color-mix(in srgb, #f59e0b 16%, transparent);
   color: #b45309;
 }
-:global(.app-dark) .chip.tagged {
+.app-dark .chip.tagged {
   color: #fbbf24;
 }
 .tag-jump {
@@ -431,13 +431,13 @@ async function fork(): Promise<void> {
   background: rgb(239 68 68 / 0.14);
   color: #b91c1c;
 }
-:global(.app-dark) .chip.added {
+.app-dark .chip.added {
   color: #4ade80;
 }
-:global(.app-dark) .chip.changed {
+.app-dark .chip.changed {
   color: #fbbf24;
 }
-:global(.app-dark) .chip.removed {
+.app-dark .chip.removed {
   color: #f87171;
 }
 .scrubber {

@@ -2116,7 +2116,7 @@ const recent = computed(() =>
   padding: 1.25rem 1.5rem 3.5rem;
 }
 /* « Toute la largeur » : le texte va presque jusqu'aux bords. */
-:global(:root[data-reading='full']) .pane.preview {
+:root[data-reading='full'] .pane.preview {
   padding-right: 1rem;
   padding-left: 1rem;
 }

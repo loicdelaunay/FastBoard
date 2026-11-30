@@ -121,6 +121,19 @@ function choose(choice: PdfDropChoice): void {
 .pdf-drop .p-dialog-footer .p-button-label {
   white-space: nowrap;
 }
+/* Thème sombre : des teintes plus claires, lisibles sur le fond foncé. */
+.app-dark .pdf-drop .gain {
+  background: color-mix(in srgb, #10b981 16%, transparent);
+}
+.app-dark .pdf-drop .gain.worse {
+  background: color-mix(in srgb, #f59e0b 16%, transparent);
+}
+.app-dark .pdf-drop .gain .percent {
+  color: #6ee7b7;
+}
+.app-dark .pdf-drop .gain.worse .percent {
+  color: #fcd34d;
+}
 </style>
 
 <style scoped>
@@ -182,4 +195,5 @@ function choose(choice: PdfDropChoice): void {
 .worse .percent {
   color: #b45309;
 }
+
 </style>

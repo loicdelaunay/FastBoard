@@ -342,7 +342,7 @@ function onLeave(): void {
   font-weight: 600;
   white-space: nowrap;
 }
-:global(.app-dark) .reminder {
+.app-dark .reminder {
   color: #7dd3fc;
 }
 .reminder.mine {

@@ -43,7 +43,7 @@ const tip = computed(() => {
   background: color-mix(in srgb, #f59e0b 16%, transparent);
   color: #b45309;
 }
-:global(.app-dark) .offline-pin {
+.app-dark .offline-pin {
   color: #38bdf8;
 }
 </style>

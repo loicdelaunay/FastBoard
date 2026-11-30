@@ -86,7 +86,7 @@ function open(ticketId: number): void {
   white-space: nowrap;
   cursor: pointer;
 }
-:global(.app-dark) .reminder-tag {
+.app-dark .reminder-tag {
   color: #7dd3fc;
 }
 .reminder-tag:hover {

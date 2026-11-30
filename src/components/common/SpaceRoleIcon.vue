@@ -44,7 +44,7 @@ const tip = computed(() => ({ value: label.value, showDelay: 150 }));
   background: color-mix(in srgb, #f59e0b 18%, transparent);
   color: #b45309;
 }
-:global(.app-dark) .space-role.admin {
+.app-dark .space-role.admin {
   color: #fbbf24;
 }
 .space-role:focus-visible {

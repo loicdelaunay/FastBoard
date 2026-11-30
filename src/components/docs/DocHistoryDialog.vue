@@ -250,7 +250,7 @@ function askSaveResult(): void {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-:global(.app-dark) .tag-chip {
+.app-dark .tag-chip {
   color: #fbbf24;
 }
 .version.active {

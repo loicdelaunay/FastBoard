@@ -128,7 +128,7 @@ const emit = defineEmits<{ menu: [event: MouseEvent, project: ProjectSummaryDTO]
   background: color-mix(in srgb, #f59e0b 18%, transparent);
   color: #b45309;
 }
-:global(.app-dark) .role.admin {
+.app-dark .role.admin {
   color: #fbbf24;
 }
 .name {

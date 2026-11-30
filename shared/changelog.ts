@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.45.0';
+export const APP_VERSION = '2.45.1';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,16 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.45.1',
+    date: '2026-11-30',
+    changes: [
+      { category: 'Correction', text: 'Thème sombre : les couleurs propres au thème sombre de plusieurs pastilles (rôle admin, espace gardé hors ligne, rappel d’avancement, étiquettes de l’historique, changements de la frise des tableaux) s’appliquent enfin, et ne teintent plus le texte de toute la page.' },
+      { category: 'Correction', text: 'Thème sombre : l’espace gagné ou perdu affiché à l’import d’un PDF est désormais bien lisible.' },
+      { category: 'Correction', text: 'Le mode de lecture « Toute la largeur » réduit bien les marges de la note, et plus celles de toute la page.' },
+      { category: 'Amélioration', text: 'La vue d’une pièce jointe qui ne s’affiche pas dans la page place son message en haut, sous le nom du fichier.' },
+    ],
+  },
   {
     version: '2.45.0',
     date: '2026-11-30',
