@@ -14,6 +14,7 @@ import { api } from '@/api';
 import { ApiError } from '@/api/http';
 import BoardCanvas from '@/components/boards/BoardCanvas.vue';
 import MarkdownView from '@/components/common/MarkdownView.vue';
+import DocPreview from '@/components/docs/DocPreview.vue';
 import { t } from '@/i18n';
 import { connection } from '@/offline/connection';
 import { BoardSnapshotSession } from '@/realtime/boardSession';
@@ -382,7 +383,7 @@ const attachmentUrl = (attachment: AttachmentDTO, download = false): string | nu
               <dd>{{ selectedTicket.startDate ?? '…' }} → {{ selectedTicket.endDate ?? '…' }}</dd>
             </template>
           </dl>
-          <MarkdownView v-if="selectedTicket.description" :text="selectedTicket.description" :resolver="projectResolver" class="description" />
+          <DocPreview v-if="selectedTicket.description" :text="selectedTicket.description" :nodes="[]" note-path="" :users="[]" obsidian standalone :mention-resolver="projectResolver" :fold-key="`snapshot-ticket:${selectedTicket.id}`" class="description" />
           <p v-else class="muted small">{{ $t('Aucune description.') }}</p>
 
           <template v-if="selectedTicket.attachments.length">

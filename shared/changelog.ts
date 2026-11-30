@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.47.1';
+export const APP_VERSION = '2.48.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,11 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.48.0',
+    date: '2026-11-30',
+    changes: [{ category: 'Amélioration', text: 'Description des tickets rendue comme les notes de la documentation : syntaxe d’Obsidian (encadrés, surlignage, étiquettes, notes de bas de page), propriétés en tête, titres repliables, langage des blocs de code et même typographie.' }],
+  },
   {
     version: '2.47.1',
     date: '2026-11-30',

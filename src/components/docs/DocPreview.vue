@@ -12,6 +12,7 @@ import type { DocNodeDTO, DocVersionFileDTO } from '@shared/docs';
 import type { UserSummaryDTO } from '@shared/types';
 import { api } from '@/api';
 import MarkdownView from '@/components/common/MarkdownView.vue';
+import type { MentionResolver } from '@/utils/markdown';
 import CodeLanguagePicker from '@/components/docs/CodeLanguagePicker.vue';
 import { useDocLinks } from '@/composables/useDocLinks';
 import { openLightbox, zoomImageOnClick } from '@/utils/lightbox';
@@ -36,6 +37,15 @@ const props = defineProps<{
   writable?: boolean;
   /** Version étiquetée : ses images figées, montrées à la place de celles de l'espace (même remplacées ou supprimées). */
   frozenFiles?: DocVersionFileDTO[];
+  /**
+   * Hors d'un espace de documentation (description d'un ticket) : même rendu que les notes, mais liens et images restent
+   * tels qu'écrits, et les mentions se lisent dans le projet ouvert.
+   */
+  standalone?: boolean;
+  /** Clé des titres repliés retenus sur l'appareil (par défaut : la note). */
+  foldKey?: string;
+  /** Noms des personnes et des tickets mentionnés, hors d'un projet ouvert (étiquette d'espace). */
+  mentionResolver?: MentionResolver;
 }>();
 const emit = defineEmits<{
   open: [node: DocNodeDTO, newTab?: boolean];
@@ -66,7 +76,7 @@ watch(
 onBeforeUnmount(() => window.clearTimeout(timer));
 
 const context = computed(() => {
-  const base = { nodes: props.nodes, notePath: props.notePath, users: props.users, obsidian: props.obsidian, text: shown.value, writable: props.writable === true };
+  const base = { nodes: props.nodes, notePath: props.notePath, users: props.users, obsidian: props.obsidian, text: shown.value, writable: props.writable === true, external: props.standalone === true };
   const frozen = props.frozenFiles ?? [];
   if (!frozen.length) return base;
   // Les images figées prennent la place de celles de l'espace au même chemin ; celles qui ont disparu y reviennent.
@@ -111,7 +121,7 @@ watch(
 
 // --- Titres repliés, comme dans Obsidian : la flèche à gauche d'un titre cache sa section ---
 
-const foldId = computed(() => noteFoldId(props.nodes[0]?.spaceId ?? 0, props.notePath));
+const foldId = computed(() => props.foldKey ?? noteFoldId(props.nodes[0]?.spaceId ?? 0, props.notePath));
 const article = (): HTMLElement | null => root.value?.querySelector<HTMLElement>('.markdown') ?? null;
 const headingDepth = (element: Element): number | null => {
   const match = /^H([1-6])$/.exec(element.tagName);
@@ -275,7 +285,7 @@ function onContextMenu(event: MouseEvent): void {
 
 <template>
   <div ref="root" class="doc-preview" :class="{ 'code-lang-editable': writable }" @click="onClick" @contextmenu="onContextMenu" @fb-reveal="revealFolded($event.target as HTMLElement)">
-    <MarkdownView :text="shown" :resolver="resolver" :obsidian="obsidian" :prepare="prepare" :finish="finish" :open-ticket-with="openTicket" />
+    <MarkdownView :text="shown" :resolver="mentionResolver ?? (standalone ? undefined : resolver)" :obsidian="obsidian" :prepare="prepare" :finish="finish" :open-ticket-with="standalone ? undefined : openTicket" />
     <ContextMenu ref="menu" :model="menuItems" />
     <CodeLanguagePicker v-if="writable" ref="languagePicker" />
   </div>

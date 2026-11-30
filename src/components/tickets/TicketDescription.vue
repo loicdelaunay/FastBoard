@@ -4,7 +4,7 @@ import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
 import { attachmentMarkdown } from '@shared/attachmentMarkdown';
 import MarkdownEditor from '@/components/common/MarkdownEditor.vue';
-import MarkdownView from '@/components/common/MarkdownView.vue';
+import DocPreview from '@/components/docs/DocPreview.vue';
 import type { MarkdownImageSupport } from '@/components/common/markdownImages';
 import { claimFiles, droppedFiles, hasFiles } from '@/composables/useFileDrop';
 import { t } from '@/i18n';
@@ -22,6 +22,8 @@ const emit = defineEmits<{ save: [value: string] }>();
 const project = useProjectStore();
 
 const draft = ref(props.value);
+/** Titres repliés de la description, retenus sur l'appareil pour chaque ticket. */
+const foldKey = computed(() => `ticket:${props.ticketId}`);
 const editing = ref(false);
 const fullscreen = ref(false);
 const editor = ref<InstanceType<typeof MarkdownEditor> | null>(null);
@@ -37,7 +39,7 @@ watch(() => props.ticketId, () => {
 
 function startEdit(event?: MouseEvent): void {
   // Un clic sur un lien, une mention, une case à cocher ou une image (agrandie) garde son effet au lieu de passer en édition.
-  if (!props.editable || (event?.target as HTMLElement | null)?.closest('a, button, input, img, .md-mermaid')) return;
+  if (!props.editable || (event?.target as HTMLElement | null)?.closest('a, button, input, select, textarea, img, summary, .md-mermaid, .md-fold, .mb-field')) return;
   editing.value = true;
   void nextTick(() => editor.value?.focus());
 }
@@ -138,7 +140,7 @@ function onViewDrop(event: DragEvent): void {
         @blur="commit"
         @escape="cancel"
       />
-      <small class="muted hint">{{ $t('Markdown : **gras**, _italique_, listes, tableaux, `code`, $formule$, blocs ```mermaid. Échap annule, cliquer ailleurs enregistre.') }}<template v-if="images"> {{ $t('Collez ou glissez une image pour l’insérer au curseur.') }}</template></small>
+      <small class="muted hint">{{ $t('Markdown comme dans la documentation : **gras**, ==surlignage==, listes, tableaux, `code`, $formule$, ```mermaid, encadrés > [!note], propriétés --- en tête. Échap annule, cliquer ailleurs enregistre.') }}<template v-if="images"> {{ $t('Collez ou glissez une image pour l’insérer au curseur.') }}</template></small>
     </template>
     <div
       v-else
@@ -153,7 +155,7 @@ function onViewDrop(event: DragEvent): void {
       @dragover="onViewDragOver"
       @drop="onViewDrop"
     >
-      <MarkdownView v-if="draft.trim()" :text="draft" />
+      <DocPreview v-if="draft.trim()" :text="draft" :nodes="[]" note-path="" :users="[]" obsidian standalone :fold-key="foldKey" />
       <span v-else class="muted">{{ editable ? $t('Ajouter une description… (Markdown, @ pour mentionner une personne ou un ticket)') : $t('Aucune description.') }}</span>
     </div>
 
@@ -169,7 +171,7 @@ function onViewDrop(event: DragEvent): void {
       <div class="split" :class="{ single: !editable }">
         <MarkdownEditor v-if="editable" ref="bigEditor" v-model="draft" :images="images" maxlength="20000" class="big-editor" :placeholder="$t('Markdown, @ pour mentionner')" @escape="fullscreen = false" />
         <div class="preview">
-          <MarkdownView v-if="draft.trim()" :text="draft" />
+          <DocPreview v-if="draft.trim()" :text="draft" :nodes="[]" note-path="" :users="[]" obsidian standalone :fold-key="foldKey" />
           <p v-else class="muted">{{ $t('Aucune description.') }}</p>
         </div>
       </div>

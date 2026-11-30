@@ -26,6 +26,8 @@ export interface DocRenderContext {
   writable?: boolean;
   /** Rendu dans l'éditeur (« Lecture et écriture ») : les composants proposent « Modifier le Markdown ». */
   live?: boolean;
+  /** Hors d'un espace de documentation (description d'un ticket) : liens et images restent tels qu'écrits. */
+  external?: boolean;
 }
 
 export { prepareDocText, sectionOf };
@@ -140,14 +142,14 @@ export function finishDocHtml(html: string, context: DocRenderContext, comments:
       if (size.height) image.height = size.height;
       image.alt = size.alt || docBaseName(decodeURI(source));
     }
-    if (/^(https?:|data:)/i.test(source)) continue;
+    if (/^(https?:|data:)/i.test(source) || context.external) continue;
     const node = resolveDocLink(context.nodes, context.notePath, source);
     if (node) image.src = context.fileUrl ? context.fileUrl(node.id) : docImageUrl(node);
     else image.alt = t('Image introuvable : {name}', { name: decodeURI(source) });
   }
   for (const link of box.querySelectorAll('a')) {
     const target = link.getAttribute('href') ?? '';
-    if (link.classList.contains('md-mention') || link.classList.contains('md-board') || /^(https?:|mailto:|#)/i.test(target)) continue;
+    if (link.classList.contains('md-mention') || link.classList.contains('md-board') || /^(https?:|mailto:|#)/i.test(target) || context.external) continue;
     const node = resolveDocLink(context.nodes, context.notePath, target);
     if (!node) {
       link.classList.add('broken');
