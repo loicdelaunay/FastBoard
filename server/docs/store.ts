@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { extractDocLinks } from '../../shared/docLinks.ts';
-import { docBaseName, docFileKind, docRoleAtLeast, docTitle, DOC_DEFAULT_IMAGE_FOLDER, DOC_LIMITS, normalizeDocPath, normalizeImageFolder, withMarkdownExtension } from '../../shared/docs.ts';
+import { docBaseName, docFileKind, docRoleAtLeast, docTitle, DOC_DEFAULT_ATTACHMENT_FOLDER, DOC_DEFAULT_IMAGE_FOLDER, DOC_LIMITS, normalizeDocPath, normalizeImageFolder, withMarkdownExtension } from '../../shared/docs.ts';
 import { applyDocTemplate } from '../../shared/docTemplates.ts';
-import type { DocBookmarkDTO, DocMemberDTO, DocRescanResultDTO, DocNodeDTO, DocNodeInfoDTO, DocNodeKind, DocRole, DocSearchHitDTO, DocSiteVisibility, DocSpaceDTO, DocVersionDTO, DocVersionOrigin } from '../../shared/docs.ts';
+import type { DocBookmarkDTO, DocFileKind, DocMemberDTO, DocRescanResultDTO, DocNodeDTO, DocNodeInfoDTO, DocNodeKind, DocRole, DocSearchHitDTO, DocSiteVisibility, DocSpaceDTO, DocVersionDTO, DocVersionOrigin } from '../../shared/docs.ts';
 import { hasPermission } from '../../shared/permissions.ts';
 import type { Actor, AppContext } from '../context.ts';
 import { nowIso, type Db } from '../db/database.ts';
@@ -23,6 +23,7 @@ interface SpaceRow {
   description: string;
   obsidian: number;
   image_folder: string | null;
+  attachment_folder: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -65,12 +66,14 @@ interface DocSettings {
   enabled: boolean;
   /** Dossier des images collées dans une note, pour les espaces qui n'ont pas le leur. */
   imageFolder: string;
+  /** Dossier des pièces jointes glissées dans une note (PDF…), pour les espaces qui n'ont pas le leur. */
+  attachmentFolder: string;
 }
 
 export function docSettings(db: Db): DocSettings {
-  const stored = readSetting<{ enabled?: boolean; imageFolder?: unknown }>(db, 'docs');
-  const imageFolder = typeof stored?.imageFolder === 'string' ? normalizeImageFolder(stored.imageFolder) : null;
-  return { enabled: stored?.enabled === true, imageFolder: imageFolder ?? DOC_DEFAULT_IMAGE_FOLDER };
+  const stored = readSetting<{ enabled?: boolean; imageFolder?: unknown; attachmentFolder?: unknown }>(db, 'docs');
+  const folder = (value: unknown): string | null => (typeof value === 'string' ? normalizeImageFolder(value) : null);
+  return { enabled: stored?.enabled === true, imageFolder: folder(stored?.imageFolder) ?? DOC_DEFAULT_IMAGE_FOLDER, attachmentFolder: folder(stored?.attachmentFolder) ?? DOC_DEFAULT_ATTACHMENT_FOLDER };
 }
 
 export function docsEnabled(db: Db): boolean {
@@ -80,7 +83,11 @@ export function docsEnabled(db: Db): boolean {
 /** Enregistre les réglages donnés ; les autres restent tels quels. */
 export function saveDocSettings(db: Db, patch: Partial<DocSettings>): DocSettings {
   const current = docSettings(db);
-  const next: DocSettings = { enabled: patch.enabled ?? current.enabled, imageFolder: patch.imageFolder ?? current.imageFolder };
+  const next: DocSettings = {
+    enabled: patch.enabled ?? current.enabled,
+    imageFolder: patch.imageFolder ?? current.imageFolder,
+    attachmentFolder: patch.attachmentFolder ?? current.attachmentFolder,
+  };
   writeSetting(db, 'docs', next);
   return next;
 }
@@ -169,6 +176,11 @@ export function readBytes(ctx: AppContext, node: FileRef): Buffer | null {
   }
 }
 
+/** Image ou pièce jointe : un fichier tel quel, qui passe par la corbeille sur le disque. */
+export function isBinaryNode(node: Pick<NodeRow, 'kind'>): boolean {
+  return node.kind === 'image' || node.kind === 'file';
+}
+
 /** Note ou modèle : un texte Markdown qui s'écrit à plusieurs. */
 export function isTextNode(node: Pick<NodeRow, 'kind'>): boolean {
   return node.kind === 'markdown' || node.kind === 'template';
@@ -207,7 +219,7 @@ export function listSpaces(ctx: AppContext, user: AuthUser): DocSpaceDTO[] {
     )
     .map((row) => ({ ...row, my_role: roleOfRank(row.my_rank) }))
     .filter((row) => seesAll || row.my_role !== null);
-  const defaultImageFolder = docSettings(ctx.db).imageFolder;
+  const { imageFolder: defaultImageFolder, attachmentFolder: defaultAttachmentFolder } = docSettings(ctx.db);
   return rows.map((row) => ({
     id: row.id,
     name: row.name,
@@ -220,6 +232,8 @@ export function listSpaces(ctx: AppContext, user: AuthUser): DocSpaceDTO[] {
     rag: row.rag === 1,
     imageFolder: row.image_folder,
     defaultImageFolder,
+    attachmentFolder: row.attachment_folder,
+    defaultAttachmentFolder,
     site: row.site_slug && row.site_visibility ? { slug: row.site_slug, visibility: row.site_visibility } : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -238,6 +252,8 @@ interface SpaceInput {
   obsidian?: boolean;
   /** Dossier des images collées, déjà nettoyé ; `null` : celui du site. */
   imageFolder?: string | null;
+  /** Dossier des pièces jointes, déjà nettoyé ; `null` : celui du site. */
+  attachmentFolder?: string | null;
 }
 
 export function createSpace(ctx: AppContext, user: AuthUser, input: SpaceInput): DocSpaceDTO {
@@ -245,11 +261,12 @@ export function createSpace(ctx: AppContext, user: AuthUser, input: SpaceInput):
   let spaceId = 0;
   ctx.db.transaction(() => {
     spaceId = ctx.db.run(
-      'INSERT INTO doc_spaces (name, description, obsidian, image_folder, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO doc_spaces (name, description, obsidian, image_folder, attachment_folder, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       input.name,
       input.description,
       input.obsidian === false ? 0 : 1,
       input.imageFolder ?? null,
+      input.attachmentFolder ?? null,
       user.id,
       now,
       now,
@@ -265,12 +282,14 @@ export function updateSpace(ctx: AppContext, user: AuthUser, spaceId: number, pa
   const row = ctx.db.get<SpaceRow>('SELECT * FROM doc_spaces WHERE id = ?', spaceId)!;
   const obsidian = patch.obsidian === undefined ? row.obsidian : patch.obsidian ? 1 : 0;
   const imageFolder = patch.imageFolder === undefined ? row.image_folder : patch.imageFolder;
+  const attachmentFolder = patch.attachmentFolder === undefined ? row.attachment_folder : patch.attachmentFolder;
   ctx.db.run(
-    'UPDATE doc_spaces SET name = ?, description = ?, obsidian = ?, image_folder = ?, updated_at = ? WHERE id = ?',
+    'UPDATE doc_spaces SET name = ?, description = ?, obsidian = ?, image_folder = ?, attachment_folder = ?, updated_at = ? WHERE id = ?',
     patch.name ?? row.name,
     patch.description ?? row.description,
     obsidian,
     imageFolder,
+    attachmentFolder,
     nowIso(),
     spaceId,
   );
@@ -431,6 +450,7 @@ export function moveNode(ctx: AppContext, actor: Actor, nodeId: number, nextRaw:
   const next = cleanPath(nextRaw, node.kind);
   const template = node.kind === 'template';
   if (node.kind === 'image' && docFileKind(next) !== 'image') throw badRequest('Une image garde son extension.');
+  if (node.kind === 'file' && docFileKind(next) !== 'file') throw badRequest('Une pièce jointe garde une extension de pièce jointe.');
   if (next === node.path) return toNodeDTO(node);
   if (node.kind === 'folder' && next.toLowerCase().startsWith(`${node.path.toLowerCase()}/`)) throw badRequest('Un dossier ne peut pas être déplacé dans lui-même.');
   const taken = activeNode(db, node.space_id, next, template);
@@ -541,7 +561,7 @@ export function moveNodesToSpace(ctx: AppContext, actor: Actor, nodeIds: readonl
   return { nodes: roots.map((node) => toNodeDTO(requireNode(db, node.id))), movedIds: moves.map((move) => move.node.id) };
 }
 
-/** Met à la corbeille : la dernière version d'une note et le fichier d'une image restent 15 jours. */
+/** Met à la corbeille : la dernière version d'une note et le fichier d'une image ou d'une pièce jointe restent 15 jours. */
 export function deleteNode(ctx: AppContext, actor: Actor, nodeId: number): void {
   const { db } = ctx;
   const node = requireNode(db, nodeId);
@@ -556,7 +576,7 @@ export function deleteNode(ctx: AppContext, actor: Actor, nodeId: number): void 
       const content = readText(ctx, target);
       addVersion(ctx, actor, target, content, 'delete', authorNames(ctx, actor.userId), content);
       fs.rmSync(fileOf(ctx, target), { force: true });
-    } else if (target.kind === 'image') {
+    } else if (isBinaryNode(target)) {
       const kept = path.join(spaceDir(ctx, target.space_id), TRASH, String(target.id));
       fs.mkdirSync(path.dirname(kept), { recursive: true });
       const source = diskPath(ctx, target.space_id, target.path);
@@ -584,7 +604,7 @@ export function restoreNode(ctx: AppContext, actor: Actor, nodeId: number): DocN
   if (isTextNode(node)) {
     const last = db.get<{ content: string }>('SELECT content FROM doc_versions WHERE node_id = ? ORDER BY id DESC LIMIT 1', nodeId);
     storeText(ctx, restored, last?.content ?? '', actor.userId);
-  } else if (node.kind === 'image') {
+  } else if (isBinaryNode(node)) {
     const kept = path.join(spaceDir(ctx, node.space_id), TRASH, String(node.id));
     const target = diskPath(ctx, node.space_id, relative);
     fs.mkdirSync(path.dirname(target), { recursive: true });
@@ -687,7 +707,7 @@ export function rescanSpace(ctx: AppContext, actor: Actor, spaceId: number): Doc
     // Écrit par FastBoard, un fichier a la date de sa ligne ; plus récent ou d'une autre taille, il a été modifié à côté.
     const changed = entry.size !== node.size || entry.mtime > Date.parse(node.updated_at) + 2000;
     if (!changed) continue;
-    if (entry.kind === 'image') {
+    if (isBinaryNode(entry)) {
       db.run('UPDATE doc_nodes SET size = ?, updated_by = ?, updated_at = ? WHERE id = ?', entry.size, actor.userId, now, node.id);
       result.updated += 1;
       continue;
@@ -818,26 +838,41 @@ export function spaceImageFolder(db: Db, spaceId: number): string {
   return (own ? normalizeImageFolder(own) : null) ?? docSettings(db).imageFolder;
 }
 
+/** Sous-dossier des pièces jointes glissées dans les notes d'un espace : le sien, sinon celui du site. */
+export function spaceAttachmentFolder(db: Db, spaceId: number): string {
+  const own = db.get<{ attachment_folder: string | null }>('SELECT attachment_folder FROM doc_spaces WHERE id = ?', spaceId)?.attachment_folder;
+  return (own ? normalizeImageFolder(own) : null) ?? docSettings(db).attachmentFolder;
+}
+
 /** Range une image dans le dossier des images de l'espace, à côté de la note ; retourne son chemin. */
 export function storeImage(ctx: AppContext, actor: Actor, spaceId: number, folder: string, name: string, data: Uint8Array): DocNodeDTO {
+  return storeBinary(ctx, actor, spaceId, folder, name, data, 'image');
+}
+
+/** Range une pièce jointe dans le dossier des pièces jointes de l'espace, à côté de la note. */
+export function storeAttachment(ctx: AppContext, actor: Actor, spaceId: number, folder: string, name: string, data: Uint8Array): DocNodeDTO {
+  return storeBinary(ctx, actor, spaceId, folder, name, data, 'file');
+}
+
+function storeBinary(ctx: AppContext, actor: Actor, spaceId: number, folder: string, name: string, data: Uint8Array, kind: 'image' | 'file'): DocNodeDTO {
   const { db } = ctx;
   const safeFolder = folder ? normalizeDocPath(folder) : '';
   const base = normalizeDocPath(docBaseName(name));
-  if (safeFolder === null || !base || docFileKind(base) !== 'image') throw badRequest('Nom d’image invalide.');
-  const wanted = [safeFolder, spaceImageFolder(db, spaceId), base].filter(Boolean).join('/');
+  if (safeFolder === null || !base || docFileKind(base) !== kind) throw badRequest(kind === 'image' ? 'Nom d’image invalide.' : 'Format de pièce jointe non pris en charge.');
+  const wanted = [safeFolder, kind === 'image' ? spaceImageFolder(db, spaceId) : spaceAttachmentFolder(db, spaceId), base].filter(Boolean).join('/');
   assertRoom(db, spaceId);
   const relative = freePath(db, spaceId, wanted);
   let nodeId = 0;
   db.transaction(() => {
     ensureFolders(ctx, spaceId, relative, actor.userId);
-    nodeId = insertNode(db, spaceId, relative, 'image', data.length, actor.userId);
+    nodeId = insertNode(db, spaceId, relative, kind, data.length, actor.userId);
   });
   writeFile(diskPath(ctx, spaceId, relative), data);
   ctx.docRooms.publishTree(spaceId);
   return toNodeDTO(requireNode(db, nodeId));
 }
 
-/** Fichier qui garde le contenu d'une image : à sa place dans l'espace, ou dans la corbeille si elle en est sortie. */
+/** Fichier qui garde le contenu d'une image ou d'une pièce jointe : à sa place dans l'espace, ou dans la corbeille. */
 export function storedImageFile(ctx: AppContext, node: Pick<NodeRow, 'id' | 'space_id' | 'path' | 'deleted_at'>): string {
   return node.deleted_at ? path.join(spaceDir(ctx, node.space_id), TRASH, String(node.id)) : diskPath(ctx, node.space_id, node.path);
 }
@@ -971,9 +1006,9 @@ export function nodeInfo(ctx: AppContext, node: NodeRow): DocNodeInfoDTO {
 export function listBookmarks(ctx: AppContext, user: AuthUser): DocBookmarkDTO[] {
   const spaces = new Map(listSpaces(ctx, user).map((space) => [space.id, space.name]));
   return ctx.db
-    .all<{ node_id: number; space_id: number; path: string; kind: 'markdown' | 'image'; created_at: string }>(
+    .all<{ node_id: number; space_id: number; path: string; kind: DocFileKind; created_at: string }>(
       `SELECT b.node_id, n.space_id, n.path, n.kind, b.created_at FROM doc_bookmarks b JOIN doc_nodes n ON n.id = b.node_id
-        WHERE b.user_id = ? AND n.deleted_at IS NULL AND n.kind IN ('markdown', 'image') ORDER BY b.created_at DESC`,
+        WHERE b.user_id = ? AND n.deleted_at IS NULL AND n.kind IN ('markdown', 'image', 'file') ORDER BY b.created_at DESC`,
       user.id,
     )
     .filter((row) => spaces.has(row.space_id))

@@ -675,6 +675,12 @@ const imageFolderName = z
 export const docSettingsSchema = z.object({
   enabled: z.boolean().optional().describe('Documentation visible sur le site.'),
   imageFolder: imageFolderName.optional().describe('Sous-dossier, à côté de la note, où vont les images collées ou glissées, pour les espaces qui n’ont pas le leur (`Pictures` par défaut).'),
+  attachmentFolder: imageFolderName.optional().describe('Sous-dossier, à côté de la note, où vont les pièces jointes glissées (PDF, tableurs…), pour les espaces qui n’ont pas le leur (`Attachments` par défaut).'),
+});
+
+export const docRawQuerySchema = z.object({
+  v: z.string().optional().describe('Version du fichier (sa date de mise à jour) : avec elle, le navigateur le garde.'),
+  inline: z.enum(['1']).optional().describe('`1` : un PDF s’ouvre dans le navigateur au lieu de se télécharger.'),
 });
 
 export const docSpaceSchema = z.object({
@@ -685,6 +691,10 @@ export const docSpaceSchema = z.object({
     .union([z.literal('').transform(() => null), z.null(), imageFolderName])
     .optional()
     .describe('Sous-dossier, à côté de la note, où vont les images collées ou glissées dans cet espace ; `null` ou vide : celui réglé dans l’administration.'),
+  attachmentFolder: z
+    .union([z.literal('').transform(() => null), z.null(), imageFolderName])
+    .optional()
+    .describe('Sous-dossier, à côté de la note, où vont les pièces jointes glissées dans cet espace (PDF, tableurs…) ; `null` ou vide : celui réglé dans l’administration.'),
 });
 export const docSpaceUpdateSchema = docSpaceSchema.partial().extend({
   rag: z.boolean().optional().describe('Recherche sémantique (RAG) : indexer ses notes pour l’assistant IA (désactivé par défaut ; l’administrateur règle le modèle dans Administration → IA).'),

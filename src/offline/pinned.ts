@@ -1,12 +1,13 @@
 import { reactive, watch } from 'vue';
 import type { BoardElement } from '@shared/boards';
+import { isDocPdf } from '@shared/docs';
 import { OFFLINE_LIMITS } from '@shared/offline';
 import { api } from '@/api';
 import { offlineApiKey } from '@/api/http';
 import { useAuthStore } from '@/stores/auth';
 import { darkMode } from '@/theme/themeManager';
 import { attachmentUrl } from '@/utils/files';
-import { docImageUrl } from '@/utils/replaceImage';
+import { docFileUrl, docImageUrl } from '@/utils/replaceImage';
 import { offlineKey, PINNED_CACHE_PREFIX, unpinOffline, writeOffline } from './cache';
 import { connection } from './connection';
 
@@ -173,10 +174,19 @@ async function keepFiles(kind: PinKind, id: number, files: Files): Promise<void>
   for (const request of await cache.keys()) if (!wanted.has(request.url)) await cache.delete(request);
 }
 
-async function syncDocs(id: number, tag: string, userId: number, { images }: Files): Promise<number> {
+async function syncDocs(id: number, tag: string, userId: number, { images, downloads }: Files): Promise<number> {
   const space = await keep(`/documentation/spaces/${id}`, () => api.docSpace(id), tag);
   const notes = [...space.nodes, ...space.templates].filter((node) => node.kind === 'markdown' || node.kind === 'template');
-  for (const node of space.nodes) if (node.kind === 'image') images.add(docImageUrl(node));
+  // Une image ou une pièce jointe s'ouvre aussi seule par son adresse (`/documentation/f/…`), qui lit sa fiche.
+  await pool(space.nodes.filter((node) => node.kind === 'image' || node.kind === 'file').map((node) => async () => void (await keep(`/documentation/nodes/${node.id}`, () => api.docNode(node.id), tag))));
+  for (const node of space.nodes) {
+    if (node.kind === 'image') images.add(docImageUrl(node));
+    // Les pièces jointes, à télécharger ou à lire (PDF), si elles ne sont pas trop lourdes.
+    if (node.kind === 'file' && node.size <= OFFLINE_LIMITS.pinnedFileBytes) {
+      downloads.add(docFileUrl(node));
+      if (isDocPdf(node.path)) downloads.add(docFileUrl(node, true));
+    }
+  }
   await pool(
     notes.map((node) => async () => {
       const read = await keep(`/documentation/nodes/${node.id}`, () => api.docNode(node.id), tag);

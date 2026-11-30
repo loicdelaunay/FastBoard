@@ -17,7 +17,7 @@ export const OFFLINE_LIMITS = {
 } as const;
 
 /** Fichier joint d'un ticket (téléchargement ou affichage) : copié avec un projet gardé hors ligne et servi sans serveur. */
-export const isPinnableFile = (pathname: string): boolean => /^\/api\/attachments\/\d+\/download$/.test(pathname);
+export const isPinnableFile = (pathname: string): boolean => /^\/api\/(attachments\/\d+\/download|documentation\/nodes\/\d+\/raw)$/.test(pathname);
 
 /**
  * Réponse de l'API à garder pour la lecture hors ligne : les lectures de l'application, pas l'administration, la

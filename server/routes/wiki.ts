@@ -3,6 +3,7 @@ import { sniffImageMime } from '../../shared/attachments.ts';
 import type { AppContext } from '../context.ts';
 import { wikiAccess, wikiFile, wikiPage, wikiSearch, wikiTree } from '../docs/sites.ts';
 import { notFound } from '../http/errors.ts';
+import { contentDisposition } from '../services/attachments.ts';
 import { docSearchSchema } from '../http/schemas.ts';
 import { idParam, parse } from '../http/validate.ts';
 
@@ -35,7 +36,17 @@ export function wikiRouter(ctx: AppContext): Router {
   });
 
   router.get('/wiki/:slug/files/:id', (req, res) => {
-    const data = wikiFile(ctx, wikiAccess(ctx, req, slugOf(req.params.slug)), idParam(req.params.id));
+    const file = wikiFile(ctx, wikiAccess(ctx, req, slugOf(req.params.slug)), idParam(req.params.id));
+    if (file?.kind === 'file') {
+      // Pièce jointe : elle se télécharge, jamais interprétée par le navigateur.
+      res.setHeader('Content-Type', 'application/octet-stream');
+      res.setHeader('Content-Disposition', contentDisposition(file.name, false));
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+      res.send(file.data);
+      return;
+    }
+    const data = file?.data;
     const mime = data ? sniffImageMime(data.subarray(0, 16)) : null;
     if (!data || !mime) throw notFound('Image introuvable.');
     res.setHeader('Content-Type', mime);

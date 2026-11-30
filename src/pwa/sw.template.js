@@ -89,7 +89,7 @@ async function image(request) {
   }
 }
 
-/** Fichier joint d'un ticket : le réseau ; sans serveur, la copie d'un projet gardé hors ligne (cache `fb-pinned-…`). */
+/** Fichier joint (ticket, pièce jointe d'une note) : le réseau ; sans serveur, la copie d'un espace gardé hors ligne (cache `fb-pinned-…`). */
 async function pinnedFile(request) {
   try {
     return await fetch(request);
@@ -116,7 +116,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   // Même motif que `isPinnableFile` (shared/offline.ts).
-  if (api && /^\/api\/attachments\/\d+\/download$/.test(url.pathname)) {
+  if (api && /^\/api\/(attachments\/\d+\/download|documentation\/nodes\/\d+\/raw)$/.test(url.pathname)) {
     event.respondWith(pinnedFile(request));
     return;
   }

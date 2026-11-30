@@ -203,11 +203,14 @@ function analyseFile(ctx: AppContext, spaceId: number, relative: string, bytes: 
     const { status, merged } = analyseText(node ? normalizeEol(readText(ctx, node)) : null, origin, incoming);
     return { path: relative, kind: 'markdown', status, merged, incoming, base: origin ?? null };
   }
-  const mime = sniffImageMime(bytes.subarray(0, 16));
-  if (!mime || !isInlineImage(mime) || bytes.length > DOC_LIMITS.imageBytes) return null;
+  const kind = docFileKind(relative) === 'image' ? 'image' : 'file';
+  if (kind === 'image') {
+    const mime = sniffImageMime(bytes.subarray(0, 16));
+    if (!mime || !isInlineImage(mime) || bytes.length > DOC_LIMITS.imageBytes) return null;
+  } else if (bytes.length > DOC_LIMITS.attachmentBytes) return null;
   const current = node ? readBytes(ctx, node) : null;
   const status: DocImportStatus = !current ? 'new' : current.equals(bytes) ? 'same' : 'conflict';
-  return { path: relative, kind: 'image', status, merged: null, incoming: bytes, base: null };
+  return { path: relative, kind, status, merged: null, incoming: bytes, base: null };
 }
 
 function register(userId: number, spaceId: number, entries: Map<string, PendingEntry>, folders: string[], ignored: string[]): DocImportPreviewDTO {
@@ -221,7 +224,7 @@ const isZip = (data: Uint8Array): boolean => data[0] === 0x50 && data[1] === 0x4
 /** Un fichier seul, déposé dans un dossier : nouveau, ou mise à jour de la note qui porte son nom. */
 function previewLooseFile(ctx: AppContext, userId: number, spaceId: number, data: Uint8Array, folder: string, name: string): DocImportPreviewDTO {
   const relative = normalizeDocPath([folder, docBaseName(name.replace(/\\/g, '/'))].filter(Boolean).join('/'));
-  if (!relative || !docFileKind(relative)) throw badRequest('Format non pris en charge : choisissez un fichier .md, une image ou un ZIP.');
+  if (!relative || !docFileKind(relative)) throw badRequest('Format non pris en charge : choisissez un fichier .md, une image, une pièce jointe ou un ZIP.');
   const base = originalTexts(ctx, userId, spaceId, null, [relative]);
   const entry = analyseFile(ctx, spaceId, relative, data, base.get(relative));
   if (!entry) throw badRequest('Fichier invalide ou trop volumineux.');

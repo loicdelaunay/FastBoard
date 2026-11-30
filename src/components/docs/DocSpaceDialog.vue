@@ -5,7 +5,7 @@ import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
 import Textarea from 'primevue/textarea';
 import ToggleSwitch from 'primevue/toggleswitch';
-import { DOC_LIMITS, normalizeImageFolder, type DocSpaceDTO } from '@shared/docs';
+import { DOC_DEFAULT_ATTACHMENT_FOLDER, DOC_LIMITS, normalizeImageFolder, type DocSpaceDTO } from '@shared/docs';
 import { api } from '@/api';
 import RagToggle from '@/components/common/RagToggle.vue';
 import { useAppStore } from '@/stores/app';
@@ -26,9 +26,11 @@ const app = useAppStore();
 const ragShown = computed(() => Boolean(props.space) && (app.info.rag || props.space?.rag));
 /** Vide : le dossier réglé dans l'administration. */
 const imageFolder = ref('');
+const attachmentFolder = ref('');
 const saving = ref(false);
 
 const imageFolderInvalid = computed(() => imageFolder.value.trim() !== '' && normalizeImageFolder(imageFolder.value) === null);
+const attachmentFolderInvalid = computed(() => attachmentFolder.value.trim() !== '' && normalizeImageFolder(attachmentFolder.value) === null);
 
 watch(visible, (open) => {
   if (!open) return;
@@ -37,13 +39,14 @@ watch(visible, (open) => {
   obsidian.value = props.space?.obsidian ?? true;
   rag.value = props.space?.rag ?? false;
   imageFolder.value = props.space?.imageFolder ?? '';
+  attachmentFolder.value = props.space?.attachmentFolder ?? '';
 });
 
 async function submit(): Promise<void> {
-  if (!name.value.trim() || imageFolderInvalid.value) return;
+  if (!name.value.trim() || imageFolderInvalid.value || attachmentFolderInvalid.value) return;
   saving.value = true;
   try {
-    const input = { name: name.value.trim(), description: description.value.trim(), obsidian: obsidian.value, imageFolder: normalizeImageFolder(imageFolder.value) };
+    const input = { name: name.value.trim(), description: description.value.trim(), obsidian: obsidian.value, imageFolder: normalizeImageFolder(imageFolder.value), attachmentFolder: normalizeImageFolder(attachmentFolder.value) };
     const { space } = props.space
       ? await api.docUpdateSpace(props.space.id, { ...input, ...(rag.value !== props.space.rag ? { rag: rag.value } : {}) })
       : await api.docCreateSpace(input);
@@ -90,10 +93,25 @@ async function submit(): Promise<void> {
           {{ imageFolderInvalid ? $t('Nom invalide : pas de point au début ou à la fin d’un dossier, ni de caractère : * ? < > | ou guillemet.') : $t('Les images collées ou glissées dans une note vont dans ce sous-dossier, à côté d’elle. Vide : le dossier réglé dans l’administration.') }}
         </small>
       </div>
+      <div class="field">
+        <label for="doc-space-attachments">{{ $t('Dossier des pièces jointes') }}</label>
+        <InputText
+          id="doc-space-attachments"
+          v-model="attachmentFolder"
+          :maxlength="DOC_LIMITS.imageFolderMax"
+          :placeholder="space?.defaultAttachmentFolder ?? DOC_DEFAULT_ATTACHMENT_FOLDER"
+          :invalid="attachmentFolderInvalid"
+          aria-describedby="doc-space-attachments-help"
+          fluid
+        />
+        <small id="doc-space-attachments-help" :class="attachmentFolderInvalid ? 'error' : 'muted'">
+          {{ attachmentFolderInvalid ? $t('Nom invalide : pas de point au début ou à la fin d’un dossier, ni de caractère : * ? < > | ou guillemet.') : $t('Les pièces jointes glissées dans une note (PDF, tableurs, archives…) vont dans ce sous-dossier, à côté d’elle. Vide : le dossier réglé dans l’administration.') }}
+        </small>
+      </div>
       <RagToggle v-if="ragShown" v-model="rag" input-id="doc-space-rag" :what="$t('les notes de cet espace')" />
       <div class="actions">
         <Button type="button" :label="$t('Annuler')" severity="secondary" text @click="visible = false" />
-        <Button type="submit" :label="space ? $t('Enregistrer') : $t('Créer')" icon="pi pi-check" :disabled="!name.trim() || imageFolderInvalid" :loading="saving" />
+        <Button type="submit" :label="space ? $t('Enregistrer') : $t('Créer')" icon="pi pi-check" :disabled="!name.trim() || imageFolderInvalid || attachmentFolderInvalid" :loading="saving" />
       </div>
     </form>
   </Dialog>

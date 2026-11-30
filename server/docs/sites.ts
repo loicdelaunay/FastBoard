@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
-import { docRoleAtLeast, docTitle, type DocSiteDTO, type DocSiteVisibility, type WikiDTO, type WikiPageDTO, type WikiSearchHitDTO } from '../../shared/docs.ts';
+import { docBaseName, docRoleAtLeast, docTitle, type DocSiteDTO, type DocSiteVisibility, type WikiDTO, type WikiPageDTO, type WikiSearchHitDTO } from '../../shared/docs.ts';
 import { authenticate } from '../auth/authenticate.ts';
 import type { AppContext } from '../context.ts';
 import { nowIso, type Db } from '../db/database.ts';
@@ -155,7 +155,10 @@ export function wikiSearch(ctx: AppContext, site: WikiSite, rawQuery: string): W
     }));
 }
 
-export function wikiFile(ctx: AppContext, site: WikiSite, nodeId: number): Buffer | null {
+/** Image ou pièce jointe d'un site : son contenu, sa nature et son nom. */
+export function wikiFile(ctx: AppContext, site: WikiSite, nodeId: number): { data: Buffer; kind: 'image' | 'file'; name: string } | null {
   const node = wikiNode(ctx, site, nodeId);
-  return node.kind === 'image' ? readBytes(ctx, node) : null;
+  if (node.kind !== 'image' && node.kind !== 'file') return null;
+  const data = readBytes(ctx, node);
+  return data ? { data, kind: node.kind, name: docBaseName(node.path) } : null;
 }

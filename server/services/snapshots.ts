@@ -138,6 +138,9 @@ function freezeDocs(ctx: AppContext, user: AuthUser, spaceId: number, files: Col
       const data = readBytes(ctx, ref);
       const mime = data ? sniffImageMime(data.subarray(0, 16)) : null;
       if (data && mime) file = files.keep(data, mime);
+    } else if (node.kind === 'file') {
+      const data = readBytes(ctx, ref);
+      if (data) file = files.keep(data, 'application/octet-stream');
     }
     nodes.push({ id: node.id, path: node.path, kind: node.kind, memo: node.memo, icon: node.icon, color: node.color, updatedAt: node.updatedAt, file });
   }
@@ -290,7 +293,7 @@ export function snapshotArchive(ctx: AppContext, user: AuthUser, snapshotId: num
   if (content.kind === 'docs') {
     for (const node of content.nodes) {
       if (node.kind === 'folder') files[`${node.path}/`] = [new Uint8Array(0), { level: 0, mtime }];
-      else if (node.kind === 'image') put(node.path, bytes(ctx, node.file), false);
+      else if (node.kind === 'image' || node.kind === 'file') put(node.path, bytes(ctx, node.file), node.kind === 'file');
       else put(node.kind === 'template' ? `_modeles/${node.path}` : node.path, bytes(ctx, node.file));
     }
   } else if (content.kind === 'boards') {
@@ -325,7 +328,7 @@ export function restoreSnapshot(ctx: AppContext, actor: Actor, user: AuthUser, s
     for (const folder of folders) putImportedFolder(ctx, actor, space.id, folder.path);
     for (const node of content.nodes) {
       if (node.kind === 'markdown') putImported(ctx, actor, space.id, node.path, text(ctx, node.file));
-      else if (node.kind === 'image') {
+      else if (node.kind === 'image' || node.kind === 'file') {
         const data = bytes(ctx, node.file);
         if (data) putImported(ctx, actor, space.id, node.path, data);
       } else if (node.kind === 'template') createNode(ctx, actor, space.id, { path: node.path, kind: 'template', content: text(ctx, node.file) });

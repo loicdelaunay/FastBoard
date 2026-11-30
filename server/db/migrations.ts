@@ -1005,6 +1005,13 @@ const MIGRATIONS: ReadonlyArray<(db: Db) => void> = [
     const columns = db.all<{ name: string }>('PRAGMA table_info(users)');
     if (!columns.some((column) => column.name === 'home_layout')) db.exec('ALTER TABLE users ADD COLUMN home_layout TEXT');
   },
+  // 38 — Documentation : dossier propre à un espace pour les pièces jointes glissées dans une note (PDF…) ; NULL : celui
+  // réglé dans l'administration, « Attachments » par défaut. Les pièces jointes sont des nœuds `file` (sans contrainte
+  // sur `kind`, rien d'autre à changer).
+  (db) => {
+    const columns = db.all<{ name: string }>('PRAGMA table_info(doc_spaces)');
+    if (!columns.some((column) => column.name === 'attachment_folder')) db.exec('ALTER TABLE doc_spaces ADD COLUMN attachment_folder TEXT');
+  },
 ];
 
 /** Ajoute des permissions aux rôles système existants (une seule fois : l'administrateur peut ensuite les retirer). */

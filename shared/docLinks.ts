@@ -207,6 +207,13 @@ export function imageSize(alt: string): { alt: string; width: number | null; hei
   return { alt: (match[1] ?? '').trim(), width: Number(match[2]), height: match[3] ? Number(match[3]) : null };
 }
 
+/** Lien à insérer pour une pièce jointe rangée dans `filePath`, depuis la note `notePath` : `[rapport.pdf](Attachments/rapport.pdf)`. */
+export function attachmentMarkdown(notePath: string, filePath: string): string {
+  const folder = docParent(notePath);
+  const relative = folder && filePath.startsWith(`${folder}/`) ? filePath.slice(folder.length + 1) : filePath;
+  return `[${docBaseName(filePath).replace(/([[\]])/g, '\\$1')}](${encodePath(relative)})`;
+}
+
 /** Texte à insérer pour une image rangée dans `imagePath`, depuis la note `notePath`. */
 export function imageMarkdown(notePath: string, imagePath: string): string {
   const folder = docParent(notePath);

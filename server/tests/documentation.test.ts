@@ -11,6 +11,8 @@ import type { SearchResultDTO, TicketPreviewDTO } from '../../shared/types.ts';
 import type { ServerMessage } from '../../shared/realtime.ts';
 import { markDifferences, mergeThreeWay } from '../docs/merge.ts';
 import { purgeDocs, reindexDocs } from '../docs/store.ts';
+import { Db } from '../db/database.ts';
+import { migrate } from '../db/migrations.ts';
 import { bootServer, type SocketProbe, TestClient } from './helpers.ts';
 
 type Booted = Awaited<ReturnType<typeof bootServer>>;
@@ -454,6 +456,86 @@ describe('documentation', () => {
     assert.equal((await admin.request('PUT', '/api/admin/documentation', { imageFolder: 'Pictures' })).body.imageFolder, 'Pictures');
   });
 
+  it('range les pièces jointes glissées, et ne les fait jamais interpréter par le navigateur', async (t) => {
+    const spaceId = await newSpace('Pièces jointes');
+    await bob.post(`/api/documentation/spaces/${spaceId}/members`, { userId: ids.vera, role: 'reader' });
+    const PDF = Buffer.from('%PDF-1.4\n%fin\n');
+    const upload = (client: TestClient, body: Buffer, name: string, folder = 'Guides') =>
+      client.raw('POST', `/api/documentation/spaces/${spaceId}/attachments?folder=${encodeURIComponent(folder)}`, body, { 'Content-Type': 'application/octet-stream', 'X-File-Name': encodeURIComponent(name) });
+
+    const stored = await upload(bob, PDF, 'Contrat signé.pdf');
+    assert.equal(stored.status, 201, JSON.stringify(stored.json));
+    assert.equal(stored.json.node.kind, 'file');
+    assert.equal(stored.json.node.path, 'Guides/Attachments/Contrat signé.pdf', 'dossier « Attachments » par défaut');
+    assert.equal((await upload(bob, PDF, 'Contrat signé.pdf')).json.node.path, 'Guides/Attachments/Contrat signé (2).pdf');
+    const sheet = (await upload(bob, Buffer.from('a;b\n1;2\n'), 'chiffres.csv', '')).json.node;
+    assert.equal(sheet.path, 'Attachments/chiffres.csv', 'note à la racine');
+    assert.equal((await upload(vera, PDF, 'x.pdf')).status, 403, 'un lecteur n’ajoute rien');
+    assert.equal((await upload(bob, PDF, 'outil.exe')).status, 400, 'format refusé');
+    assert.equal((await upload(bob, PNG, 'photo.png')).status, 400, 'les images ont leur propre route');
+    assert.equal((await upload(bob, PDF, 'x.pdf', '../..')).status, 400);
+    assert.equal((await upload(bob, Buffer.alloc(0), 'x.pdf')).status, 400);
+
+    // Un PDF se télécharge, ou s'ouvre dans le navigateur sur demande ; le reste se télécharge toujours.
+    const get = (id: number, query = '') => fetch(`${app.base}/api/documentation/nodes/${id}/raw${query}`, { headers: { Cookie: vera.cookie } });
+    const pdf = await get(stored.json.node.id);
+    assert.equal(pdf.headers.get('content-type'), 'application/pdf');
+    assert.match(pdf.headers.get('content-disposition') ?? '', /^attachment;.*Contrat%20sign%C3%A9\.pdf/);
+    assert.ok(Buffer.from(await pdf.arrayBuffer()).equals(PDF), 'un lecteur la lit');
+    const shown = await get(stored.json.node.id, '?inline=1');
+    assert.match(shown.headers.get('content-disposition') ?? '', /^inline;/);
+    const csv = await get(sheet.id, '?inline=1');
+    assert.equal(csv.headers.get('content-type'), 'application/octet-stream');
+    assert.match(csv.headers.get('content-disposition') ?? '', /^attachment;/, 'pas d’affichage pour un autre format');
+    assert.equal(csv.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(csv.headers.get('content-security-policy') ?? '', /sandbox/);
+    const fake = (await upload(bob, Buffer.from('<script>alert(1)</script>'), 'faux.pdf')).json.node;
+    const served = await get(fake.id, '?inline=1');
+    assert.equal(served.headers.get('content-type'), 'application/octet-stream', 'un faux PDF n’est pas montré');
+    assert.match(served.headers.get('content-disposition') ?? '', /^attachment;/);
+    assert.equal((await fetch(`${app.base}/api/documentation/nodes/${stored.json.node.id}/raw`, { headers: { Cookie: eve.cookie } })).status, 404, 'hors de l’espace');
+
+    // Renommer garde une extension de pièce jointe ; corbeille et restauration gardent le fichier.
+    assert.equal((await bob.patch(`/api/documentation/nodes/${sheet.id}`, { path: 'Attachments/chiffres.md' })).status, 400);
+    assert.equal((await bob.patch(`/api/documentation/nodes/${sheet.id}`, { path: 'Attachments/données.tsv' })).status, 200);
+    await bob.request('DELETE', `/api/documentation/nodes/${stored.json.node.id}`);
+    assert.equal((await get(stored.json.node.id)).status, 404);
+    assert.ok(((await bob.get(`/api/documentation/spaces/${spaceId}/trash`)).body.nodes as DocNodeDTO[]).some((node) => node.id === stored.json.node.id));
+    const restored = (await bob.post(`/api/documentation/nodes/${stored.json.node.id}/restore`)).body.node as DocNodeDTO;
+    assert.equal(restored.path, 'Guides/Attachments/Contrat signé.pdf');
+    assert.ok(Buffer.from(await (await get(restored.id)).arrayBuffer()).equals(PDF), 'intacte');
+
+    // Dossier de l'espace, sinon celui de l'administration.
+    const settings = (await admin.get('/api/admin/documentation')).body;
+    assert.deepEqual([settings.attachmentFolder, settings.defaultAttachmentFolder], ['Attachments', 'Attachments']);
+    const space = (await bob.patch(`/api/documentation/spaces/${spaceId}`, { attachmentFolder: ' Fichiers/Joints ' })).body.space;
+    assert.deepEqual([space.attachmentFolder, space.defaultAttachmentFolder], ['Fichiers/Joints', 'Attachments']);
+    assert.equal((await upload(bob, PDF, 'plan.pdf')).json.node.path, 'Guides/Fichiers/Joints/plan.pdf');
+    assert.equal((await bob.patch(`/api/documentation/spaces/${spaceId}`, { attachmentFolder: '../x' })).status, 400);
+    t.after(() => admin.request('PUT', '/api/admin/documentation', { attachmentFolder: 'Attachments' }));
+    assert.equal((await admin.request('PUT', '/api/admin/documentation', { attachmentFolder: 'Docs joints' })).body.attachmentFolder, 'Docs joints');
+    assert.equal((await bob.patch(`/api/documentation/spaces/${spaceId}`, { attachmentFolder: null })).body.space.attachmentFolder, null);
+    assert.equal((await upload(bob, PDF, 'plan.pdf')).json.node.path, 'Guides/Docs joints/plan.pdf');
+    assert.equal((await bob.patch(`/api/documentation/spaces/${spaceId}`, { name: 'Pièces jointes 2' })).body.space.imageFolder, null, 'les images ne bougent pas');
+
+    // Un fichier posé à la main sur le disque entre dans l'arbre comme pièce jointe.
+    fs.writeFileSync(disk(spaceId, 'Guides', 'devis.xlsx'), 'xlsx');
+    const rescan = await bob.post(`/api/documentation/spaces/${spaceId}/rescan`, {});
+    assert.equal(rescan.body.result.added, 1);
+    assert.equal((rescan.body.nodes as DocNodeDTO[]).find((node) => node.path === 'Guides/devis.xlsx')?.kind, 'file');
+  });
+
+  it('migration 38 : le dossier des pièces jointes s’ajoute aux espaces existants, une seule fois', () => {
+    const db = new Db(':memory:');
+    migrate(db, 37);
+    db.run("INSERT INTO doc_spaces (name, description, image_folder, created_at, updated_at) VALUES ('Ancien', '', 'Img', '2026-11-30T00:00:00.000Z', '2026-11-30T00:00:00.000Z')");
+    migrate(db);
+    assert.equal(db.get<{ user_version: number }>('PRAGMA user_version')!.user_version, 38);
+    assert.deepEqual({ ...db.get<{ image_folder: string | null; attachment_folder: string | null }>('SELECT image_folder, attachment_folder FROM doc_spaces') }, { image_folder: 'Img', attachment_folder: null });
+    migrate(db);
+    db.close();
+  });
+
   it('s’actualise depuis les fichiers du disque', async () => {
     const spaceId = await newSpace('Disque');
     await bob.post(`/api/documentation/spaces/${spaceId}/members`, { userId: ids.vera, role: 'editor' });
@@ -463,7 +545,7 @@ describe('documentation', () => {
     fs.mkdirSync(disk(spaceId, 'Ajout'), { recursive: true });
     fs.writeFileSync(disk(spaceId, 'Ajout', 'Note ajoutée.md'), '# Ajout\n\nTexte venu du disque');
     fs.writeFileSync(disk(spaceId, 'Ajout', 'logo.png'), PNG);
-    fs.writeFileSync(disk(spaceId, 'rapport.pdf'), 'pdf');
+    fs.writeFileSync(disk(spaceId, 'outil.exe'), 'exe');
     fs.mkdirSync(disk(spaceId, '.obsidian'), { recursive: true });
     fs.writeFileSync(disk(spaceId, '.obsidian', 'app.md'), 'caché');
     fs.mkdirSync(disk(spaceId, '.templates'), { recursive: true });
@@ -635,11 +717,11 @@ describe('documentation', () => {
     it('accepte un coffre sans version d’origine, et garde les deux si on le demande', async () => {
       const spaceId = await newSpace('Coffre');
       await note(bob, spaceId, 'note', 'serveur');
-      const preview = (await send(spaceId, { 'MonCoffre/note.md': 'obsidian', 'MonCoffre/images/a.png': PNG, 'MonCoffre/.obsidian/app.json': '{}', 'MonCoffre/rapport.pdf': 'x' })).json as DocImportPreviewDTO;
+      const preview = (await send(spaceId, { 'MonCoffre/note.md': 'obsidian', 'MonCoffre/images/a.png': PNG, 'MonCoffre/.obsidian/app.json': '{}', 'MonCoffre/outil.exe': 'x' })).json as DocImportPreviewDTO;
       assert.equal(statusOf(preview, 'note.md')?.status, 'conflict', 'le dossier englobant est retiré');
       assert.ok(statusOf(preview, 'note.md')?.merged?.includes('=======\nobsidian\n>>>>>>> Import'));
       assert.equal(statusOf(preview, 'images/a.png')?.status, 'new');
-      assert.deepEqual(preview.ignored, ['rapport.pdf'], 'les réglages d’Obsidian sont sautés sans bruit');
+      assert.deepEqual(preview.ignored, ['outil.exe'], 'les réglages d’Obsidian sont sautés sans bruit');
       await bob.post(`/api/documentation/spaces/${spaceId}/import/${preview.importId}/apply`, { decisions: [{ path: 'note.md', action: 'both' }, { path: 'images/a.png', action: 'auto' }] });
       const paths = ((await bob.get(`/api/documentation/spaces/${spaceId}`)).body.nodes as DocNodeDTO[]).map((entry) => entry.path);
       assert.deepEqual(paths, ['images', 'images/a.png', 'note (import).md', 'note.md']);

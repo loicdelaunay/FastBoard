@@ -1,7 +1,7 @@
 import express, { type Response, type Router } from 'express';
 import { isInlineImage, sniffImageMime } from '../../shared/attachments.ts';
 import { FILE_NAME_HEADER } from '../../shared/constants.ts';
-import { docBaseName, DOC_DEFAULT_IMAGE_FOLDER, DOC_LIMITS, docRoleAtLeast, type DocRole } from '../../shared/docs.ts';
+import { docBaseName, DOC_DEFAULT_ATTACHMENT_FOLDER, DOC_DEFAULT_IMAGE_FOLDER, DOC_LIMITS, docRoleAtLeast, isDocPdf, type DocRole } from '../../shared/docs.ts';
 import { getSite, removeSite, saveSite } from '../docs/sites.ts';
 import type { AppContext } from '../context.ts';
 import { commentNode, createComment, deleteComment, listComments, resolveComment } from '../docs/comments.ts';
@@ -44,6 +44,7 @@ import {
   setMemo,
   setFolderStyle,
   nodeDTO,
+  storeAttachment,
   storeImage,
   updateSpace,
   writeContent,
@@ -87,6 +88,16 @@ export function documentationUploadRouter(ctx: AppContext): Router {
     res.status(201).json({ node: storeImage(ctx, actorOf(req, res), spaceId, folder, decodedName(req.get(FILE_NAME_HEADER)) || 'image.png', body) });
   });
 
+  // Pièce jointe (PDF, tableur, archive…) glissée dans une note : rangée dans le dossier des pièces jointes de l'espace.
+  router.post('/documentation/spaces/:id/attachments', csrfGuard(ctx), requireAuth(ctx), raw(DOC_LIMITS.attachmentBytes), (req, res) => {
+    const spaceId = idParam(req.params.id);
+    requireSpace(ctx, currentUser(res), spaceId, 'editor');
+    const body = req.body as unknown;
+    if (!Buffer.isBuffer(body) || body.length === 0) throw badRequest('Fichier vide.');
+    const folder = typeof req.query.folder === 'string' ? req.query.folder : '';
+    res.status(201).json({ node: storeAttachment(ctx, actorOf(req, res), spaceId, folder, decodedName(req.get(FILE_NAME_HEADER)), body) });
+  });
+
   // Remplace une image sur place : même nom, même chemin, nouvelles données (l'ancienne va dans la corbeille).
   router.put('/documentation/nodes/:id/raw', csrfGuard(ctx), requireAuth(ctx), raw(DOC_LIMITS.imageBytes), (req, res) => {
     const node = requireNode(ctx.db, idParam(req.params.id));
@@ -110,11 +121,11 @@ export function documentationUploadRouter(ctx: AppContext): Router {
     res.json(previewImport(ctx, user.id, spaceId, body, folder, decodedName(req.get(FILE_NAME_HEADER))));
   });
 
-  router.post('/documentation/nodes/:id/import', csrfGuard(ctx), requireAuth(ctx), raw(DOC_LIMITS.imageBytes), (req, res) => {
+  router.post('/documentation/nodes/:id/import', csrfGuard(ctx), requireAuth(ctx), raw(DOC_LIMITS.attachmentBytes), (req, res) => {
     const node = requireNode(ctx.db, idParam(req.params.id));
     const user = currentUser(res);
     requireSpace(ctx, user, node.space_id, 'editor');
-    if (node.deleted_at || node.kind === 'folder' || node.kind === 'template') throw badRequest('Choisissez une note ou une image.');
+    if (node.deleted_at || node.kind === 'folder' || node.kind === 'template') throw badRequest('Choisissez une note, une image ou une pièce jointe.');
     const body = req.body as unknown;
     if (!Buffer.isBuffer(body) || body.length === 0) throw badRequest('Fichier vide.');
     res.json(previewFileImport(ctx, user.id, node, body));
@@ -136,6 +147,23 @@ export function documentationRouter(ctx: AppContext): Router {
     res.setHeader('Content-Disposition', contentDisposition(`${name}.zip`, false));
     res.send(zip);
   };
+  /**
+   * Pièce jointe : téléchargée, jamais interprétée par le navigateur. Seul un PDF s'ouvre dans la page (`inline`), sans
+   * politique `sandbox` : le lecteur de PDF du navigateur refuse de s'ouvrir dans un document isolé.
+   */
+  const sendAttachment = (res: Response, node: NodeRow, inline: boolean, versioned: boolean): void => {
+    const data = readBytes(ctx, node);
+    if (!data) throw notFound('Fichier introuvable.');
+    const pdf = isDocPdf(node.path) && data.subarray(0, 5).toString('latin1') === '%PDF-';
+    const shown = inline && pdf;
+    res.setHeader('Content-Type', pdf ? 'application/pdf' : 'application/octet-stream');
+    res.setHeader('Content-Length', String(data.length));
+    res.setHeader('Content-Disposition', contentDisposition(docBaseName(node.path), shown));
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (!shown) res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.setHeader('Cache-Control', versioned ? 'private, max-age=31536000, immutable' : 'private, max-age=300');
+    res.send(data);
+  };
   const activeNote = (res: Response, nodeId: number, minimum: DocRole = 'reader'): NodeRow => {
     const { node } = nodeAccess(res, nodeId, minimum);
     if (node.deleted_at) throw conflict('Ce fichier est dans la corbeille.');
@@ -150,7 +178,7 @@ export function documentationRouter(ctx: AppContext): Router {
     const stats = ctx.db.get<{ spaces: number; files: number; bytes: number | null }>(
       "SELECT (SELECT COUNT(*) FROM doc_spaces) AS spaces, COUNT(*) AS files, SUM(size) AS bytes FROM doc_nodes WHERE kind != 'folder' AND deleted_at IS NULL",
     );
-    res.json({ ...docSettings(ctx.db), defaultImageFolder: DOC_DEFAULT_IMAGE_FOLDER, spaces: stats?.spaces ?? 0, files: stats?.files ?? 0, bytes: stats?.bytes ?? 0, retentionDays: DOC_LIMITS.retentionDays });
+    res.json({ ...docSettings(ctx.db), defaultImageFolder: DOC_DEFAULT_IMAGE_FOLDER, defaultAttachmentFolder: DOC_DEFAULT_ATTACHMENT_FOLDER, spaces: stats?.spaces ?? 0, files: stats?.files ?? 0, bytes: stats?.bytes ?? 0, retentionDays: DOC_LIMITS.retentionDays });
   });
 
   router.put('/admin/documentation', sessionOnly(), (req, res) => {
@@ -161,6 +189,7 @@ export function documentationRouter(ctx: AppContext): Router {
     const settings = saveDocSettings(ctx.db, patch);
     const requestId = res.locals.requestId as string;
     if (settings.imageFolder !== before.imageFolder) ctx.logger.info('admin', `Dossier des images collées : ${settings.imageFolder}`, undefined, user.id, requestId);
+    if (settings.attachmentFolder !== before.attachmentFolder) ctx.logger.info('admin', `Dossier des pièces jointes : ${settings.attachmentFolder}`, undefined, user.id, requestId);
     const app = appInfo(ctx.db);
     if (patch.enabled !== undefined) {
       if (!settings.enabled) ctx.docRooms.closeAllSpaces();
@@ -322,6 +351,10 @@ export function documentationRouter(ctx: AppContext): Router {
 
   router.get('/documentation/nodes/:id/raw', (req, res) => {
     const { node } = nodeAccess(res, idParam(req.params.id));
+    if (node.kind === 'file' && !node.deleted_at) {
+      sendAttachment(res, node, req.query.inline === '1', typeof req.query.v === 'string' && req.query.v !== '');
+      return;
+    }
     if (node.kind !== 'image' || node.deleted_at) throw notFound('Image introuvable.');
     const data = readBytes(ctx, node);
     const mime = data ? sniffImageMime(data.subarray(0, 16)) : null;

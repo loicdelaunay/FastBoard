@@ -7,7 +7,7 @@ import InputIcon from 'primevue/inputicon';
 import InputText from 'primevue/inputtext';
 import type { BoardElement } from '@shared/boards';
 import { STATUS_META, TICKET_STATUSES } from '@shared/constants';
-import { docBaseName, docTitle, type DocNodeDTO } from '@shared/docs';
+import { docBaseName, docNodeIcon, docTitle, type DocNodeDTO } from '@shared/docs';
 import { snapshotFileUrl, type BoardSnapshotContent, type DocSnapshotContent, type ProjectSnapshotContent, type SnapshotContent, type SpaceSnapshotDTO } from '@shared/snapshots';
 import type { AttachmentDTO, CategoryDTO, CommentDTO, DeliveryDTO, PriorityDTO, ProjectDTO, TicketDTO, UserSummaryDTO } from '@shared/types';
 import { api } from '@/api';
@@ -134,7 +134,7 @@ function openFirstNote(read: DocSnapshotContent): void {
 async function openDoc(node: DocEntry | null): Promise<void> {
   selectedDoc.value = node;
   docText.value = null;
-  if (!node || node.kind === 'folder' || node.kind === 'image' || !node.file) return;
+  if (!node || node.kind === 'folder' || node.kind === 'image' || node.kind === 'file' || !node.file) return;
   docLoading.value = true;
   try {
     docText.value = (await api.spaceSnapshotText(snapshotId.value, node.file)).text;
@@ -286,7 +286,7 @@ const attachmentUrl = (attachment: AttachmentDTO, download = false): string | nu
             @click="row.node.kind === 'folder' ? toggleFolder(row.node.path) : openDoc(row.node)"
           >
             <i v-if="row.node.kind === 'folder'" :class="collapsed.has(row.node.path) ? 'pi pi-chevron-right' : 'pi pi-chevron-down'" class="chevron"></i>
-            <i :class="row.node.kind === 'folder' ? (row.node.icon ?? 'pi pi-folder') : row.node.kind === 'image' ? 'pi pi-image' : 'pi pi-file'" :style="row.node.color ? { color: row.node.color } : undefined"></i>
+            <i :class="row.node.kind === 'folder' ? (row.node.icon ?? 'pi pi-folder') : docNodeIcon(row.node)" :style="row.node.color ? { color: row.node.color } : undefined"></i>
             <span class="truncate">{{ row.node.kind === 'markdown' ? docTitle(row.node.path) : docBaseName(row.node.path) }}</span>
           </button>
         </nav>
@@ -301,6 +301,11 @@ const attachmentUrl = (attachment: AttachmentDTO, download = false): string | nu
         <template v-if="selectedDoc?.kind === 'image' && selectedDoc.file">
           <h2 class="doc-title">{{ docBaseName(selectedDoc.path) }}</h2>
           <img :src="snapshotFileUrl(snapshot!.id, selectedDoc.file)" :alt="docBaseName(selectedDoc.path)" class="image" />
+        </template>
+        <template v-else-if="selectedDoc?.kind === 'file' && selectedDoc.file">
+          <h2 class="doc-title">{{ docBaseName(selectedDoc.path) }}</h2>
+          <p class="muted small path">{{ selectedDoc.path }}</p>
+          <Button as="a" :href="snapshotFileUrl(snapshot!.id, selectedDoc.file, docBaseName(selectedDoc.path))" :download="docBaseName(selectedDoc.path)" :label="$t('Télécharger')" icon="pi pi-download" />
         </template>
         <div v-else-if="docLoading" class="state muted"><i class="pi pi-spin pi-spinner"></i></div>
         <template v-else-if="selectedDoc && docText !== null">

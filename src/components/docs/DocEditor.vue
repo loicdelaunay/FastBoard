@@ -14,9 +14,9 @@ import { yCollab, yUndoManagerKeymap } from 'y-codemirror.next';
 import * as Y from 'yjs';
 import { citedElementsOf, citedLinesOf, citedVersionOf, linesLabel, type LineRange } from '@shared/citations';
 import { findQuote, quoteFromSource, sourceOffset, type DocCommentDTO, type DocQuote } from '@shared/docComments';
-import { findHeading, imageMarkdown, resolveDocLink } from '@shared/docLinks';
+import { attachmentMarkdown, findHeading, imageMarkdown, resolveDocLink } from '@shared/docLinks';
 import { docOutline } from '@shared/docOutline';
-import { docBaseName, docParent, docTitle, type DocNodeDTO } from '@shared/docs';
+import { docBaseName, docFileKind, docNodeIcon, docParent, docTitle, isDocPdf, type DocNodeDTO } from '@shared/docs';
 import type { UserSummaryDTO } from '@shared/types';
 import { api } from '@/api';
 import { useDocLinks, wantsNewTab } from '@/composables/useDocLinks';
@@ -30,6 +30,7 @@ import { mentionToken } from '@/utils/mentions';
 import { mentionFilterInfo, mentionFilters, searchMentions, type MentionFilter, type MentionGroup, type MentionSources, type MentionSuggestion } from '@/utils/mentionSources';
 import MentionPickerDialog from '@/components/common/MentionPickerDialog.vue';
 import DocImagePickerDialog from '@/components/docs/DocImagePickerDialog.vue';
+import DocPdfDropDialog, { type PdfDropChoice } from '@/components/docs/DocPdfDropDialog.vue';
 import CodeLanguagePicker from '@/components/docs/CodeLanguagePicker.vue';
 import { fenceLanguageChange, matchingFences } from '@shared/codeFences';
 import { notify, notifyError } from '@/utils/notify';
@@ -345,7 +346,7 @@ function wikiLinks(context: CompletionContext): CompletionResult | null {
         label: image ? docBaseName(node.path) : docTitle(node.path),
         detail: docParent(node.path) || undefined,
         type: image ? 'doc-image' : 'doc-note',
-        ...(image ? { thumb: docImageUrl(node), info: () => imageInfo(node) } : { icon: 'pi pi-file' }),
+        ...(image ? { thumb: docImageUrl(node), info: () => imageInfo(node) } : { icon: docNodeIcon(node) }),
         apply: (editor, completion, from, to) => {
           const text = `${linkTarget(node)}]]`;
           // Une image s'intègre : le « ! » s'ajoute devant les crochets s'il manque.
@@ -440,6 +441,70 @@ async function insertImages(files: File[], position: number): Promise<void> {
 }
 
 const images = (list: FileList | undefined | null): File[] => [...(list ?? [])].filter((file) => file.type.startsWith('image/'));
+
+// --- Pièces jointes glissées (hors images) : rangées dans le dossier des pièces jointes, liées à la note. Un PDF peut
+// aussi être « optimisé » : ses pages deviennent des images WebP, rangées et montrées comme les autres images.
+const pdfQueue = ref<Array<{ file: File; position: number }>>([]);
+const pdfFile = computed(() => pdfQueue.value[0]?.file ?? null);
+
+/** Texte à insérer à `position` : sur sa propre ligne, comme une image. */
+function ownLine(markdown: string, position: number): string {
+  const before = position > 0 ? (view?.state.sliceDoc(position - 1, position) ?? '\n') : '\n';
+  return `${before === '\n' ? '' : '\n'}${markdown}\n`;
+}
+
+/** Insère un texte à une position (bornée au texte actuel) ; rend la position juste après. */
+function insertAt(text: string, position: number): number {
+  if (!view) return position;
+  const at = Math.min(position, view.state.doc.length);
+  view.dispatch({ changes: { from: at, insert: text }, userEvent: 'input' });
+  return at + text.length;
+}
+
+async function uploadAttachment(file: File, position: number): Promise<number> {
+  try {
+    const { node } = await api.docUploadAttachment(props.spaceId, docParent(props.notePath), file);
+    return insertAt(ownLine(attachmentMarkdown(props.notePath, node.path), Math.min(position, view?.state.doc.length ?? 0)), position);
+  } catch (error) {
+    notifyError(error, t('Pièce jointe non ajoutée'));
+    return position;
+  }
+}
+
+/** Fichiers glissés ou collés : images, PDF (à choisir), autres pièces jointes ; les formats inconnus sont signalés. */
+async function insertFiles(files: File[], position: number): Promise<void> {
+  const pictures = files.filter((file) => file.type.startsWith('image/') && docFileKind(file.name) !== 'file');
+  const others = files.filter((file) => !pictures.includes(file));
+  const refused = others.filter((file) => docFileKind(file.name) !== 'file');
+  if (refused.length) notify('warn', t('Format non pris en charge'), refused.map((file) => file.name).join(', '));
+  const pdfs = others.filter((file) => docFileKind(file.name) === 'file' && isDocPdf(file.name));
+  const attachments = others.filter((file) => docFileKind(file.name) === 'file' && !isDocPdf(file.name));
+  if (pictures.length) await insertImages(pictures, position);
+  for (const file of attachments) position = await uploadAttachment(file, position);
+  pdfQueue.value.push(...pdfs.map((file) => ({ file, position })));
+}
+
+async function onPdfChoice(choice: PdfDropChoice): Promise<void> {
+  const entry = pdfQueue.value.shift();
+  if (!entry || choice.mode === 'cancel') return;
+  if (choice.mode === 'pdf') {
+    await uploadAttachment(entry.file, entry.position);
+    return;
+  }
+  let position = entry.position;
+  let saved = 0;
+  for (const page of choice.pages) {
+    try {
+      const { node } = await api.docUploadImage(props.spaceId, docParent(props.notePath), page);
+      position = insertAt(imageLine(node.path, Math.min(position, view?.state.doc.length ?? 0)), position);
+      saved += 1;
+    } catch (error) {
+      notifyError(error, t('Image non ajoutée'));
+      break;
+    }
+  }
+  if (saved) notify('success', t('PDF optimisé'), t('{n} page enregistrée en image WebP.|{n} pages enregistrées en images WebP.', { n: saved }));
+}
 
 function onPicked(event: Event): void {
   const element = event.target as HTMLInputElement;
@@ -1039,17 +1104,17 @@ onMounted(() => {
               editor.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, scrollIntoView: true, userEvent: 'input.paste' });
               return true;
             }
-            const files = images(event.clipboardData?.files);
+            const files = [...(event.clipboardData?.files ?? [])];
             if (!files.length) return false;
             event.preventDefault();
-            void insertImages(files, editor.state.selection.main.head);
+            void insertFiles(files, editor.state.selection.main.head);
             return true;
           },
           drop(event, editor) {
-            const files = images(event.dataTransfer?.files);
+            const files = [...(event.dataTransfer?.files ?? [])];
             if (!files.length) return false;
             event.preventDefault();
-            void insertImages(files, editor.posAtCoords({ x: event.clientX, y: event.clientY }) ?? editor.state.selection.main.head);
+            void insertFiles(files, editor.posAtCoords({ x: event.clientX, y: event.clientY }) ?? editor.state.selection.main.head);
             return true;
           },
         }),
@@ -1352,6 +1417,7 @@ onBeforeUnmount(() => {
     <ContextMenu ref="menu" :model="menuItems" />
     <CodeLanguagePicker ref="languagePicker" />
     <DocImagePickerDialog v-model:visible="imagePickerOpen" :nodes="nodes" :note-path="notePath" @pick="insertExistingImage" @upload="picker?.click()" />
+    <DocPdfDropDialog :file="pdfFile" @choose="onPdfChoice" />
     <MentionPickerDialog v-model:visible="mentionPickerOpen" :sources="mentionSources" :query="mentionPending?.query" :filter="mentionPending?.filter" @pick="pickMention" />
   </div>
 </template>

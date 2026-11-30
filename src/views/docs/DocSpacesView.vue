@@ -7,7 +7,7 @@ import IconField from 'primevue/iconfield';
 import InputIcon from 'primevue/inputicon';
 import InputText from 'primevue/inputtext';
 import type { MenuItem } from 'primevue/menuitem';
-import { docParent, docRoleAtLeast, docTitle, type DocBookmarkDTO, type DocSpaceDTO } from '@shared/docs';
+import { docNodeIcon, docParent, docRoleAtLeast, docTitle, type DocBookmarkDTO, type DocSpaceDTO } from '@shared/docs';
 import DocImportDialog from '@/components/docs/DocImportDialog.vue';
 import DocSiteDialog from '@/components/docs/DocSiteDialog.vue';
 import DocSpaceDialog from '@/components/docs/DocSpaceDialog.vue';
@@ -117,7 +117,7 @@ const refresh = () => store.fetchSpaces().catch(() => undefined);
       <h2 class="section-title"><i class="pi pi-star-fill star"></i> {{ $t('Favoris') }}</h2>
       <div class="favorite-list">
         <button v-for="entry in favorites" :key="entry.nodeId" type="button" class="favorite" :title="`${entry.spaceName} / ${entry.path}`" @click="openBookmark(entry)">
-          <i :class="entry.kind === 'image' ? 'pi pi-image' : 'pi pi-file'" class="muted"></i>
+          <i :class="docNodeIcon(entry)" class="muted"></i>
           <span class="favorite-text">
             <strong class="truncate">{{ docTitle(entry.path) }}</strong>
             <span class="muted small truncate">{{ entry.spaceName }}<template v-if="docParent(entry.path)"> · {{ docParent(entry.path) }}</template></span>

@@ -12,8 +12,14 @@ export function docRoleAtLeast(role: DocRole, minimum: DocRole): boolean {
   return DOC_ROLES.indexOf(role) >= DOC_ROLES.indexOf(minimum);
 }
 
-/** `template` : modèle de note de l'espace, rangé à part (ses noms ne gênent pas ceux des notes). */
-export type DocNodeKind = 'folder' | 'markdown' | 'image' | 'template';
+/**
+ * `template` : modèle de note de l'espace, rangé à part (ses noms ne gênent pas ceux des notes) ; `file` : pièce jointe
+ * (PDF, tableur, archive…), que les notes citent par un lien.
+ */
+export type DocNodeKind = 'folder' | 'markdown' | 'image' | 'file' | 'template';
+
+/** Fichiers de l'espace hors dossiers et modèles : notes, images, pièces jointes. */
+export type DocFileKind = 'markdown' | 'image' | 'file';
 
 export interface DocSpaceDTO {
   id: number;
@@ -33,6 +39,10 @@ export interface DocSpaceDTO {
   imageFolder: string | null;
   /** Dossier des images réglé dans l'administration, utilisé quand l'espace n'a pas le sien. */
   defaultImageFolder: string;
+  /** Sous-dossier, à côté de la note, où vont les pièces jointes glissées (PDF…) ; `null` : celui du site. */
+  attachmentFolder: string | null;
+  /** Dossier des pièces jointes réglé dans l'administration (`Attachments` par défaut). */
+  defaultAttachmentFolder: string;
   /** Site web de l'espace, s'il est activé. */
   site: { slug: string; visibility: DocSiteVisibility } | null;
   createdAt: string;
@@ -89,13 +99,13 @@ export interface WikiPageDTO {
   updatedAt: string;
 }
 
-/** Note ou image mise en favori par la personne. */
+/** Note, image ou pièce jointe mise en favori par la personne. */
 export interface DocBookmarkDTO {
   nodeId: number;
   spaceId: number;
   spaceName: string;
   path: string;
-  kind: 'markdown' | 'image';
+  kind: DocFileKind;
   createdAt: string;
 }
 
@@ -221,7 +231,7 @@ export type DocImportStatus = 'new' | 'same' | 'updated' | 'kept' | 'merged' | '
 
 export interface DocImportEntryDTO {
   path: string;
-  kind: 'markdown' | 'image';
+  kind: DocFileKind;
   status: DocImportStatus;
   /** Texte fusionné, avec des marques de conflit si besoin (`merged`, `conflict`). */
   merged: string | null;
@@ -256,6 +266,8 @@ export const DOC_LIMITS = {
   /** Texte d'un fichier Markdown, en caractères. */
   fileChars: 1_000_000,
   imageBytes: 10 * 1024 * 1024,
+  /** Pièce jointe (PDF, tableur, archive…). */
+  attachmentBytes: 50 * 1024 * 1024,
   nodesPerSpace: 5_000,
   zipBytes: 100 * 1024 * 1024,
   unzippedBytes: 300 * 1024 * 1024,
@@ -271,15 +283,48 @@ export const DOC_LIMITS = {
 
 /** Dossier où vont les images collées ou glissées dans une note, à côté d'elle, tant que rien d'autre n'est réglé. */
 export const DOC_DEFAULT_IMAGE_FOLDER = 'Pictures';
+/** Dossier où vont les pièces jointes glissées dans une note (PDF, tableurs…), à côté d'elle. */
+export const DOC_DEFAULT_ATTACHMENT_FOLDER = 'Attachments';
 
 const MARKDOWN = /\.(md|markdown)$/i;
 const IMAGE = /\.(png|jpe?g|gif|webp)$/i;
+/**
+ * Pièces jointes acceptées : documents, tableurs, présentations, textes, données, archives, sons, vidéos, dessins. Elles
+ * se téléchargent (seul le PDF s'affiche dans la page) : leur contenu n'est jamais interprété par le navigateur.
+ */
+const ATTACHMENT =
+  /\.(pdf|docx?|odt|rtf|pages|xlsx?|xlsm|ods|csv|tsv|numbers|pptx?|odp|key|txt|log|json|xml|ya?ml|sql|ics|vcf|eml|msg|epub|zip|7z|rar|tar|gz|tgz|bz2|xz|mp3|wav|ogg|flac|m4a|aac|mp4|m4v|webm|mov|avi|mkv|svg|bmp|tiff?|heic|avif|ico|psd|ai|eps|drawio|excalidraw|canvas|dwg|dxf|stl)$/i;
 const FORBIDDEN_NAME = /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i;
 
 /** Nature d'un fichier d'après son nom ; `null` : format non pris en charge. */
-export function docFileKind(path: string): 'markdown' | 'image' | null {
+export function docFileKind(path: string): DocFileKind | null {
   if (MARKDOWN.test(path)) return 'markdown';
-  return IMAGE.test(path) ? 'image' : null;
+  if (IMAGE.test(path)) return 'image';
+  return ATTACHMENT.test(path) ? 'file' : null;
+}
+
+/** Icône (PrimeIcons) d'une pièce jointe d'après son extension. */
+export function docFileIcon(path: string): string {
+  if (/\.pdf$/i.test(path)) return 'pi pi-file-pdf';
+  if (/\.(xlsx?|xlsm|ods|csv|tsv|numbers)$/i.test(path)) return 'pi pi-file-excel';
+  if (/\.(docx?|odt|rtf|pages)$/i.test(path)) return 'pi pi-file-word';
+  if (/\.(zip|7z|rar|tar|gz|tgz|bz2|xz)$/i.test(path)) return 'pi pi-box';
+  if (/\.(mp3|wav|ogg|flac|m4a|aac)$/i.test(path)) return 'pi pi-volume-up';
+  if (/\.(mp4|m4v|webm|mov|avi|mkv)$/i.test(path)) return 'pi pi-video';
+  return 'pi pi-paperclip';
+}
+
+/** Icône d'un fichier de l'espace (hors dossier) : note, image, modèle ou pièce jointe. */
+export function docNodeIcon(node: { kind: DocNodeKind; path: string }): string {
+  if (node.kind === 'image') return 'pi pi-image';
+  if (node.kind === 'template') return 'pi pi-clone';
+  if (node.kind === 'file') return docFileIcon(node.path);
+  return 'pi pi-file';
+}
+
+/** Une pièce jointe PDF, que la page sait montrer. */
+export function isDocPdf(path: string): boolean {
+  return /\.pdf$/i.test(path);
 }
 
 /** Dernier élément d'un chemin. */

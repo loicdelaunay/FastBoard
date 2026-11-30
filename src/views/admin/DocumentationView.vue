@@ -19,14 +19,19 @@ const state = ref<Awaited<ReturnType<typeof api.adminDocs>> | null>(null);
 const saving = ref(false);
 const imageFolder = ref('');
 const savingFolder = ref(false);
+const attachmentFolder = ref('');
+const savingAttachments = ref(false);
 
 const folderValue = computed(() => normalizeImageFolder(imageFolder.value));
 const folderChanged = computed(() => !!state.value && folderValue.value !== null && folderValue.value !== state.value.imageFolder);
+const attachmentValue = computed(() => normalizeImageFolder(attachmentFolder.value));
+const attachmentChanged = computed(() => !!state.value && attachmentValue.value !== null && attachmentValue.value !== state.value.attachmentFolder);
 
 async function load(): Promise<void> {
   try {
     state.value = await api.adminDocs();
     imageFolder.value = state.value.imageFolder;
+    attachmentFolder.value = state.value.attachmentFolder;
   } catch (error) {
     notifyError(error, t('Réglages de la documentation indisponibles'));
   }
@@ -58,6 +63,20 @@ async function saveFolder(): Promise<void> {
     notifyError(error, t('Enregistrement impossible'));
   } finally {
     savingFolder.value = false;
+  }
+}
+
+async function saveAttachments(): Promise<void> {
+  if (!attachmentChanged.value) return;
+  savingAttachments.value = true;
+  try {
+    await api.adminSaveDocs({ attachmentFolder: attachmentValue.value! });
+    notify('success', t('Dossier des pièces jointes enregistré'));
+    await load();
+  } catch (error) {
+    notifyError(error, t('Enregistrement impossible'));
+  } finally {
+    savingAttachments.value = false;
   }
 }
 </script>
@@ -107,6 +126,35 @@ async function saveFolder(): Promise<void> {
               folderValue === null
                 ? $t('Nom invalide : pas de point au début ou à la fin d’un dossier, ni de caractère : * ? < > | ou guillemet.')
                 : $t('Une image collée ou glissée dans une note va dans ce sous-dossier, à côté de la note (« {folder} » par défaut). Chaque espace peut choisir le sien dans ses réglages ; les images déjà rangées ne bougent pas.', { folder: state.defaultImageFolder })
+            }}
+          </small>
+        </div>
+      </form>
+    </section>
+
+    <section v-if="state" class="card block spaced">
+      <h2 class="block-title"><i class="pi pi-paperclip"></i> {{ $t('Pièces jointes glissées') }}</h2>
+      <form class="folder" @submit.prevent="saveAttachments">
+        <div class="field">
+          <label for="admin-doc-attachments">{{ $t('Dossier des pièces jointes par défaut') }}</label>
+          <div class="folder-row">
+            <InputText id="admin-doc-attachments" v-model="attachmentFolder" :maxlength="DOC_LIMITS.imageFolderMax" :placeholder="state.defaultAttachmentFolder" :invalid="attachmentValue === null" aria-describedby="admin-doc-attachments-help" />
+            <Button type="submit" :label="$t('Enregistrer')" icon="pi pi-check" :disabled="!attachmentChanged" :loading="savingAttachments" />
+            <Button
+              v-if="state.attachmentFolder !== state.defaultAttachmentFolder || attachmentFolder !== state.defaultAttachmentFolder"
+              type="button"
+              :label="$t('Valeur par défaut')"
+              icon="pi pi-undo"
+              severity="secondary"
+              text
+              @click="attachmentFolder = state.defaultAttachmentFolder"
+            />
+          </div>
+          <small id="admin-doc-attachments-help" :class="attachmentValue === null ? 'error' : 'muted'">
+            {{
+              attachmentValue === null
+                ? $t('Nom invalide : pas de point au début ou à la fin d’un dossier, ni de caractère : * ? < > | ou guillemet.')
+                : $t('Une pièce jointe glissée dans une note (PDF, tableur, archive…) va dans ce sous-dossier, à côté de la note (« {folder} » par défaut). Chaque espace peut choisir le sien dans ses réglages ; les fichiers déjà rangés ne bougent pas.', { folder: state.defaultAttachmentFolder })
             }}
           </small>
         </div>

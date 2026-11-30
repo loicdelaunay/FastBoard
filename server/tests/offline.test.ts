@@ -19,9 +19,10 @@ describe('lecture seule hors ligne', () => {
     for (const path of ['/me', '/users', '/projects', '/documentation/spaces', '/boards/spaces', '/documentation/spaces/2', '/documentation/nodes/5', '/documentation/nodes/5/comments', '/boards/spaces/3', '/boards/nodes/8', '/projects/4', '/tickets/9/comments', '/tickets/9/history', '/tickets/9/attachments'])
       assert.equal(offlineCacheable(path), true, path);
     assert.equal(isPinnableFile('/api/attachments/12/download'), true);
+    assert.equal(isPinnableFile('/api/documentation/nodes/7/raw'), true, 'pièce jointe d’une note');
     for (const path of ['/api/attachments/12', '/api/attachments/x/download', '/api/documentation/version-files/3', '/attachments/12/download']) assert.equal(isPinnableFile(path), false, path);
     // Le service worker (JavaScript à part) reprend le même motif.
-    assert.ok(readFileSync(new URL('../../src/pwa/sw.template.js', import.meta.url), 'utf8').includes('/^\\/api\\/attachments\\/\\d+\\/download$/'));
+    assert.ok(readFileSync(new URL('../../src/pwa/sw.template.js', import.meta.url), 'utf8').includes('/^\\/api\\/(attachments\\/\\d+\\/download|documentation\\/nodes\\/\\d+\\/raw)$/'));
   });
 
   it('reconnaît un serveur absent : réseau coupé, ou 502 / 503 / 504 d’un intermédiaire sans message de FastBoard', () => {

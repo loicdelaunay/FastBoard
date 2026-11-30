@@ -463,6 +463,24 @@ function onClick(event: MouseEvent): void {
 .markdown .md-highlight[data-color='white'] {
   background: color-mix(in srgb, #cbd5e1 45%, transparent);
 }
+.markdown a.md-attachment {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3em;
+  padding: 0.05em 0.45em;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--fb-accent) 9%, transparent);
+  text-decoration: none;
+}
+.markdown a.md-attachment:hover {
+  background: color-mix(in srgb, var(--fb-accent) 16%, transparent);
+}
+.markdown a.md-attachment .pi {
+  font-size: 0.85em;
+}
+.markdown a.md-attachment .pi-file-pdf {
+  color: #dc2626;
+}
 .markdown .md-tag {
   display: inline-block;
   padding: 0 0.45em;

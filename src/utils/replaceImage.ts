@@ -15,6 +15,11 @@ export function docImageUrl(node: Pick<DocNodeDTO, 'id' | 'updatedAt'>): string 
   return `/api/documentation/nodes/${node.id}/raw?v=${encodeURIComponent(node.updatedAt)}`;
 }
 
+/** Adresse d'une pièce jointe de la documentation : à télécharger, ou à lire dans le navigateur (`inline`, PDF). */
+export function docFileUrl(node: Pick<DocNodeDTO, 'id' | 'updatedAt'>, inline = false): string {
+  return `/api/documentation/nodes/${node.id}/raw?v=${encodeURIComponent(node.updatedAt)}${inline ? '&inline=1' : ''}`;
+}
+
 /** Image de la documentation montrée à cette adresse, ou `null` (image d'un autre site, d'un tableau…). */
 export function docImageIdOf(src: string): number | null {
   const match = /\/api\/documentation\/nodes\/(\d+)\/raw(?:[?#]|$)/.exec(src);

@@ -5,7 +5,7 @@ import Dialog from 'primevue/dialog';
 import Message from 'primevue/message';
 import Select from 'primevue/select';
 import Tag from 'primevue/tag';
-import { docBaseName, type DocImportAction, type DocImportCompareDTO, type DocImportEntryDTO, type DocImportPreviewDTO, type DocImportStatus, type DocNodeDTO } from '@shared/docs';
+import { docBaseName, docNodeIcon, type DocImportAction, type DocImportCompareDTO, type DocImportEntryDTO, type DocImportPreviewDTO, type DocImportStatus, type DocNodeDTO } from '@shared/docs';
 import { api } from '@/api';
 import { notify, notifyError } from '@/utils/notify';
 import DocMergeView, { type MergeSnapshot } from './DocMergeView.vue';
@@ -24,10 +24,11 @@ const file = computed(() => (props.node && props.node.kind !== 'folder' ? props.
 const folder = computed(() => (props.node?.kind === 'folder' ? props.node.path : ''));
 const title = computed(() => {
   if (file.value) return t('Importer sur {name}', { name: docBaseName(file.value.path) });
-  return folder.value ? t('Importer dans {name}', { name: docBaseName(folder.value) }) : t('Importer un .md ou un ZIP');
+  return folder.value ? t('Importer dans {name}', { name: docBaseName(folder.value) }) : t('Importer un .md, un fichier ou un ZIP');
 });
 const accept = computed(() => {
-  if (!file.value) return '.zip,application/zip,.md,.markdown,text/markdown,image/png,image/jpeg,image/webp,image/gif';
+  if (!file.value) return '';
+  if (file.value.kind === 'file') return `.${file.value.path.split('.').pop() ?? ''}`;
   return file.value.kind === 'image' ? 'image/png,image/jpeg,image/webp,image/gif' : '.md,.markdown,text/markdown';
 });
 
@@ -192,7 +193,7 @@ async function apply(): Promise<void> {
         <ul v-if="toReview.length > 1" class="entries" role="listbox" :aria-label="$t('Fichiers de l’import')">
           <li v-for="candidate in toReview" :key="candidate.path">
             <button type="button" class="entry" :class="{ active: candidate.path === selected, skipped: actions[candidate.path] === 'keep' }" role="option" :aria-selected="candidate.path === selected" :title="candidate.path" @click="select(candidate.path)">
-              <span class="entry-name"><i :class="candidate.kind === 'image' ? 'pi pi-image' : 'pi pi-file'" class="muted"></i><span class="truncate">{{ candidate.path }}</span></span>
+              <span class="entry-name"><i :class="docNodeIcon(candidate)" class="muted"></i><span class="truncate">{{ candidate.path }}</span></span>
               <Tag :value="STATUS[candidate.status].label" :severity="STATUS[candidate.status].severity" />
             </button>
           </li>
@@ -209,7 +210,7 @@ async function apply(): Promise<void> {
           </header>
 
           <div class="compare">
-            <div v-if="!comparable" class="placeholder muted"><i class="pi pi-image"></i> {{ $t('Une image ne se compare pas : choisissez la version à garder.') }}</div>
+            <div v-if="!comparable" class="placeholder muted"><i :class="entry?.kind === 'file' ? 'pi pi-paperclip' : 'pi pi-image'"></i> {{ entry?.kind === 'file' ? $t('Une pièce jointe ne se compare pas : choisissez la version à garder.') : $t('Une image ne se compare pas : choisissez la version à garder.') }}</div>
             <div v-else-if="loading && !pair" class="placeholder muted"><i class="pi pi-spin pi-spinner"></i> {{ $t('Chargement…') }}</div>
             <DocMergeView
               v-else-if="pair"

@@ -2,7 +2,7 @@ import { DOC_COMMENT_LIMITS, findQuote, type DocCommentDTO, type DocQuote } from
 import { ref } from 'vue';
 import { findHeading, imageSize, resolveDocLink } from '@shared/docLinks';
 import { prepareDocText, sectionOf } from '@shared/docObsidian';
-import { docBaseName, docTitle, type DocNodeDTO } from '@shared/docs';
+import { docBaseName, docFileIcon, docTitle, type DocNodeDTO } from '@shared/docs';
 import type { UserSummaryDTO } from '@shared/types';
 import { t } from '@/i18n';
 import { escapeHtml, renderMarkdown, type MentionResolver } from '@/utils/markdown';
@@ -140,8 +140,22 @@ export function finishDocHtml(html: string, context: DocRenderContext, comments:
     const target = link.getAttribute('href') ?? '';
     if (link.classList.contains('md-mention') || link.classList.contains('md-board') || /^(https?:|mailto:|#)/i.test(target)) continue;
     const node = resolveDocLink(context.nodes, context.notePath, target);
-    if (node) link.dataset.node = String(node.id);
-    else link.classList.add('broken');
+    if (!node) {
+      link.classList.add('broken');
+      continue;
+    }
+    if (node.kind === 'file') {
+      // Pièce jointe : son icône devant le lien ; dans l'application elle s'ouvre dans un onglet, ailleurs (site web,
+      // étiquette) elle se télécharge.
+      link.classList.add('md-attachment');
+      link.insertAdjacentHTML('afterbegin', `<i class="${docFileIcon(node.path)}" aria-hidden="true"></i>`);
+      if (context.fileUrl) {
+        link.href = context.fileUrl(node.id);
+        link.download = docBaseName(node.path);
+        continue;
+      }
+    }
+    link.dataset.node = String(node.id);
   }
   finishProperties(box);
   markComments(box, comments);

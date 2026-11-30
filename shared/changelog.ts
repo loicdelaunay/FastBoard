@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.43.0';
+export const APP_VERSION = '2.44.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,16 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.44.0',
+    date: '2026-11-30',
+    changes: [
+      { category: 'Nouveauté', text: 'Pièces jointes dans la documentation : un PDF, un tableur, une archive ou tout autre fichier glissé ou collé dans une note est rangé dans un dossier « Attachments » à côté d’elle et lié à la note ; il s’ouvre dans un onglet, où un PDF se lit directement.' },
+      { category: 'Nouveauté', text: 'PDF glissé dans une note : FastBoard propose de l’enregistrer optimisé, chaque page convertie en image WebP rangée avec les images, en affichant l’espace gagné ; on peut aussi annuler ou continuer en PDF.' },
+      { category: 'Amélioration', text: 'Le dossier des pièces jointes se règle pour tout le site dans Administration → Documentation, et chaque espace peut choisir le sien dans ses réglages, comme celui des images.' },
+      { category: 'Amélioration', text: 'Les pièces jointes entrent aussi par l’import d’un ZIP ou d’un coffre Obsidian, par « Actualiser depuis le disque », dans les étiquettes d’espace et dans les espaces gardés hors ligne ; le site web d’un espace les propose au téléchargement.' },
+    ],
+  },
   {
     version: '2.43.0',
     date: '2026-11-30',

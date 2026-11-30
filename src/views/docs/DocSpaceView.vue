@@ -11,7 +11,7 @@ import Select from 'primevue/select';
 import type { MenuItem } from 'primevue/menuitem';
 import { citedLinesFromQuery, linesLabel, linesParam, versionFromQuery } from '@shared/citations';
 import type { DocCommentDTO, DocQuote } from '@shared/docComments';
-import { docBaseName, docParent, docTitle, type DocLinksDTO, type DocNodeDTO, type DocVersionDTO, type DocVersionFileDTO } from '@shared/docs';
+import { docBaseName, docNodeIcon, docParent, docTitle, type DocLinksDTO, type DocNodeDTO, type DocVersionDTO, type DocVersionFileDTO } from '@shared/docs';
 import { docOutline } from '@shared/docOutline';
 import { searchHasMarkdown } from '@shared/noteSearch';
 import { applyDocTemplate, DOC_TEMPLATE_VARIABLES } from '@shared/docTemplates';
@@ -31,6 +31,7 @@ import DocFolderStyleDialog from '@/components/docs/DocFolderStyleDialog.vue';
 import DocOutline from '@/components/docs/DocOutline.vue';
 import DocPreview from '@/components/docs/DocPreview.vue';
 import DocSidePanel from '@/components/docs/DocSidePanel.vue';
+import DocFileView from '@/components/docs/DocFileView.vue';
 import DocSiteDialog from '@/components/docs/DocSiteDialog.vue';
 import DocSpaceDialog from '@/components/docs/DocSpaceDialog.vue';
 import DocTrashDialog from '@/components/docs/DocTrashDialog.vue';
@@ -146,7 +147,7 @@ function tabTitle(nodeId: number | null): string {
 
 function tabIcon(nodeId: number | null): string {
   const node = allNodes.value.find((entry) => entry.id === nodeId);
-  return !node ? 'pi pi-plus-circle' : node.kind === 'image' ? 'pi pi-image' : node.kind === 'template' ? 'pi pi-clone template-tab' : 'pi pi-file';
+  return !node ? 'pi pi-plus-circle' : node.kind === 'template' ? 'pi pi-clone template-tab' : docNodeIcon(node);
 }
 
 const tabMenu = ref<InstanceType<typeof ContextMenu> | null>(null);
@@ -1629,6 +1630,7 @@ const recent = computed(() =>
           </Transition>
         </template>
 
+        <DocFileView v-else-if="selected.kind === 'file'" :node="selected" @info="showInfo(selected, 'info')" />
         <div v-else class="image-view">
           <img :src="docImageUrl(selected)" :alt="docBaseName(selected.path)" @contextmenu="openImageMenu($event, selected)" />
           <ContextMenu ref="imageMenu" :model="imageMenuItems" />
@@ -1648,7 +1650,7 @@ const recent = computed(() =>
           <section v-if="spaceBookmarks.length">
             <h4><i class="pi pi-star-fill star"></i> {{ $t('Favoris') }}</h4>
             <button v-for="entry in spaceBookmarks" :key="entry.nodeId" type="button" class="welcome-link" @click="tabsState.navigate(entry.nodeId)">
-              <i :class="entry.kind === 'image' ? 'pi pi-image' : 'pi pi-file'" class="muted"></i>
+              <i :class="docNodeIcon(entry)" class="muted"></i>
               <span class="truncate">{{ docTitle(entry.path) }}</span>
             </button>
           </section>

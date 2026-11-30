@@ -6,7 +6,7 @@ import IconField from 'primevue/iconfield';
 import InputIcon from 'primevue/inputicon';
 import InputText from 'primevue/inputtext';
 import type { MenuItem } from 'primevue/menuitem';
-import { docBaseName, docParent, docTitle, type DocNodeDTO } from '@shared/docs';
+import { docBaseName, docFileIcon, docParent, docTitle, type DocNodeDTO } from '@shared/docs';
 import { useDocsStore } from '@/stores/docs';
 import { matchesQuery } from '@/utils/search';
 import { folderIcon, folderIconStyle } from '@/utils/docFolders';
@@ -257,7 +257,7 @@ onBeforeUnmount(() => {
   window.clearTimeout(memoHide);
 });
 
-const ICONS: Record<DocNodeDTO['kind'], string> = { folder: 'pi pi-folder', markdown: 'pi pi-file', image: 'pi pi-image', template: 'pi pi-clone' };
+const ICONS: Record<DocNodeDTO['kind'], string> = { folder: 'pi pi-folder', markdown: 'pi pi-file', image: 'pi pi-image', file: 'pi pi-paperclip', template: 'pi pi-clone' };
 
 // --- Modèles ---
 const TEMPLATES_KEY = 'fb.docs.templatesClosed';
@@ -385,10 +385,11 @@ const menuItems = computed<MenuItem[]>(() => {
   }
   const folder = node ? (node.kind === 'folder' ? node.path : docParent(node.path)) : '';
   const transfer: Record<'space' | Exclude<DocNodeDTO['kind'], 'template'>, { out: string; in: string }> = {
-    space: { out: t('Exporter l’espace en ZIP'), in: t('Importer un .md ou un ZIP') },
-    folder: { out: t('Exporter le dossier en ZIP'), in: t('Importer un .md ou un ZIP ici') },
+    space: { out: t('Exporter l’espace en ZIP'), in: t('Importer un .md, un fichier ou un ZIP') },
+    folder: { out: t('Exporter le dossier en ZIP'), in: t('Importer un .md, un fichier ou un ZIP ici') },
     markdown: { out: t('Exporter en .md'), in: t('Importer un .md') },
     image: { out: t('Exporter l’image'), in: t('Remplacer l’image…') },
+    file: { out: t('Télécharger'), in: t('Remplacer le fichier…') },
   };
   const labels = transfer[node?.kind ?? 'space'];
   const file = node && node.kind !== 'folder' ? node : null;
@@ -564,7 +565,7 @@ function dropOn(folder: string): void {
         <button v-if="row.node.kind === 'folder'" type="button" class="chevron" tabindex="-1" :aria-label="row.open ? $t('Replier') : $t('Déplier')" @click.stop="toggle(row.node)">
           <i class="pi" :class="row.open ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
         </button>
-        <i :class="[row.node.kind === 'folder' ? folderIcon(row.node, row.open) : ICONS[row.node.kind], row.node.kind]" :style="row.node.kind === 'folder' ? folderIconStyle(row.node) : undefined" class="kind"></i>
+        <i :class="[row.node.kind === 'folder' ? folderIcon(row.node, row.open) : row.node.kind === 'file' ? docFileIcon(row.node.path) : ICONS[row.node.kind], row.node.kind]" :style="row.node.kind === 'folder' ? folderIconStyle(row.node) : undefined" class="kind"></i>
         <span class="name truncate">{{ row.node.kind === 'markdown' ? docTitle(row.node.path) : docBaseName(row.node.path) }}</span>
         <i v-if="row.node.memo" class="pi pi-comment mark" aria-hidden="true"></i>
         <i v-if="store.bookmarked.has(row.node.id)" class="pi pi-star-fill mark star" :aria-label="$t('Favori')"></i>
@@ -614,7 +615,7 @@ function dropOn(folder: string): void {
       <Transition name="memo-pop">
         <div v-if="memoTip" id="doc-memo-tip" class="memo-pop" role="tooltip" :style="{ top: `${memoTip.top}px`, left: `${memoTip.left}px`, width: `${MEMO_WIDTH}px` }" @mouseenter="keepMemo" @mouseleave="hideMemo">
           <header class="memo-head">
-            <i :class="memoTip.node.kind === 'folder' ? folderIcon(memoTip.node, false) : ICONS[memoTip.node.kind]" :style="memoTip.node.kind === 'folder' ? folderIconStyle(memoTip.node) : undefined" class="memo-kind" :data-kind="memoTip.node.kind"></i>
+            <i :class="memoTip.node.kind === 'folder' ? folderIcon(memoTip.node, false) : memoTip.node.kind === 'file' ? docFileIcon(memoTip.node.path) : ICONS[memoTip.node.kind]" :style="memoTip.node.kind === 'folder' ? folderIconStyle(memoTip.node) : undefined" class="memo-kind" :data-kind="memoTip.node.kind"></i>
             <strong class="truncate">{{ memoTip.node.kind === 'markdown' || memoTip.node.kind === 'template' ? docTitle(memoTip.node.path) : docBaseName(memoTip.node.path) }}</strong>
           </header>
           <p v-if="memoTip.node.kind !== 'template' && docParent(memoTip.node.path)" class="memo-path muted truncate">{{ docParent(memoTip.node.path) }}</p>
