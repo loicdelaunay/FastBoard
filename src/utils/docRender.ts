@@ -100,6 +100,24 @@ function markComments(root: HTMLElement, comments: readonly DocCommentDTO[]): vo
   }
 }
 
+/** Bloc des propriétés : son titre dans la langue de la personne, et les dates à son format. */
+function finishProperties(box: HTMLElement): void {
+  for (const head of box.querySelectorAll('.md-properties-head')) head.textContent = t('Propriétés');
+  for (const time of box.querySelectorAll<HTMLTimeElement>('time.md-prop-date')) {
+    const value = time.dateTime;
+    const kind = time.dataset.kind;
+    const date = new Date(kind === 'month' ? `${value}-01T00:00:00` : kind === 'date' ? `${value}T00:00:00` : value.replace(' ', 'T'));
+    if (Number.isNaN(date.getTime())) continue;
+    time.textContent =
+      kind === 'month'
+        ? date.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })
+        : kind === 'date'
+          ? date.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
+          : date.toLocaleString(undefined, { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    time.title = value;
+  }
+}
+
 /** Remplace les adresses d'images, repère les liens vers d'autres fichiers de l'espace et surligne les commentaires. */
 export function finishDocHtml(html: string, context: DocRenderContext, comments: readonly DocCommentDTO[] = []): string {
   const box = document.createElement('div');
@@ -125,6 +143,7 @@ export function finishDocHtml(html: string, context: DocRenderContext, comments:
     if (node) link.dataset.node = String(node.id);
     else link.classList.add('broken');
   }
+  finishProperties(box);
   markComments(box, comments);
   return box.innerHTML;
 }

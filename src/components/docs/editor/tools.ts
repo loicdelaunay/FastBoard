@@ -3,6 +3,7 @@ import { pickedCompletion } from '@codemirror/autocomplete';
 import type { EditorView } from '@codemirror/view';
 import { t } from '@/i18n';
 import { CURSOR, insertBlock, insertText, setLinePrefix, wrapSelection, type TextRange } from './commands';
+import { insertProperties } from './properties';
 
 /** Outils d'écriture, partagés par la barre d'outils, le menu du clic droit et les commandes « / ». */
 
@@ -55,6 +56,7 @@ export function insertTools(handlers: ToolHandlers): DocTool[] {
     { label: t('Image'), icon: 'pi pi-image', keywords: 'photo picture', run: () => handlers.pickImage() },
     { label: t('Lien vers une note'), icon: 'pi pi-file', keywords: 'wiki note', run: (view) => insertText(view, '[[') },
     { label: t('Date du jour'), icon: 'pi pi-calendar', keywords: 'date today', run: (view) => insertText(view, new Date().toLocaleDateString()) },
+    { label: t('Propriétés'), icon: 'pi pi-list', keywords: 'properties frontmatter yaml metadata', run: (view) => insertProperties(view) },
   ];
 }
 

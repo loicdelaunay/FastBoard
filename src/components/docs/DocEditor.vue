@@ -65,6 +65,7 @@ const numbersOf = (on: boolean) =>
     : [];
 import { docComments, setDocComments } from './editor/comments';
 import { headingFolds, restoreHeadingFolds } from './editor/folding';
+import { propertiesEditing, propertyCompletions } from './editor/properties';
 import { foldsVersion, noteFoldId, readFolds, writeFolds } from '@/utils/docFolds';
 import { docHighlight, docLiveHighlight } from './editor/highlight';
 import { editImageSource, liveInline } from './editor/liveInline';
@@ -986,6 +987,8 @@ onMounted(() => {
         numbering.of(numbersOf(props.lineNumbers)),
         // Titres repliables, comme dans Obsidian (retenus avec ceux de la lecture).
         headingFolds({ load: () => readFolds(foldId()), save: (keys) => writeFolds(foldId(), keys) }, props.live),
+        // Propriétés en tête (`---`), comme Obsidian : présentées à part, clés et valeurs complétées.
+        propertiesEditing(),
         docComments,
         citedLines,
         drawSelection(),
@@ -1002,7 +1005,7 @@ onMounted(() => {
         EditorView.lineWrapping,
         spelling.of(spellingState(spellcheck.value)),
         placeholder(t('Écrivez en Markdown… @ pour mentionner, / pour insérer un élément.')),
-        autocompletion({ override: [mentions, wikiLinks, slashCommands(handlers), highlightColors(() => props.obsidian)], addToOptions: [{ render: completionIcon, position: 20 }] }),
+        autocompletion({ override: [propertyCompletions, mentions, wikiLinks, slashCommands(handlers), highlightColors(() => props.obsidian)], addToOptions: [{ render: completionIcon, position: 20 }] }),
         // Recherche (Ctrl F) : résultats surlignés, et révélés dans le rendu « Lecture et écriture ».
         findField,
         boardChoice,

@@ -1,5 +1,6 @@
 import { expandWikiLinks, headingKey, mapOutsideCode } from './docLinks.ts';
 import { docOutline } from './docOutline.ts';
+import { renderProperties } from './docProperties.ts';
 
 /**
  * Syntaxe d'Obsidian que le Markdown ordinaire ne connaît pas, traitée avant le rendu : notes intégrées `![[Note]]`,
@@ -95,33 +96,13 @@ export function blockIds(text: string): string {
   return mapOutsideCode(text, (part) => part.replace(/[ \t]\^[A-Za-z0-9-]+[ \t]*$/gm, '').replace(/^\^[A-Za-z0-9-]+[ \t]*$/gm, ''));
 }
 
-/** Propriétés en tête de note (YAML simple), présentées comme dans Obsidian. */
-export function properties(text: string): string {
-  const match = /^﻿?---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/.exec(text);
-  if (!match) return text;
-  const rows: Array<[string, string[]]> = [];
-  for (const line of match[1]!.split('\n')) {
-    const item = /^\s+-\s+(.*)$/.exec(line);
-    if (item && rows.length) {
-      rows.at(-1)![1].push(item[1]!);
-      continue;
-    }
-    const pair = /^([^:#\s][^:]*):[ \t]*(.*)$/.exec(line);
-    if (!pair) continue;
-    const value = pair[2]!.trim();
-    const list = /^\[(.*)\]$/.exec(value);
-    rows.push([pair[1]!.trim(), list ? list[1]!.split(',') : value ? [value] : []]);
-  }
-  const clean = (value: string) => value.trim().replace(/^(["'])(.*)\1$/, '$2');
-  const html = rows
-    .map(([key, values]) => `<div class="md-property"><span class="md-property-key">${escapeHtml(key)}</span><span class="md-property-value">${values.map((value) => `<span>${escapeHtml(clean(value))}</span>`).join('') || '—'}</span></div>`)
-    .join('');
-  return `<div class="md-properties">${html}</div>\n\n${text.slice(match[0].length)}`;
-}
+/** Propriétés en tête de note, présentées comme dans Obsidian (voir `docProperties.ts`). */
+export const properties = renderProperties;
 
 /** Texte prêt pour le rendu : syntaxe d'Obsidian si l'espace l'accepte, puis liens wiki en liens ordinaires. */
 export function prepareDocText(text: string, obsidian = false): string {
-  return expandWikiLinks(obsidian ? properties(blockIds(footnotes(embeds(text)))) : text);
+  // Les propriétés en tête (`---`) s'affichent toujours : sans cela, le Markdown ordinaire en ferait un titre.
+  return expandWikiLinks(obsidian ? properties(blockIds(footnotes(embeds(text)))) : properties(text));
 }
 
 /** Section d'une note sous un titre, jusqu'au titre suivant de même niveau ou plus haut. */

@@ -24,8 +24,8 @@ describe('Markdown d’Obsidian', () => {
 
   it('présente les propriétés en tête de note', () => {
     const html = properties('---\ntags: [guide, "démarrage"]\nauteur: Léa\nliste:\n  - un\n  - deux\n---\n\n# Titre');
-    assert.match(html, /<span class="md-property-key">tags<\/span><span class="md-property-value"><span>guide<\/span><span>démarrage<\/span>/);
-    assert.match(html, /<span>un<\/span><span>deux<\/span>/);
+    assert.match(html, /tags<\/span><span class="md-property-value"><span class="md-tag md-prop-pill">#guide<\/span><span class="md-tag md-prop-pill">#démarrage<\/span>/);
+    assert.match(html, /<span class="md-prop-pill">un<\/span><span class="md-prop-pill">deux<\/span>/);
     assert.ok(html.endsWith('# Titre'));
     assert.equal(properties('Texte\n---\nx: 1\n---'), 'Texte\n---\nx: 1\n---', 'seulement en tête');
     assert.ok(!properties('---\nx: <b>\n---\n').includes('<b>'), 'le texte est échappé');
@@ -41,9 +41,13 @@ describe('Markdown d’Obsidian', () => {
     assert.equal(blockIds('Une phrase ^abc-1\n^bloc\nSuite'), 'Une phrase\n\nSuite');
   });
 
-  it('ne touche à rien quand l’espace n’accepte pas la syntaxe d’Obsidian', () => {
+  it('sans la syntaxe d’Obsidian, ne présente que les propriétés en tête', () => {
     const text = '---\na: 1\n---\nTexte[^1] ![[Note]]\n\n[^1]: Note';
-    assert.equal(prepareDocText(text, false), expandWikiLinks(text));
+    const body = 'Texte[^1] ![[Note]]\n\n[^1]: Note';
+    const plain = prepareDocText(text, false);
+    assert.ok(plain.includes('md-properties'), 'les propriétés, toujours');
+    assert.ok(plain.endsWith(expandWikiLinks(body)), 'le reste tel quel');
+    assert.equal(prepareDocText(body, false), expandWikiLinks(body));
     assert.ok(prepareDocText(text, true).includes('md-properties'));
   });
 

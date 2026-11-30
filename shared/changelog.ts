@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.42.0';
+export const APP_VERSION = '2.43.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,18 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.43.0',
+    date: '2026-11-30',
+    changes: [
+      {
+        category: 'Nouveauté',
+        text: 'Propriétés des notes comme Obsidian : un bloc YAML entre deux lignes « --- » en tête de note s’affiche en tableau repliable, chaque valeur avec son type (texte, liste, nombre, case à cocher, date, date et heure), et les propriétés réservées tags, aliases et cssclasses.',
+      },
+      { category: 'Nouveauté', text: 'Types en plus : mois (2026-11), note sur un barème en étoiles (4/5, ou /5 à remplir), adresse web et lien vers une note ([[Note]]) cliquables.' },
+      { category: 'Amélioration', text: 'Dans l’éditeur, le bloc de propriétés se distingue du texte, ses clés et ses valeurs se complètent, et « / Propriétés » l’ajoute en tête de note ; il s’affiche aussi sans la syntaxe d’Obsidian activée.' },
+    ],
+  },
   {
     version: '2.42.0',
     date: '2026-11-27',

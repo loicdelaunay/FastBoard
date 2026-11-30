@@ -554,31 +554,90 @@ function onClick(event: MouseEvent): void {
   text-decoration: none;
 }
 .markdown .md-properties {
-  display: grid;
-  grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr);
-  gap: 0.25rem 1rem;
-  margin: 0 0 1rem;
-  padding: 0.6rem 0.8rem;
-  border: 1px solid var(--fb-border);
-  border-radius: 8px;
+  margin: 0 0 1.2rem;
+  padding: 0.2rem 0 0.4rem;
+  border-bottom: 1px solid var(--fb-border);
   font-size: 0.9em;
+}
+.markdown .md-properties-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.4rem;
+  color: var(--fb-muted);
+  font-size: 0.85em;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  user-select: none;
+}
+.markdown .md-properties-body {
+  display: grid;
+  grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr);
+  gap: 0.15rem 1rem;
 }
 .markdown .md-property {
   display: contents;
 }
+.markdown .md-property-key,
+.markdown .md-property-value {
+  padding: 0.22rem 0.35rem;
+  border-radius: 6px;
+}
+.markdown .md-property:hover > * {
+  background: color-mix(in srgb, var(--fb-text) 4%, transparent);
+}
 .markdown .md-property-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
   color: var(--fb-muted);
-  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.markdown .md-property-key i {
+  font-size: 0.8em;
+  opacity: 0.8;
 }
 .markdown .md-property-value {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.3rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
-.markdown .md-property-value > span + span::before {
-  content: '·';
-  margin-right: 0.3rem;
+.markdown .md-prop-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.05rem 0.55rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fb-accent) 12%, transparent);
+  color: var(--fb-text);
+  font-size: 0.92em;
+}
+.markdown .md-tag.md-prop-pill {
+  color: var(--fb-accent);
+}
+.markdown .md-prop-empty {
   color: var(--fb-muted);
+}
+.markdown .md-prop-number {
+  font-variant-numeric: tabular-nums;
+}
+.markdown .md-prop-rating {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.15rem;
+  color: #f59e0b;
+}
+.markdown .md-prop-rating-text {
+  margin-left: 0.4rem;
+  color: var(--fb-muted);
+  font-size: 0.9em;
+}
+.markdown .md-property-value input[type='checkbox'] {
+  margin: 0;
 }
 .markdown .md-embed {
   display: block;

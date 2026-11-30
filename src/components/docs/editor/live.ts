@@ -34,7 +34,9 @@ const COMPLEX = new Set(['code', 'table', 'html', 'blockMath', 'callout', 'front
 /** Blocs du texte, avec les propriétés d'Obsidian en tête de note comme un bloc à part. */
 export function liveBlocks(text: string, obsidian: boolean): MarkdownBlock[] {
   const blocks = markdownBlocks(text, obsidian);
-  const front = obsidian ? /^---[ \t]*\n[\s\S]*?\n---[ \t]*(?=\n|$)/.exec(text) : null;
+  // Les propriétés en tête se rendent toujours (avec ou sans la syntaxe d'Obsidian).
+  void obsidian;
+  const front = /^\uFEFF?---[ \t]*\n[\s\S]*?\n?---[ \t]*(?=\n|$)/.exec(text);
   if (!front) return blocks;
   return [{ from: 0, to: front[0].length, type: 'frontmatter' }, ...blocks.filter((block) => block.from >= front[0].length)];
 }
