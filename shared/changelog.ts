@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.49.0';
+export const APP_VERSION = '2.49.1';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,11 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.49.1',
+    date: '2026-11-30',
+    changes: [{ category: 'Correction', text: 'Description des tickets en édition : un seul cadre autour de la barre d’outils et du texte, au lieu d’un second contour autour du champ.' }],
+  },
   {
     version: '2.49.0',
     date: '2026-11-30',

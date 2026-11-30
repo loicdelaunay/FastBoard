@@ -275,9 +275,16 @@ defineExpose({ focus: () => editor.value?.focus(), insertFiles });
   margin-left: auto;
   font-size: 0.7rem;
 }
-.area :deep(textarea) {
+/*
+ * Le champ n'a pas de cadre à lui : c'est celui de l'éditeur (barre d'outils comprise) qui s'allume au focus. La classe
+ * `area` est posée sur le textarea lui-même ; les sélecteurs l'emportent sur ceux de PrimeVue (survol, focus).
+ */
+.md-editor :deep(textarea.p-textarea),
+.md-editor :deep(textarea.p-textarea:enabled:hover),
+.md-editor :deep(textarea.p-textarea:enabled:focus) {
   border: 0;
   border-radius: 0 0 8px 8px;
+  outline: none;
   box-shadow: none;
   font-family: var(--fb-font-mono, ui-monospace, 'Cascadia Mono', Consolas, monospace);
   font-size: 0.85rem;

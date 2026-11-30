@@ -140,7 +140,7 @@ function onViewDrop(event: DragEvent): void {
         @blur="commit"
         @escape="cancel"
       />
-      <small class="muted hint">{{ $t('Markdown comme dans la documentation : **gras**, ==surlignage==, listes, tableaux, `code`, $formule$, ```mermaid, encadrés > [!note], propriétés --- en tête. Échap annule, cliquer ailleurs enregistre.') }}<template v-if="images"> {{ $t('Collez ou glissez une image pour l’insérer au curseur.') }}</template></small>
+      <small class="muted hint">{{ $t('Markdown comme dans la documentation : **gras**, ==surlignage==, listes, tableaux, `code`, $formule$, ```mermaid, encadrés > [!note], propriétés --- en tête. Échap annule, cliquer ailleurs enregistre.') }}<template v-if="images">{{ ` ${$t('Collez ou glissez une image pour l’insérer au curseur.')}` }}</template></small>
     </template>
     <div
       v-else

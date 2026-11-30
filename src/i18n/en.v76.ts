@@ -9,4 +9,7 @@ export const enV76: Record<string, string> = {
   'Une propriété affichée par un composant : curseur, interrupteur, liste…': 'A property shown with a component: slider, toggle, list…',
   Types: 'Types',
   Composants: 'Components',
+  // 2.49.1
+  'Description des tickets en édition : un seul cadre autour de la barre d’outils et du texte, au lieu d’un second contour autour du champ.':
+    'Ticket descriptions being edited: a single frame around the toolbar and the text, instead of a second outline around the field.',
 };
