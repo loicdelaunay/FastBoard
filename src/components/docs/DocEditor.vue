@@ -66,12 +66,14 @@ const numbersOf = (on: boolean) =>
         // Un bloc rendu remplace ses lignes : il porte le numéro de la première (un widget inséré, aucun).
         lineNumberWidgetMarker.of((view, _widget, block) => (block.to > block.from ? new FirstLineNumber(view.state.doc.lineAt(block.from).number) : null)),
         EditorView.editorAttributes.of({ class: 'cm-numbered' }),
+        alignLineNumbers,
       ]
     : [];
 import { docComments, setDocComments } from './editor/comments';
 import { headingFolds, restoreHeadingFolds } from './editor/folding';
 import { propertiesEditing, propertyCompletions } from './editor/properties';
 import { frontmatterOf } from './editor/metaBindLive';
+import { alignLineNumbers } from './editor/alignNumbers';
 import { foldsVersion, noteFoldId, readFolds, writeFolds } from '@/utils/docFolds';
 import { docHighlight, docLiveHighlight } from './editor/highlight';
 import { editImageSource, liveInline } from './editor/liveInline';

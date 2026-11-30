@@ -383,7 +383,7 @@ function onContextMenu(event: MouseEvent): void {
 }
 .doc-preview .md-numbered [data-line]::after {
   content: attr(data-line);
-  top: 0;
+  top: var(--md-line-top, 0);
   left: -2.9rem;
   width: 2.2rem;
   line-height: 1.6rem;

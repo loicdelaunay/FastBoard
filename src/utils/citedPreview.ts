@@ -126,6 +126,7 @@ export function clearPreviewLines(root: HTMLElement): void {
   for (const element of root.querySelectorAll<HTMLElement>('[data-line], [data-lines]')) {
     delete element.dataset.line;
     delete element.dataset.lines;
+    element.style.removeProperty('--md-line-top');
   }
   for (const element of root.querySelectorAll<HTMLElement>('.md-numbered-code')) element.classList.remove(...NUMBER_CLASSES);
 }
@@ -143,6 +144,7 @@ export function numberPreviewLines(root: HTMLElement, text: string, obsidian: bo
   if (!blocks.length || blocks.length !== elements.length) {
     const rendered = [...root.querySelectorAll<HTMLElement>(':scope > :is(h1, h2, h3, h4, h5, h6)')];
     if (rendered.length === headings.length) rendered.forEach((element, index) => (element.dataset.line = String(headings[index])));
+    alignPreviewNumbers(root);
     return;
   }
   const lineAt = lineCounter(text);
@@ -182,4 +184,28 @@ export function numberPreviewLines(root: HTMLElement, text: string, obsidian: bo
     }
     element.dataset.line = String(first);
   });
+  alignPreviewNumbers(root);
+}
+
+/**
+ * Chaque numéro face au centre de la première ligne de texte de son élément : un titre, une citation ou un paragraphe
+ * n'ont ni la même hauteur de ligne ni les mêmes marges intérieures que le numéro (`--md-line-top`, lu par le style).
+ */
+function alignPreviewNumbers(root: HTMLElement): void {
+  const range = document.createRange();
+  for (const element of root.querySelectorAll<HTMLElement>('[data-line]:not(td):not(th)')) {
+    const after = getComputedStyle(element, '::after');
+    const lineHeight = parseFloat(after.lineHeight);
+    if (!Number.isFinite(lineHeight)) continue;
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, { acceptNode: (node) => (node.textContent?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP) });
+    const node = walker.nextNode();
+    if (!node) continue;
+    const start = (node.textContent ?? '').search(/\S/);
+    range.setStart(node, start);
+    range.setEnd(node, start + 1);
+    const rect = [...range.getClientRects()].find((entry) => entry.height > 0);
+    if (!rect) continue;
+    const top = (rect.top + rect.bottom) / 2 - element.getBoundingClientRect().top - lineHeight / 2;
+    element.style.setProperty('--md-line-top', `${Math.round(top * 2) / 2}px`);
+  }
 }
