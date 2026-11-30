@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.48.0';
+export const APP_VERSION = '2.49.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,11 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.49.0',
+    date: '2026-11-30',
+    changes: [{ category: 'Nouveauté', text: 'Une propriété peut s’afficher par un composant (curseur, interrupteur, liste déroulante, choix multiple, barre de progression, date…) : choisissez-le dans la liste des types, ou « Ajouter un composant » crée le nom et la valeur avec lui. Il s’écrit en commentaire sur la ligne de la propriété, qu’Obsidian ignore.' }],
+  },
   {
     version: '2.48.0',
     date: '2026-11-30',

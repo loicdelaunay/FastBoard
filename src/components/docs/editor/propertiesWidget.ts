@@ -1,6 +1,9 @@
 import { WidgetType, type EditorView } from '@codemirror/view';
-import { parseProperties, propertyBlocks, propertyYaml, PROPERTY_ICONS, typedProperty, valueType, type DocProperty, type DocPropertyType } from '@shared/docProperties';
+import { boundComponent, parseProperties, propertyBlocks, propertyYaml, PROPERTY_ICONS, typedProperty, valueType, type DocProperty, type DocPropertyType } from '@shared/docProperties';
+import { parseMetaBind, propertyOfValue } from '@shared/metaBind';
 import { t } from '@/i18n';
+import { metaBindHtml, wireMetaBind } from '@/utils/metaBind';
+import { componentTypes, type ComponentKind } from './metaBindTypes';
 import { dateField, formatWith, fromPicker, PICKER_INPUT, pickerValue, type DateKind } from '@shared/dateTemplates';
 import type { TextRange } from './commands';
 
@@ -9,12 +12,21 @@ import type { TextRange } from './commands';
  * type (texte, nombre, case à cocher, date, date et heure, mois, liste en étiquettes, note en étoiles), un type à choisir,
  * et se supprime ; « Ajouter une propriété » en crée une. Chaque modification réécrit seulement les lignes YAML de la
  * propriété : le reste du bloc (commentaires, mise en forme) reste tel quel. Le bloc s'ouvre aussi en Markdown.
+ *
+ * Dans le bloc de tête, une propriété peut aussi s'afficher par un composant Meta Bind (curseur, interrupteur, liste
+ * déroulante…), choisi dans la liste des types ou par « Ajouter un composant » : le composant s'écrit en commentaire
+ * sur la ligne de la propriété (`note: 6 # INPUT[slider(maxValue(10))]`) et en modifie la valeur.
  */
 
 export interface PropertiesOptions {
   /** Ouvre le bloc en Markdown. */
   openRaw: (view: EditorView, range: TextRange) => void;
+  /** Compose le composant d'une propriété (existante, ou nouvelle si `key` est nul) ; absent : pas de composants. */
+  component?: ((kind: ComponentKind | null, key: string | null) => void) | undefined;
 }
+
+/** Composants qui montrent et modifient une valeur : ceux qu'une propriété peut prendre. */
+const propertyComponents = () => componentTypes().filter((type) => type.id !== 'view' && type.id !== 'button');
 
 interface Row extends DocProperty {
   start: number;
@@ -136,11 +148,12 @@ class PropertiesEditor {
     this.view.dispatch({ changes: change, userEvent: 'input' });
   }
 
-  private setRow(index: number, key: string, type: DocPropertyType, values: string[], focus: 'key' | 'value' | null = null): void {
+  /** Réécrit une propriété ; `component` absent : elle garde son composant, `null` : elle le perd. */
+  private setRow(index: number, key: string, type: DocPropertyType, values: string[], focus: 'key' | 'value' | null = null, component?: string | null): void {
     this.write((lines, rows) => {
       const row = rows[index];
       if (!row) return;
-      lines.splice(row.start, row.end - row.start + 1, ...propertyYaml(key, type, values));
+      lines.splice(row.start, row.end - row.start + 1, ...propertyYaml(key, type, values, component === undefined ? row.component : (component ?? undefined)));
     }, focus ? { index, field: focus } : null);
   }
 
@@ -190,7 +203,18 @@ class PropertiesEditor {
     add.innerHTML = `<i class="pi pi-plus" aria-hidden="true"></i>`;
     add.append(document.createTextNode(` ${t('Ajouter une propriété')}`));
     add.addEventListener('click', () => this.addRow());
-    box.append(head, body, add);
+    const actions = element('div', 'cm-props-actions');
+    actions.append(add);
+    if (this.options.component) {
+      const addComponent = element('button', 'cm-props-add cm-props-add-component');
+      addComponent.type = 'button';
+      addComponent.innerHTML = `<i class="pi pi-sliders-h" aria-hidden="true"></i>`;
+      addComponent.append(document.createTextNode(` ${t('Ajouter un composant')}`));
+      addComponent.title = t('Une propriété affichée par un composant : curseur, interrupteur, liste…');
+      addComponent.addEventListener('click', () => this.options.component?.(null, null));
+      actions.append(addComponent);
+    }
+    box.append(head, body, actions);
     this.dom.append(box);
     this.restoreFocus();
   }
@@ -215,21 +239,46 @@ class PropertiesEditor {
     const keyCell = element('span', 'md-property-key');
     // L'icône du type ; un menu par-dessus pour en changer (sauf les propriétés réservées).
     const icon = element('span', 'cm-prop-type');
-    icon.innerHTML = `<i class="${PROPERTY_ICONS[row.type]}" aria-hidden="true"></i>`;
+    const shown = this.componentOf(row);
+    icon.innerHTML = `<i class="${shown?.icon ?? PROPERTY_ICONS[row.type]}" aria-hidden="true"></i>`;
     if (!RESERVED.has(row.key.toLowerCase())) {
       const select = element('select', 'cm-prop-type-select');
       select.title = t('Type de la propriété');
       select.setAttribute('aria-label', t('Type de la propriété'));
       const labels = TYPE_LABELS();
+      const basic = this.options.component ? element('optgroup') : select;
+      if (basic instanceof HTMLOptGroupElement) basic.label = t('Types');
       for (const type of CHOSEN) {
         const option = element('option', '', labels[type]);
         option.value = type;
-        option.selected = type === row.type || (row.type === 'empty' && type === 'text') || ((row.type === 'url' || row.type === 'link') && type === 'text');
-        select.append(option);
+        option.selected = !shown && (type === row.type || (row.type === 'empty' && type === 'text') || ((row.type === 'url' || row.type === 'link') && type === 'text'));
+        basic.append(option);
       }
+      if (basic !== select) select.append(basic);
+      // Les composants : choisir l'un d'eux ouvre le dialogue, la propriété garde son nom (et sa valeur si elle convient).
+      if (this.options.component) {
+        const group = element('optgroup');
+        group.label = t('Composants');
+        for (const type of propertyComponents()) {
+          const option = element('option', '', type.label);
+          option.value = `component:${type.id}`;
+          option.selected = shown?.id === type.id;
+          group.append(option);
+        }
+        select.append(group);
+      }
+      const before = select.value;
       select.addEventListener('change', () => {
+        if (select.value.startsWith('component:')) {
+          const kind = select.value.slice('component:'.length) as ComponentKind;
+          // Le choix ne vaut qu'une fois le dialogue validé : la liste revient au type actuel en attendant.
+          select.value = before;
+          this.options.component?.(kind, row.key);
+          return;
+        }
         const type = select.value as DocPropertyType;
-        this.setRow(index, row.key, type, convert(row, type), 'value');
+        // Un type simple : la propriété perd son composant.
+        this.setRow(index, row.key, type, convert(row, type), 'value', null);
       });
       icon.append(select);
     }
@@ -260,7 +309,7 @@ class PropertiesEditor {
     keyCell.append(icon, key);
 
     const valueCell = element('span', 'md-property-value');
-    valueCell.append(this.valueEditor(row, index));
+    valueCell.append(shown ? this.componentEditor(row, index) : this.valueEditor(row, index));
     const remove = element('button', 'cm-prop-remove');
     remove.type = 'button';
     remove.title = t('Supprimer la propriété');
@@ -270,6 +319,32 @@ class PropertiesEditor {
     valueCell.append(remove);
     line.append(keyCell, valueCell);
     return line;
+  }
+
+  /** Composant d'une propriété (bloc de tête seulement), avec son type parmi ceux proposés. */
+  private componentOf(row: Row): { id: ComponentKind; icon: string } | null {
+    if (!row.component || !this.options.component) return null;
+    const field = parseMetaBind(boundComponent(row.component, row.key));
+    if (!field || field.kind !== 'input') return null;
+    const type = componentTypes().find((entry) => entry.id === field.type);
+    return { id: (type?.id ?? field.type) as ComponentKind, icon: type?.icon ?? 'pi pi-sliders-h' };
+  }
+
+  /** La valeur montrée par le composant de la propriété ; le manipuler réécrit la propriété (composant gardé). */
+  private componentEditor(row: Row, index: number): HTMLElement {
+    const values = new Map<string, DocProperty>([[row.key, row]]);
+    const box = element('span', 'cm-prop-component');
+    box.innerHTML = metaBindHtml(boundComponent(row.component!, row.key), values, !this.view.state.readOnly);
+    wireMetaBind(box, {
+      values: () => values,
+      apply: ({ value }) => {
+        const next = propertyOfValue(row.key, value, row.type);
+        this.setRow(index, row.key, next.type, next.values);
+      },
+      copy: (markdown) => void navigator.clipboard?.writeText(markdown),
+      open: () => undefined,
+    });
+    return box;
   }
 
   private valueEditor(row: Row, index: number): HTMLElement {
@@ -329,7 +404,7 @@ class PropertiesEditor {
         input.value = '';
         this.write((lines, rows) => {
           const current = rows[index];
-          if (current) lines.splice(current.start, current.end - current.start + 1, ...propertyYaml(row.key, row.type, [...row.values, ...added]));
+          if (current) lines.splice(current.start, current.end - current.start + 1, ...propertyYaml(row.key, row.type, [...row.values, ...added], current.component));
         }, { index, field: 'value' });
         return true;
       };

@@ -41,6 +41,12 @@ export interface DocProperty {
   type: DocPropertyType;
   /** Valeurs, guillemets retirés (une seule, sauf pour une liste). */
   values: string[];
+  /**
+   * Composant Meta Bind qui affiche et modifie la valeur (`INPUT[slider(maxValue(10))]`, sans la propriété liée) : il
+   * s'écrit en commentaire au bout de la ligne de la propriété (`note: 6 # INPUT[slider(maxValue(10))]`), qu'Obsidian
+   * ignore.
+   */
+  component?: string;
 }
 
 /** Bloc de propriétés en tête du texte : `---`, le YAML, `---`. `end` : fin du bloc (saut de ligne compris). */
@@ -99,6 +105,21 @@ function inlineList(body: string): string[] {
 /** Valeur d'une ligne, sans un commentaire final (` # …` hors guillemets). */
 const stripComment = (value: string): string => (/^["']/.test(value.trim()) ? value : value.replace(/\s+#.*$/, ''));
 
+/** Commentaire final d'une ligne de propriété qui porte un composant (` # INPUT[…]`), même après une valeur entre guillemets. */
+const COMPONENT_COMMENT = /(?:^|\s+)#\s*(INPUT\[.*\])\s*$/;
+
+/** Sépare la valeur d'une ligne et le composant écrit en commentaire au bout. */
+export function splitComponent(raw: string): { value: string; component?: string } {
+  const found = COMPONENT_COMMENT.exec(raw);
+  return found ? { value: raw.slice(0, found.index), component: found[1]! } : { value: raw };
+}
+
+/** Le composant d'une propriété, relié à elle : `INPUT[slider(maxValue(10))]` → `INPUT[slider(maxValue(10)):note]`. */
+export function boundComponent(component: string, key: string): string {
+  const declaration = component.trim().replace(/^INPUT\[/, '').replace(/\]$/, '');
+  return `INPUT[${declaration}:${key}]`;
+}
+
 /** Une propriété lue dans le YAML, avec ses lignes (`start` à `end`, comprises, comptées depuis 0 dans le YAML). */
 export interface PropertyRow {
   key: string;
@@ -106,6 +127,8 @@ export interface PropertyRow {
   list: boolean;
   start: number;
   end: number;
+  /** Composant écrit en commentaire sur la ligne de la propriété. */
+  component?: string;
 }
 
 /** Lit le YAML simple des propriétés : `clé: valeur`, listes `[a, b]` ou `- a`, blocs `|` et `>`. */
@@ -128,18 +151,20 @@ export function parseProperties(yaml: string): PropertyRow[] {
     const pair = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#:"'][^:]*?)\s*:(?:[ \t]+(.*))?$/.exec(line);
     if (!pair) continue;
     const key = unquote(pair[1]!);
-    const raw = stripComment(pair[2] ?? '').trim();
+    const { value: rest, component } = splitComponent(pair[2] ?? '');
+    const raw = stripComment(rest).trim();
+    const extra = component ? { component } : {};
     // Texte sur plusieurs lignes : `|` garde les retours à la ligne, `>` les replie en espaces.
     if (/^[|>][+-]?$/.test(raw)) {
       const start = index;
       const block: string[] = [];
       while (index + 1 < lines.length && (/^\s+\S/.test(lines[index + 1]!) || !lines[index + 1]!.trim())) block.push(lines[(index += 1)]!.trim());
       const text = raw.startsWith('|') ? block.join('\n').trim() : block.join(' ').replace(/\s+/g, ' ').trim();
-      rows.push({ key, values: text ? [text] : [], list: false, start, end: index });
+      rows.push({ key, values: text ? [text] : [], list: false, start, end: index, ...extra });
       continue;
     }
     const list = /^\[(.*)\]$/.exec(raw);
-    rows.push({ key, values: list ? inlineList(list[1]!) : raw && raw !== '~' && raw !== 'null' ? [unquote(raw)] : [], list: Boolean(list), start: index, end: index });
+    rows.push({ key, values: list ? inlineList(list[1]!) : raw && raw !== '~' && raw !== 'null' ? [unquote(raw)] : [], list: Boolean(list), start: index, end: index, ...extra });
   }
   return rows;
 }
@@ -165,7 +190,12 @@ export function valueType(value: string): Exclude<DocPropertyType, 'list' | 'tag
 }
 
 /** Type et valeurs d'une propriété lue. */
-export function typedProperty({ key, values, list }: Pick<PropertyRow, 'key' | 'values' | 'list'>): DocProperty {
+export function typedProperty(row: Pick<PropertyRow, 'key' | 'values' | 'list' | 'component'>): DocProperty {
+  const property = basicProperty(row);
+  return row.component && !RESERVED[row.key.toLowerCase()] ? { ...property, component: row.component } : property;
+}
+
+function basicProperty({ key, values, list }: Pick<PropertyRow, 'key' | 'values' | 'list'>): DocProperty {
   const reserved = RESERVED[key.toLowerCase()];
   // Obsidian accepte aussi `tags: a, b` et `tags: #a #b`.
   if (reserved) return { key, type: reserved, values: values.flatMap((value) => value.split(reserved === 'tags' ? /[,\s]+/ : /,/)).map((value) => unquote(value).replace(/^#/, '')).filter(Boolean) };
@@ -256,7 +286,14 @@ const yamlKey = (key: string): string => (KEY_NEEDS_QUOTES.test(key) ? quoted(ke
 const yamlValue = (value: string): string => (VALUE_NEEDS_QUOTES.test(value) ? quoted(value) : value);
 
 /** Lignes YAML d'une propriété, comme Obsidian les écrit (listes en `- élément`, texte sur plusieurs lignes en `|`). */
-export function propertyYaml(key: string, type: DocPropertyType, values: readonly string[]): string[] {
+export function propertyYaml(key: string, type: DocPropertyType, values: readonly string[], component?: string): string[] {
+  const lines = yamlLines(key, type, values);
+  // Le composant, en commentaire au bout de la ligne de la propriété.
+  if (component?.trim()) lines[0] = `${lines[0]} # ${component.trim()}`;
+  return lines;
+}
+
+function yamlLines(key: string, type: DocPropertyType, values: readonly string[]): string[] {
   const name = yamlKey(key.trim() || 'propriété');
   const kept = values.map((value) => value.trim()).filter(Boolean);
   if (type === 'list' || type === 'tags' || type === 'aliases' || type === 'cssclasses') return [`${name}:`, ...kept.map((value) => `  - ${yamlValue(value)}`)];
@@ -336,10 +373,30 @@ function valueHtml(type: DocPropertyType, value: string): string {
   }
 }
 
+/** Icône d'une propriété affichée par un composant, selon son type (les mêmes que dans « Insérer → Composant »). */
+const COMPONENT_ICONS: Record<string, string> = {
+  toggle: 'pi pi-power-off',
+  text: 'pi pi-pencil',
+  textArea: 'pi pi-align-left',
+  number: 'pi pi-hashtag',
+  slider: 'pi pi-sliders-h',
+  progressBar: 'pi pi-chart-bar',
+  inlineSelect: 'pi pi-chevron-circle-down',
+  select: 'pi pi-list',
+  multiSelect: 'pi pi-check-square',
+  date: 'pi pi-calendar',
+  time: 'pi pi-clock',
+  inlineList: 'pi pi-tags',
+};
+
 /** Tableau des propriétés, comme Obsidian : icône du type, clé, valeur(s) ; repliable (`<details>`). */
-export function propertiesHtml(properties: readonly DocProperty[]): string {
+export function propertiesHtml(properties: readonly DocProperty[], components = false): string {
   const rows = properties
     .map((property) => {
+      // Un composant : son champ `INPUT[…]`, que l'affichage de la note rend actif (comme dans le texte).
+      if (components && property.component) {
+        return `<div class="md-property md-property-component" data-type="${property.type}"><span class="md-property-key"><i class="${COMPONENT_ICONS[/^INPUT\[(\w+)/.exec(property.component)?.[1] ?? ''] ?? 'pi pi-sliders-h'}" aria-hidden="true"></i>${escapeHtml(property.key)}</span><span class="md-property-value"><code>${escapeHtml(boundComponent(property.component, property.key))}</code></span></div>`;
+      }
       const pills = property.type === 'list' || property.type === 'tags' || property.type === 'aliases' || property.type === 'cssclasses';
       const values =
         property.type === 'empty' || !property.values.length
@@ -360,7 +417,8 @@ export function propertiesHtml(properties: readonly DocProperty[]): string {
 export function renderProperties(text: string): string {
   let result = text;
   for (const block of propertyBlocks(text).reverse()) {
-    const html = propertiesHtml(parseProperties(block.yaml).map(typedProperty));
+    // Les composants ne s'affichent que dans le bloc de tête : c'est lui que lisent les champs de la note.
+    const html = propertiesHtml(parseProperties(block.yaml).map(typedProperty), block.head);
     if (block.head) {
       const found = docProperties(result)!;
       result = `${html}\n\n${result.slice(found.end)}`;

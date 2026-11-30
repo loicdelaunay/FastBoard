@@ -526,13 +526,28 @@ const imagePickerOpen = ref(false);
 const componentOpen = ref(false);
 const componentKind = ref<ComponentKind | null>(null);
 const componentValues = ref<ReadonlyMap<string, DocProperty>>(new Map());
+// Depuis le tableau des propriétés : le composant devient celui d'une propriété (nom et valeur créés avec lui).
+const componentForProperty = ref(false);
+const componentKey = ref<string | null>(null);
 let componentAt = 0;
+
+/** Tableau des propriétés : composant pour une propriété existante (`key`) ou nouvelle. */
+function openPropertyComponent(kind: ComponentKind | null, key: string | null): void {
+  if (!view || props.readonly) return;
+  componentKind.value = kind;
+  componentKey.value = key;
+  componentForProperty.value = true;
+  componentValues.value = noteValues(frontmatterOf(view.state));
+  componentOpen.value = true;
+}
 const handlers: ToolHandlers = {
   pickImage: () => (imagePickerOpen.value = true),
   component: (kind) => {
     if (!view || props.readonly) return;
     componentAt = view.state.selection.main.head;
     componentKind.value = kind ?? null;
+    componentForProperty.value = false;
+    componentKey.value = null;
     componentValues.value = noteValues(frontmatterOf(view.state));
     componentOpen.value = true;
   },
@@ -542,6 +557,11 @@ const handlers: ToolHandlers = {
 function insertComponent(result: ComponentInsert): void {
   if (!view) return;
   const { state } = view;
+  // Composant d'une propriété : seule sa ligne du bloc --- change (créée au besoin, valeur et composant).
+  if (result.component !== undefined && result.property) {
+    view.dispatch({ changes: setPropertyChange(state.doc.toString(), result.property.key, result.property.value, result.component), userEvent: 'input' });
+    return;
+  }
   let at = Math.min(componentAt, state.doc.length);
   const line = state.doc.lineAt(at);
   // Début de la partie remplacée : les espaces seuls avant le curseur sur sa ligne partent (quatre espaces en début de
@@ -616,6 +636,7 @@ function commentsIn(state: EditorState, block: { from: number; to: number }): Do
 const live = livePreview({
   render: (source, block, state) => renderDocBlock(source, { nodes: props.nodes, notePath: props.notePath, users: props.users, obsidian: props.obsidian, text: frontmatterOf(state), writable: !state.readOnly, live: true }, commentsIn(state, block)),
   openLink: openMetaBindLink,
+  component: openPropertyComponent,
   obsidian: () => props.obsidian ?? false,
   follow: (element, event) => followCell(element, event),
   undo: (editor) => void yUndoManagerKeymap[0]!.run!(editor),
@@ -1406,6 +1427,9 @@ onMounted(() => {
                 '.cm-props-editor:hover .cm-props-raw, .cm-props-raw:focus-visible': { opacity: '1' },
                 '.cm-props-raw:hover, .cm-prop-remove:hover, .cm-props-add:hover, .cm-prop-pill-remove:hover': { color: 'var(--fb-text)', backgroundColor: 'color-mix(in srgb, var(--fb-text) 8%, transparent)' },
                 '.cm-props-add': { marginTop: '0.25rem', fontSize: '0.85em' },
+                '.cm-props-actions': { display: 'flex', flexWrap: 'wrap', gap: '0.2rem 0.6rem' },
+                '.cm-prop-component': { display: 'flex', flexWrap: 'wrap', alignItems: 'center', flex: '1', minWidth: '0' },
+                '.cm-prop-component .mb-field': { margin: '0', maxWidth: '100%' },
                 '.cm-prop .md-property-key': { position: 'relative', gap: '0.3rem' },
                 '.cm-prop-type': { position: 'relative', display: 'inline-flex', width: '1.3rem', justifyContent: 'center', flexShrink: '0' },
                 '.cm-prop-type-select': { position: 'absolute', inset: '0', opacity: '0', cursor: 'pointer', width: '100%' },
@@ -1529,7 +1553,7 @@ onBeforeUnmount(() => {
     <CodeLanguagePicker ref="languagePicker" />
     <DocImagePickerDialog v-model:visible="imagePickerOpen" :nodes="nodes" :note-path="notePath" @pick="insertExistingImage" @upload="picker?.click()" />
     <DocPdfDropDialog :file="pdfFile" @choose="onPdfChoice" />
-    <MetaBindDialog v-model:visible="componentOpen" :kind="componentKind" :properties="componentValues" @insert="insertComponent" />
+    <MetaBindDialog v-model:visible="componentOpen" :kind="componentKind" :properties="componentValues" :property-mode="componentForProperty" :preset-key="componentKey" @insert="insertComponent" />
     <MentionPickerDialog v-model:visible="mentionPickerOpen" :sources="mentionSources" :query="mentionPending?.query" :filter="mentionPending?.filter" @pick="pickMention" />
   </div>
 </template>

@@ -159,27 +159,53 @@ export function boundValue(values: ReadonlyMap<string, DocProperty>, target: str
 
 export type MetaBindValue = string | number | boolean | string[] | null;
 
-/** Nouvelle valeur d'une propriété : le changement à faire dans le texte de la note (bloc de tête créé au besoin). */
-export function setPropertyChange(text: string, key: string, value: MetaBindValue): { from: number; to: number; insert: string } {
+/** Type et valeurs YAML d'une valeur de champ ; une liste garde son type actuel (tags, alias…). */
+export function propertyOfValue(name: string, value: MetaBindValue, current?: DocPropertyType): { type: DocPropertyType; values: string[] } {
+  const listLike = (type: DocPropertyType | undefined) => type === 'list' || type === 'tags' || type === 'aliases' || type === 'cssclasses';
+  if (Array.isArray(value)) return { type: listLike(current) ? current! : name.toLowerCase() === 'tags' ? 'tags' : 'list', values: value };
+  if (typeof value === 'boolean') return { type: 'checkbox', values: [String(value)] };
+  if (typeof value === 'number') return { type: 'number', values: [Number.isFinite(value) ? String(Math.round(value * 1e6) / 1e6) : '0'] };
+  return { type: value ? valueType(value) : 'text', values: [value ?? ''] };
+}
+
+/**
+ * Valeur d'une propriété ramenée à ce qu'un composant sait montrer : un curseur veut un nombre, une liste des éléments,
+ * une date le format AAAA-MM-JJ. `null` : rien d'utilisable (le composant part de sa valeur de départ).
+ */
+export function componentValue(type: string, value: MetaBindValue): MetaBindValue {
+  const text = (Array.isArray(value) ? value.join(', ') : value === null ? '' : String(value)).trim();
+  switch (type) {
+    case 'toggle':
+      return value === true || /^(true|1|oui|yes)$/i.test(text);
+    case 'number':
+    case 'slider':
+    case 'progressBar': {
+      const number = Number(text.replace(',', '.'));
+      return text !== '' && Number.isFinite(number) ? number : null;
+    }
+    case 'multiSelect':
+    case 'inlineList':
+    case 'list':
+      return Array.isArray(value) ? value : text ? text.split(/\s*,\s*/).filter(Boolean) : [];
+    case 'date':
+    case 'datePicker':
+      return /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(0, 10) : null;
+    case 'time':
+      return /^\d{2}:\d{2}/.test(text) ? text.slice(0, 5) : null;
+    default:
+      return text || null;
+  }
+}
+
+/**
+ * Nouvelle valeur d'une propriété : le changement à faire dans le texte de la note (bloc de tête créé au besoin).
+ * `component` : composant écrit sur la ligne de la propriété ; absent, celui qu'elle a déjà est gardé, `null` le retire.
+ */
+export function setPropertyChange(text: string, key: string, value: MetaBindValue, component?: string | null): { from: number; to: number; insert: string } {
   const current = boundValue(noteValues(text), key);
   const name = current?.key ?? key;
-  const listLike = (type: DocPropertyType | undefined) => type === 'list' || type === 'tags' || type === 'aliases' || type === 'cssclasses';
-  let type: DocPropertyType;
-  let values: string[];
-  if (Array.isArray(value)) {
-    type = listLike(current?.type) ? current!.type : name.toLowerCase() === 'tags' ? 'tags' : 'list';
-    values = value;
-  } else if (typeof value === 'boolean') {
-    type = 'checkbox';
-    values = [String(value)];
-  } else if (typeof value === 'number') {
-    type = 'number';
-    values = [Number.isFinite(value) ? String(Math.round(value * 1e6) / 1e6) : '0'];
-  } else {
-    values = [value ?? ''];
-    type = value ? valueType(value) : 'text';
-  }
-  const lines = propertyYaml(name, type, values);
+  const { type, values } = propertyOfValue(name, value, current?.type);
+  const lines = propertyYaml(name, type, values, component === undefined ? current?.component : (component ?? undefined));
   const head = FRONTMATTER.exec(text);
   if (!head) return { from: 0, to: 0, insert: `---\n${lines.join('\n')}\n---\n${text.startsWith('\n') || !text ? '' : '\n'}` };
   const yaml = head[1]!;

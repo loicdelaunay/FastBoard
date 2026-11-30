@@ -7,8 +7,8 @@ import InputNumber from 'primevue/inputnumber';
 import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
 import Textarea from 'primevue/textarea';
-import type { DocProperty } from '@shared/docProperties';
-import { buttonSource, inputSource, propertyValue, withFieldValue, type MetaBindArgument, type MetaBindValue } from '@shared/metaBind';
+import { propertyYaml, type DocProperty } from '@shared/docProperties';
+import { boundValue, buttonSource, componentValue, inputSource, propertyOfValue, propertyValue, withFieldValue, type MetaBindArgument, type MetaBindValue } from '@shared/metaBind';
 import { copyText } from '@/utils/docRender';
 import { t } from '@/i18n';
 import { metaBindButtonHtml, metaBindHtml, wireMetaBind } from '@/utils/metaBind';
@@ -18,20 +18,27 @@ import { componentTypes, type ComponentKind } from './editor/metaBindTypes';
  * « Insérer → Composant » : compose un champ Meta Bind sans écrire sa syntaxe. On choisit le type, la propriété liée
  * (parmi celles de la note, ou une nouvelle), les options ; l'aperçu se manipule comme dans la note, et le code produit
  * reste visible. La propriété manquante est ajoutée au bloc --- avec sa valeur de départ.
+ *
+ * Pour une propriété (`property-mode`, depuis le tableau des propriétés) : le composant devient l'affichage de la
+ * propriété elle-même. Il s'écrit en commentaire sur sa ligne (`note: 6 # INPUT[slider(maxValue(10))]`) ; le nom et la
+ * valeur sont créés en même temps. Une propriété existante (`preset-key`) garde son nom et sa valeur quand elle convient.
  */
 export interface ComponentInsert {
   /** Texte à insérer : un champ en ligne, ou un bloc pour un bouton. */
   text: string;
   block: boolean;
-  /** Propriété à créer (absente de la note). */
+  /** Propriété à créer (absente de la note), ou celle qui reçoit le composant. */
   property: { key: string; value: MetaBindValue } | null;
+  /** Composant d'une propriété (`INPUT[…]` sans propriété liée) : à écrire sur sa ligne, rien n'est inséré dans le texte. */
+  component?: string;
 }
 
-const props = defineProps<{ kind: ComponentKind | null; properties: ReadonlyMap<string, DocProperty> }>();
+const props = defineProps<{ kind: ComponentKind | null; properties: ReadonlyMap<string, DocProperty>; propertyMode?: boolean; presetKey?: string | null }>();
 const visible = defineModel<boolean>('visible', { required: true });
 const emit = defineEmits<{ insert: [result: ComponentInsert] }>();
 
-const types = computed(() => componentTypes());
+// Le composant d'une propriété en montre et modifie la valeur : ni calcul, ni bouton.
+const types = computed(() => componentTypes().filter((type) => !props.propertyMode || (type.id !== 'view' && type.id !== 'button')));
 const kind = ref<ComponentKind>('toggle');
 const target = ref('');
 const create = ref(true);
@@ -84,7 +91,7 @@ function reset(): void {
   };
   let name = base[kind.value];
   for (let number = 2; name && props.properties.has(name) && kind.value !== 'button'; number += 1) name = `${base[kind.value]} ${number}`;
-  target.value = name;
+  target.value = props.presetKey ?? name;
   create.value = true;
   placeholder.value = '';
   [min.value, max.value, step.value] = kind.value === 'progressBar' ? [0, 100, 5] : [0, 10, 1];
@@ -106,6 +113,10 @@ function reset(): void {
             { value: t('design'), label: '' },
             { value: t('technique'), label: '' },
           ];
+  // Une propriété existante : ses valeurs font partie des options proposées.
+  const present = props.presetKey ? propertyValue(boundValue(props.properties, props.presetKey)) : null;
+  const kept = (Array.isArray(present) ? present : typeof present === 'string' && present.trim() ? [present.trim()] : []).filter((value) => !choices.value.some((choice) => choice.value === value));
+  if (hasOptions.value && kept.length) choices.value = [...kept.map((value) => ({ value, label: '' })), ...choices.value];
   const numbers = known.value.filter((key) => typeof propertyValue(props.properties.get(key)) === 'number');
   expression.value = numbers.length >= 2 ? `{${numbers[0]}} * {${numbers[1]}}` : numbers.length ? `{${numbers[0]}} * 2` : '';
   viewKind.value = 'math';
@@ -174,12 +185,23 @@ const startValue = computed<MetaBindValue>(() => {
 });
 const needsProperty = computed(() => (isInput.value || (kind.value === 'button' && action.value !== 'open')) && key.value !== '' && !exists.value);
 
+/** Valeur de la propriété avec le composant : l'actuelle si le composant sait la montrer, sinon celle de départ. */
+const initialValue = computed<MetaBindValue>(() => {
+  const present = componentValue(kind.value, propertyValue(boundValue(props.properties, key.value)));
+  return present === null || (Array.isArray(present) && !present.length && !Array.isArray(startValue.value)) ? startValue.value : present;
+});
+/** Composant d'une propriété : sa déclaration seule, la propriété liée étant celle de la ligne. */
+const component = computed(() => inputSource(kind.value, args.value, ''));
+
 // --- Aperçu : manipulable, sur une copie des valeurs (rien n'est écrit tant qu'on n'insère pas) ---
 const preview = ref<HTMLElement | null>(null);
 const trial = ref(new Map<string, DocProperty>());
 watch([visible, source], () => {
   const copy = new Map(props.properties);
-  if (needsProperty.value) copy.set(key.value, toProperty(key.value, startValue.value));
+  if (props.propertyMode && key.value) {
+    const existing = [...copy.keys()].find((entry) => entry.toLowerCase() === key.value.toLowerCase()) ?? key.value;
+    copy.set(existing, toProperty(existing, initialValue.value));
+  } else if (needsProperty.value) copy.set(key.value, toProperty(key.value, startValue.value));
   trial.value = copy;
 });
 function toProperty(name: string, value: MetaBindValue): DocProperty {
@@ -188,6 +210,12 @@ function toProperty(name: string, value: MetaBindValue): DocProperty {
   if (typeof value === 'number') return { key: name, type: 'number', values: [String(value)] };
   return { key: name, type: value ? 'text' : 'empty', values: value ? [value] : [] };
 }
+const trialValue = computed(() => propertyValue([...trial.value.values()].find((property) => property.key.toLowerCase() === key.value.toLowerCase())));
+/** Ligne(s) écrites dans le bloc --- pour une propriété avec son composant. */
+const propertyCode = computed(() => {
+  const { type, values } = propertyOfValue(key.value, trialValue.value ?? initialValue.value);
+  return propertyYaml(key.value, type, values, component.value).join('\n');
+});
 const previewHtml = computed(() => (kind.value === 'button' ? metaBindButtonHtml(source.value.split('\n').slice(1, -1).join('\n'), true) : metaBindHtml(source.value, trial.value, true)));
 watch(preview, (root) => {
   if (!root) return;
@@ -210,6 +238,8 @@ const invalid = computed(() => {
   if (kind.value === 'button' && action.value === 'open') return !link.value.trim() || !buttonLabel.value.trim();
   if (hasOptions.value && !choices.value.some((choice) => choice.value.trim())) return true;
   if (hasRange.value && max.value <= min.value) return true;
+  // Étiquettes, alias et classes ont leur propre affichage : pas de composant.
+  if (props.propertyMode && /^(tags?|aliases|alias|cssclass(es)?)$/i.test(key.value)) return true;
   return !key.value;
 });
 
@@ -220,7 +250,12 @@ function insertVariable(name: string): void {
 function submit(): void {
   if (invalid.value) return;
   // La valeur choisie dans l'aperçu est écrite dans le composant (defaultValue) : copié ailleurs, il la garde.
-  const chosen = isInput.value ? propertyValue([...trial.value.values()].find((property) => property.key.toLowerCase() === key.value.toLowerCase())) : null;
+  const chosen = isInput.value ? trialValue.value : null;
+  if (props.propertyMode) {
+    emit('insert', { text: '', block: false, property: { key: key.value, value: chosen ?? initialValue.value }, component: component.value });
+    visible.value = false;
+    return;
+  }
   const written = isInput.value && chosen !== null ? withFieldValue(source.value, chosen) : source.value;
   emit('insert', {
     text: kind.value === 'button' ? source.value : `\`${written}\``,
@@ -244,7 +279,7 @@ const actionOptions = computed(() => [
 </script>
 
 <template>
-  <Dialog v-model:visible="visible" modal :header="$t('Insérer un composant')" :style="{ width: 'min(52rem, 96vw)' }" class="mb-dialog">
+  <Dialog v-model:visible="visible" modal :header="propertyMode ? $t('Propriété avec un composant') : $t('Insérer un composant')" :style="{ width: 'min(52rem, 96vw)' }" class="mb-dialog">
     <form class="layout" @submit.prevent="submit">
       <nav class="types" :aria-label="$t('Type de composant')">
         <button v-for="type in types" :key="type.id" type="button" class="type" :class="{ active: kind === type.id }" :title="type.hint" :data-type="type.id" @click="kind = type.id">
@@ -255,7 +290,12 @@ const actionOptions = computed(() => [
       <div class="settings">
         <p class="muted hint">{{ types.find((type) => type.id === kind)?.hint }}</p>
 
-        <div v-if="isInput || (kind === 'button' && action !== 'open')" class="field">
+        <div v-if="propertyMode" class="field">
+          <label for="mb-target">{{ $t('Nom de la propriété') }}</label>
+          <InputText id="mb-target" ref="targetInput" v-model="target" autocomplete="off" fluid :disabled="Boolean(presetKey)" data-test="mb-target" />
+          <small class="muted">{{ exists ? $t('Le composant affiche et modifie la valeur de cette propriété.') : $t('La propriété est créée avec le composant et sa valeur.') }}</small>
+        </div>
+        <div v-else-if="isInput || (kind === 'button' && action !== 'open')" class="field">
           <label for="mb-target">{{ kind === 'button' ? $t('Propriété changée') : $t('Propriété liée') }}</label>
           <InputText id="mb-target" ref="targetInput" v-model="target" list="mb-known" autocomplete="off" fluid data-test="mb-target" />
           <datalist id="mb-known"><option v-for="name in known" :key="name" :value="name"></option></datalist>
@@ -326,13 +366,13 @@ const actionOptions = computed(() => [
           <span class="field-label">{{ $t('Aperçu (manipulable)') }}</span>
           <!-- eslint-disable-next-line vue/no-v-html -- HTML échappé par metaBindHtml. -->
           <div ref="preview" class="preview markdown" data-test="mb-preview" v-html="previewHtml"></div>
-          <code class="code" data-test="mb-code">{{ kind === 'button' ? source : `\`${source}\`` }}</code>
+          <code class="code" data-test="mb-code">{{ propertyMode ? propertyCode : kind === 'button' ? source : `\`${source}\`` }}</code>
         </div>
       </div>
     </form>
     <template #footer>
       <Button :label="$t('Annuler')" text severity="secondary" @click="visible = false" />
-      <Button :label="$t('Insérer')" icon="pi pi-check" :disabled="invalid" data-test="mb-insert" @click="submit" />
+      <Button :label="propertyMode ? (presetKey ? $t('Appliquer') : $t('Créer')) : $t('Insérer')" icon="pi pi-check" :disabled="invalid" data-test="mb-insert" @click="submit" />
     </template>
   </Dialog>
 </template>

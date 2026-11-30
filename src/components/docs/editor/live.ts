@@ -7,6 +7,7 @@ import type { TextRange } from './commands';
 import { currentMatch, setFindState } from './findState';
 import { frontmatterOf, wireInEditor } from './metaBindLive';
 import { PropertiesWidget } from './propertiesWidget';
+import type { ComponentKind } from './metaBindTypes';
 import { flushTables, TableWidget, type TableOptions } from './tableWidget';
 
 /**
@@ -25,6 +26,8 @@ export interface LiveOptions {
   redo: (view: EditorView) => void;
   /** Ouvre le lien d'un bouton Meta Bind. */
   openLink: (link: string) => void;
+  /** Tableau des propriétés : composer le composant d'une propriété (existante, ou nouvelle si `key` est nul). */
+  component?: (kind: ComponentKind | null, key: string | null) => void;
 }
 
 const setFocus = StateEffect.define<boolean>();
@@ -117,7 +120,7 @@ function decorate(state: EditorState, value: Omit<LiveValue, 'decorations'>, opt
     if (found && found.from < to && found.to > from) continue;
     // Les propriétés s'éditent champ par champ, comme dans Obsidian.
     if (block.type === 'frontmatter' && !state.readOnly) {
-      builder.add(from, to, Decoration.replace({ widget: new PropertiesWidget(state.sliceDoc(from, to), value.version, { openRaw: editRaw }), block: true }));
+      builder.add(from, to, Decoration.replace({ widget: new PropertiesWidget(state.sliceDoc(from, to), value.version, { openRaw: editRaw, component: from === 0 ? options.component : undefined }), block: true }));
       continue;
     }
     // Un tableau s'écrit cellule par cellule, sans repasser en Markdown.

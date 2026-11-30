@@ -700,6 +700,12 @@ function onClick(event: MouseEvent): void {
 .mb-type-progressBar {
   flex-wrap: nowrap;
 }
+/* Dans le tableau des propriétés, la barre prend la largeur de la valeur (sans quoi elle n'en a aucune). */
+.md-property-value .mb-type-progressBar,
+.cm-prop-component .mb-type-progressBar {
+  flex: 1;
+  min-width: 10rem;
+}
 .mb-progress {
   position: relative;
   display: block;

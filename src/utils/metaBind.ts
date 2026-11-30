@@ -143,8 +143,13 @@ export function wireMetaBind(root: HTMLElement, wiring: MetaBindWiring): void {
   const writeField = (found: { box: HTMLElement; field: MetaBindInput }, value: MetaBindValue) => {
     // Une note intégrée (![[…]]) montre les champs d'une autre note : on ne les écrit pas d'ici.
     if (found.box.closest('.md-embed')) return;
+    // Le composant d'une propriété (tableau des propriétés) : seule la propriété s'écrit, il n'a pas de texte à part.
+    if (found.box.closest('.md-property')) {
+      wiring.apply({ target: found.field.target, value, element: found.box });
+      return;
+    }
     const source = decodeURIComponent(found.box.dataset.mb ?? '');
-    const same = [...root.querySelectorAll<HTMLElement>('.mb-field[data-mb]')].filter((element) => element.dataset.mb === found.box.dataset.mb && !element.closest('.md-embed'));
+    const same = [...root.querySelectorAll<HTMLElement>('.mb-field[data-mb]')].filter((element) => element.dataset.mb === found.box.dataset.mb && !element.closest('.md-embed, .md-property'));
     wiring.apply({ target: found.field.target, value, source, occurrence: Math.max(0, same.indexOf(found.box)), element: found.box });
   };
   const fieldCurrent = (field: MetaBindInput) => fieldValue(field, wiring.values());

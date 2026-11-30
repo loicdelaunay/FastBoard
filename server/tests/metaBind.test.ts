@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { actionValue, buttonSource, fieldPositions, fieldValue, metaBindChanges, withFieldValue, evaluateMath, inputSource, noteValues, options, parseButton, parseMetaBind, propertyValue, setPropertyChange, viewResult, boundValue, type MetaBindInput, type MetaBindView } from '../../shared/metaBind.ts';
+import { parseProperties, propertiesHtml, propertyYaml, renderProperties, splitComponent, typedProperty, docProperties } from '../../shared/docProperties.ts';
+import { componentValue, propertyOfValue, actionValue, buttonSource, fieldPositions, fieldValue, metaBindChanges, withFieldValue, evaluateMath, inputSource, noteValues, options, parseButton, parseMetaBind, propertyValue, setPropertyChange, viewResult, boundValue, type MetaBindInput, type MetaBindView } from '../../shared/metaBind.ts';
 
-const apply = (text: string, key: string, value: Parameters<typeof setPropertyChange>[2]): string => {
-  const change = setPropertyChange(text, key, value);
+const apply = (text: string, key: string, value: Parameters<typeof setPropertyChange>[2], component?: string | null): string => {
+  const change = setPropertyChange(text, key, value, component);
   return text.slice(0, change.from) + change.insert + text.slice(change.to);
 };
 
@@ -114,5 +115,67 @@ describe('Meta Bind (champs liés aux propriétés)', () => {
     assert.equal(result, text.replace('fait: false', 'fait: true').replace('B `INPUT[toggle:fait]`', 'B `INPUT[toggle(defaultValue(true)):fait]`'));
     const unbound = metaBindChanges('Note : `INPUT[number]`', { target: null, value: 4, source: 'INPUT[number]', occurrence: 0 });
     assert.deepEqual(unbound, [{ from: 8, to: 21, insert: 'INPUT[number(defaultValue(4))]' }], 'sans propriété : seul le champ garde sa valeur');
+  });
+
+  it('une propriété peut porter un composant, écrit en commentaire au bout de sa ligne', () => {
+    const yaml = ['note: 6 # INPUT[slider(addLabels, minValue(0), maxValue(10))]', 'titre: "a # b" # INPUT[text]', 'thèmes: # INPUT[multiSelect(option(design), option(technique))]', '  - design', 'fait: true', 'résumé: | # INPUT[textArea]', '  ligne un', '  ligne deux', 'tags: a # INPUT[text]'].join('\n');
+    const rows = parseProperties(yaml).map(typedProperty);
+    assert.deepEqual(
+      rows.map((row) => [row.key, row.type, row.values, row.component]),
+      [
+        ['note', 'number', ['6'], 'INPUT[slider(addLabels, minValue(0), maxValue(10))]'],
+        ['titre', 'text', ['a # b'], 'INPUT[text]'],
+        ['thèmes', 'list', ['design'], 'INPUT[multiSelect(option(design), option(technique))]'],
+        ['fait', 'checkbox', ['true'], undefined],
+        ['résumé', 'text', ['ligne un\nligne deux'], 'INPUT[textArea]'],
+        // Les étiquettes gardent leur affichage.
+        ['tags', 'tags', ['a'], undefined],
+      ],
+    );
+    assert.deepEqual(splitComponent('6 # un commentaire'), { value: '6 # un commentaire' }, 'un autre commentaire reste à la valeur (retiré ensuite)');
+    // Écrite puis relue : même valeur, même composant.
+    for (const [key, type, values, component] of [
+      ['note', 'number', ['6'], 'INPUT[slider(maxValue(10))]'],
+      ['thèmes', 'list', ['a', 'b'], 'INPUT[multiSelect(option(a), option(b))]'],
+      ['vide', 'text', [''], 'INPUT[text(placeholder(Titre))]'],
+      ['résumé', 'text', ['un\ndeux'], 'INPUT[textArea]'],
+    ] as const) {
+      const lines = propertyYaml(key, type, values, component);
+      assert.ok(lines[0]!.endsWith(` # ${component}`), lines[0]);
+      const row = typedProperty(parseProperties(lines.join('\n'))[0]!);
+      assert.equal(row.component, component);
+      assert.deepEqual(row.values, values.filter(Boolean));
+    }
+  });
+
+  it('écrire la valeur garde le composant de la propriété ; on peut en mettre un, ou le retirer', () => {
+    const text = '---\nnote: 2 # INPUT[slider(maxValue(10))]\nautre: x\n---\nTexte\n';
+    const set = apply(text, 'note', 7);
+    assert.equal(set, '---\nnote: 7 # INPUT[slider(maxValue(10))]\nautre: x\n---\nTexte\n');
+    assert.equal(noteValues(set).get('note')?.values[0], '7');
+    assert.equal(apply(text, 'autre', 'oui', 'INPUT[inlineSelect(option(oui), option(non))]'), '---\nnote: 2 # INPUT[slider(maxValue(10))]\nautre: oui # INPUT[inlineSelect(option(oui), option(non))]\n---\nTexte\n');
+    assert.equal(apply(text, 'note', 2, null), '---\nnote: 2\nautre: x\n---\nTexte\n', 'retiré');
+    // Nouvelle propriété créée avec son composant (bloc créé au besoin).
+    assert.equal(apply('Texte', 'fait', false, 'INPUT[toggle]'), '---\nfait: false # INPUT[toggle]\n---\n\nTexte');
+    assert.deepEqual(propertyOfValue('thèmes', ['a']), { type: 'list', values: ['a'] });
+  });
+
+  it('le composant d’une propriété s’affiche lié à elle, dans le bloc de tête seulement', () => {
+    const text = '---\nnote: 6 # INPUT[slider(maxValue(10))]\n---\n\nTexte\n\n---\nbas: 1 # INPUT[number]\n---\n';
+    const html = renderProperties(text);
+    assert.match(html, /md-property-component[^]*<code>INPUT\[slider\(maxValue\(10\)\):note\]<\/code>/);
+    assert.doesNotMatch(html, /INPUT\[number/, 'un bloc plus bas montre la valeur');
+    assert.match(propertiesHtml(docProperties(text)!.properties), /md-prop-number">6</, 'sans composants : la valeur');
+  });
+
+  it('ramène une valeur à ce qu’un composant sait montrer', () => {
+    assert.equal(componentValue('slider', '7'), 7);
+    assert.equal(componentValue('slider', 'abc'), null);
+    assert.equal(componentValue('toggle', 'oui'), true);
+    assert.deepEqual(componentValue('multiSelect', 'a, b'), ['a', 'b']);
+    assert.equal(componentValue('date', '2026-11-30'), '2026-11-30');
+    assert.equal(componentValue('date', '30/11/2026'), null);
+    assert.equal(componentValue('time', '14:30:00'), '14:30');
+    assert.equal(componentValue('text', ['a', 'b']), 'a, b');
   });
 });
