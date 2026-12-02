@@ -65,6 +65,10 @@ const doneIds = computed(() => props.ticket.assignees.filter((assignee) => assig
 const startedIds = computed(() => props.ticket.assignees.filter((assignee) => !assignee.done && assignee.progress > 0).map((assignee) => assignee.userId));
 /** Rappel d'avancement (réglage du projet) : personnes qui devraient mettre à jour le leur, et si j'en fais partie. */
 const reminder = computed(() => project.progressReminders.get(props.ticket.id) ?? []);
+/** « Vous, Bob et Vera » : qui a donné une réaction. */
+function reactorsOf(userIds: number[]): string {
+  return userIds.map((id) => (id === auth.user?.id ? t('Vous') : (project.usersById.get(id)?.name ?? t('Quelqu’un')))).join(', ');
+}
 const reminderMine = computed(() => auth.user !== null && reminder.value.includes(auth.user.id));
 const reminderLabel = computed(() =>
   reminderMine.value
@@ -134,6 +138,13 @@ function onLeave(): void {
 
     <ProgressMeter v-if="showProgress" :value="progress" :height="5" />
 
+    <!-- Réactions emoji du ticket, comme sous sa description (on réagit en ouvrant le ticket). -->
+    <div v-if="ticket.reactions?.length" class="card-reactions" data-test="card-reactions">
+      <span v-for="reaction in ticket.reactions" :key="reaction.emoji" v-tooltip.top="reactorsOf(reaction.userIds)" class="card-reaction" :class="{ mine: auth.user !== null && reaction.userIds.includes(auth.user.id) }">
+        <span class="emoji">{{ reaction.emoji }}</span>{{ reaction.userIds.length }}
+      </span>
+    </div>
+
     <footer class="bottom">
       <div class="info">
         <span v-if="due && project.fieldOn('dates')" class="due" :class="{ late: overdue }" :title="overdue ? $t('En retard') : $t('Échéance')">
@@ -159,9 +170,39 @@ function onLeave(): void {
 </template>
 
 <style scoped>
+.card-reactions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.card-reaction {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  height: 1.35rem;
+  padding: 0 0.4rem;
+  border: 1px solid var(--fb-border);
+  border-radius: 999px;
+  color: var(--fb-muted);
+  font-size: 0.72rem;
+  line-height: 1;
+}
+.card-reaction.mine {
+  border-color: var(--fb-accent);
+  background: var(--fb-accent-soft);
+  color: var(--fb-accent);
+  font-weight: 700;
+}
+.card-reaction .emoji {
+  font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
+  font-size: 0.85rem;
+}
 .ticket-card {
   display: flex;
   flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   gap: 0.5rem;
   padding: 0.7rem 0.75rem;
   border: 1px solid var(--fb-border);

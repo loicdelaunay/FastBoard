@@ -502,6 +502,7 @@ export const componentSchemas: Record<string, Schema> = {
     parts: { ...arr(ref('Part')), description: "Lignes d'avancement, dans l'ordre d'affichage." },
     assignees: { ...arr(ref('Assignee')), description: 'Personnes qui ont au moins une ligne (résumé par personne).' },
     commentCount: int(),
+    reactions: arr(ref('Reaction')),
     attachmentCount: int('Nombre de pièces jointes (`GET /tickets/{id}/attachments` pour les lister).'),
     links: arr(ref('TicketLink')),
     statusChangedAt: dateTime('Dernier changement de colonne (indicateur d\'inactivité).'),

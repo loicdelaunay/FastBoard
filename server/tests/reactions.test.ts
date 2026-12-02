@@ -70,6 +70,10 @@ describe('réactions emoji', () => {
     // Un second clic retire la sienne, pas celle des autres.
     assert.deepEqual(summary((await bob.request('PUT', path, { emoji: '👍' })).body.reactions), [`👍:${ids.vera}`, `🎉:${ids.vera}`]);
 
+    // Le ticket les porte, pour les montrer sur sa carte du Kanban.
+    assert.deepEqual(summary((await bob.get(`/api/tickets/${ticket}`)).body.ticket.reactions), [`👍:${ids.vera}`, `🎉:${ids.vera}`]);
+    const listed = (await bob.get(`/api/projects/${project}/tickets`)).body.tickets.find((entry: { id: number }) => entry.id === ticket);
+    assert.deepEqual(summary(listed.reactions), [`👍:${ids.vera}`, `🎉:${ids.vera}`]);
     assert.equal((await bob.request('PUT', path, { emoji: 'bravo' })).status, 400, 'du texte n’est pas une réaction');
     assert.equal((await eve.get(path)).status, 404, 'hors du projet : introuvable');
     assert.equal((await eve.request('PUT', path, { emoji: '👍' })).status, 404);

@@ -479,6 +479,9 @@ export const useProjectStore = defineStore('project', () => {
         delete history.value[event.ticketId];
         delete attachments.value[event.ticketId];
         break;
+      case 'reactions.changed':
+        patchLocal(event.ticketId, { reactions: event.reactions });
+        break;
       case 'tickets.reordered':
         for (const entry of event.positions) {
           patchLocal(entry.id, { position: entry.position });

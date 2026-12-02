@@ -1,5 +1,6 @@
 /** Objets échangés entre l'API REST / WebSocket et l'interface. */
 
+import type { ReactionDTO } from './reactions.ts';
 import type { NotificationLevel, TicketStatus } from './constants.ts';
 import type { RoleScope } from './permissions.ts';
 import type { Locale } from './locales.ts';
@@ -209,6 +210,8 @@ export interface TicketDTO {
   assignees: AssigneeDTO[];
   commentCount: number;
   attachmentCount: number;
+  /** Réactions emoji (voir `shared/reactions.ts`). */
+  reactions: ReactionDTO[];
   links: TicketLinkDTO[];
   /** Dernier changement de colonne : sert à l'indicateur d'inactivité. */
   statusChangedAt: string;

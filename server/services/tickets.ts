@@ -3,6 +3,7 @@ import { plainText } from '../../shared/docComments.ts';
 import type { ProjectEvent } from '../../shared/realtime.ts';
 import { CUSTOM_FIELD_LIMITS, coerceCustomValue, type CustomFieldValue } from '../../shared/ticketFields.ts';
 import { assigneesOf, ticketProgress } from '../../shared/progress.ts';
+import type { ReactionDTO } from '../../shared/reactions.ts';
 import type { HistoryChange, HistoryEntryDTO, NameRef, TicketDTO, TicketPreviewDTO } from '../../shared/types.ts';
 import type { Actor, AppContext } from '../context.ts';
 import { nowIso, type Db, type SqlParam } from '../db/database.ts';
@@ -53,6 +54,7 @@ interface TicketExtras {
   links: LinkRow[];
   watcherIds: number[];
   progressUpdates: Array<{ userId: number; at: string }>;
+  reactions: ReactionDTO[];
 }
 
 function toTicketDTO(row: TicketRow, extras: TicketExtras): TicketDTO {
@@ -84,6 +86,7 @@ function toTicketDTO(row: TicketRow, extras: TicketExtras): TicketDTO {
     links: extras.links.map(toLinkDTO),
     watcherIds: extras.watcherIds,
     progressUpdates: extras.progressUpdates,
+    reactions: extras.reactions,
     statusChangedAt: row.status_changed_at ?? row.updated_at,
     createdBy: row.created_by,
     createdAt: row.created_at,
@@ -162,7 +165,22 @@ function loadExtras(db: Db, scope: 'project' | 'ticket', id: number): (ticketId:
     ),
     (row) => row.ticket_id,
   );
+  // Réactions emoji, montrées sur la carte du ticket : regroupées par emoji, dans l'ordre de leur première apparition.
+  const reactions = groupBy(
+    db.all<{ ticket_id: number; emoji: string; user_id: number }>(
+      `SELECT r.target_id AS ticket_id, r.emoji, r.user_id FROM reactions r JOIN tickets t ON t.id = r.target_id
+        WHERE r.target_kind = 'ticket' AND ${where} ORDER BY r.created_at, r.rowid`,
+      id,
+    ),
+    (row) => row.ticket_id,
+  );
+  const grouped = (ticketId: number): ReactionDTO[] => {
+    const byEmoji = new Map<string, number[]>();
+    for (const row of reactions.get(ticketId) ?? []) byEmoji.set(row.emoji, [...(byEmoji.get(row.emoji) ?? []), row.user_id]);
+    return [...byEmoji].map(([emoji, userIds]) => ({ emoji, userIds }));
+  };
   return (ticketId) => ({
+    reactions: grouped(ticketId),
     watcherIds: (watchers.get(ticketId) ?? []).map((row) => row.user_id),
     progressUpdates: (updates.get(ticketId) ?? []).map((row) => ({ userId: row.user_id, at: row.at })),
     parts: parts.get(ticketId) ?? [],

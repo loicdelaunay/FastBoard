@@ -217,7 +217,11 @@ async function onDrop(event: DragEvent): Promise<void> {
 .column {
   display: flex;
   flex-direction: column;
+  /* Largeur fixe : ni un long contenu ni la barre de défilement d'une colonne pleine ne changent celle des cartes. */
   flex: 0 0 18.5rem;
+  width: 18.5rem;
+  min-width: 18.5rem;
+  max-width: 18.5rem;
   max-height: 100%;
   min-height: 0;
   border: 1px solid var(--fb-border);
@@ -264,8 +268,14 @@ async function onDrop(event: DragEvent): Promise<void> {
   gap: 0.55rem;
   flex: 1;
   min-height: 3rem;
-  padding: 0.35rem 0.6rem 0.6rem;
+  padding: 0.35rem 0.3rem 0.6rem 0.6rem;
+  overflow-x: hidden;
   overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+.cards > * {
+  min-width: 0;
+  max-width: 100%;
 }
 .sorted-icon {
   color: var(--fb-muted);

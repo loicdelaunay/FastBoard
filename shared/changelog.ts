@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.55.0';
+export const APP_VERSION = '2.56.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,14 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.56.0',
+    date: '2026-12-02',
+    changes: [
+      { category: 'Amélioration', text: 'Les réactions emoji d’un ticket s’affichent sur sa carte du Kanban, avec leur nombre et, au survol, qui a réagi.' },
+      { category: 'Correction', text: 'Kanban : toutes les cartes ont la même largeur, même dans une colonne assez remplie pour défiler ou avec un long contenu.' },
+    ],
+  },
   {
     version: '2.55.0',
     date: '2026-12-02',
