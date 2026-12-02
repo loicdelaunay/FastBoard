@@ -1,0 +1,146 @@
+# Tests à chaque push. Un commit dont le message contient « [release] » publie en plus une release GitHub
+# « v<version de package.json> » avec les exécutables autonomes (Windows et Linux) : voir « Publier une release »
+# dans AGENTS.md.
+name: Build et release
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: '24.22.3'
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  # Release demandée : la version ne doit pas déjà être publiée sur un autre commit.
+  prepare:
+    name: Version à publier
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[release]')
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      publish: ${{ steps.version.outputs.publish }}
+      previous: ${{ steps.version.outputs.previous }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          tagged=$(git ls-remote --tags origin "refs/tags/v$version" | cut -f1)
+          if [ -z "$tagged" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          elif [ "$tagged" = "$GITHUB_SHA" ]; then
+            # Même commit poussé sur une autre branche : déjà publié, rien à refaire.
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::v$version est déjà publiée sur ce commit."
+          else
+            echo "::error::La version $version est déjà publiée (v$version) : montez la version dans package.json et shared/changelog.ts."
+            exit 1
+          fi
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)
+          echo "previous=$previous" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Exécutable ${{ matrix.name }}
+    needs: [test, prepare]
+    if: needs.prepare.outputs.publish == 'true'
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - name: windows-x64
+            os: windows-latest
+            built: FastBoard.exe
+            asset: FastBoard-win-x64.exe
+          - name: linux-x64
+            os: ubuntu-latest
+            built: FastBoard
+            asset: FastBoard-linux-x64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run build:exe
+      - name: Nommer l'exécutable
+        shell: bash
+        run: mv "release/${{ matrix.built }}" "release/${{ matrix.asset }}"
+      # L'exécutable démarre sur une base neuve et annonce la bonne version.
+      - name: Essai de lancement
+        shell: bash
+        run: |
+          db="$RUNNER_TEMP/essai/fastboard.sqlite"
+          mkdir -p "$(dirname "$db")"
+          FASTBOARD_NO_OPEN=1 FASTBOARD_DB="$db" PORT=3987 "./release/${{ matrix.asset }}" > "$RUNNER_TEMP/essai.log" 2>&1 &
+          pid=$!
+          ok=""
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3987/api/health > /dev/null 2>&1; then ok=1; break; fi
+            sleep 1
+          done
+          served=$(curl -fsS http://127.0.0.1:3987/api/app | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version" || true)
+          kill "$pid" 2>/dev/null || true
+          cat "$RUNNER_TEMP/essai.log"
+          test -n "$ok" || { echo "::error::L'exécutable ne répond pas."; exit 1; }
+          test "$served" = "${{ needs.prepare.outputs.version }}" || { echo "::error::Version servie : $served"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: release/${{ matrix.asset }}
+          if-no-files-found: error
+
+  release:
+    name: Release v${{ needs.prepare.outputs.version }}
+    needs: [prepare, build]
+    if: needs.prepare.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@v4
+        with:
+          path: assets
+          merge-multiple: true
+      - name: Publier
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          PREVIOUS: ${{ needs.prepare.outputs.previous }}
+        run: |
+          node scripts/release-notes.mjs "$PREVIOUS" > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+          ls -la assets
+          gh release create "v$VERSION" assets/FastBoard-win-x64.exe assets/FastBoard-linux-x64 \
+            --target "$GITHUB_SHA" --title "FastBoard $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

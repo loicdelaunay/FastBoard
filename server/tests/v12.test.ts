@@ -70,9 +70,9 @@ describe('version 1.2 : liens, transfert, export, personnalisation, maintenance,
     assert.equal((await bob.get(`/api/attachments/${url.body.attachment.id}/download`)).status, 404, 'pas de fichier pour un lien');
     assert.equal((await agent.post(`/api/attachments/${path.body.attachment.id}/open`)).status, 409, 'jamais ouvert pour un jeton');
     assert.equal((await bob.post(`/api/attachments/${url.body.attachment.id}/open`)).status, 400, 'seuls les chemins s’ouvrent');
-    // Chemin absent de la machine : refusé avant toute ouverture.
+    // Chemin absent de la machine : refusé avant toute ouverture (404, quel que soit le système).
     const missing = await bob.post(`/api/tickets/${ids.ticket}/attachment-links`, { kind: 'path', target: 'C:\\fastboard-test-inexistant\\x.txt' });
-    assert.equal((await bob.post(`/api/attachments/${missing.body.attachment.id}/open`)).status, process.platform === 'win32' ? 404 : 400);
+    assert.equal((await bob.post(`/api/attachments/${missing.body.attachment.id}/open`)).status, 404);
 
     const list = (await bob.get(`/api/tickets/${ids.ticket}/attachments`)).body.attachments;
     assert.equal(list.length, 3);

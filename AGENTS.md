@@ -46,6 +46,28 @@ Une modification sans effet visible (refactorisation, tests, documentation inter
 - **Pas de délégation** : faites le travail vous-même, dans la session en cours. Ne le confiez pas à des sous-agents
   (ni à d'autres sessions), sauf si l'utilisateur le demande explicitement.
 
+## Publier une release
+
+Depuis une session cloud, pousser un tag ou créer une release par l'API est refusé. La CI
+([`.github/workflows/build.yml`](.github/workflows/build.yml)) publie donc la release elle-même quand le dernier commit
+d'un push contient `[release]` dans son message : tests (typecheck et `npm test`), exécutables Windows et Linux
+(`npm run build:exe`, essayés au lancement), puis release `v<version de package.json>` avec `FastBoard-win-x64.exe` et
+`FastBoard-linux-x64`.
+
+1. **Version** : elle doit être nouvelle (`gh api repos/loicdelaunay/FastBoard/releases --jq '.[].tag_name'`). Sinon,
+   montez-la comme indiqué plus haut (`package.json`, `shared/changelog.ts`, journal et traduction).
+2. **Vérifications** : `npm run typecheck` et `npm test` passent.
+3. **Notes** : tirées du journal depuis la release précédente, ou rédigées à la main dans `docs/releases/v<version>.md`
+   (prioritaire ; aperçu avec `node scripts/release-notes.mjs v<précédente>`).
+4. **Commit** : un message qui résume les changements et contient `[release]` (ex. « FastBoard 2.56.0 : … [release] »),
+   poussé sur la branche de travail de la session.
+5. **Suivi**, sans `sleep` : une boucle en arrière-plan sur
+   `gh api "repos/loicdelaunay/FastBoard/actions/runs?head_sha=<sha>"` et ses jobs (`…/actions/runs/<id>/jobs`), jusqu'à
+   `completed`.
+6. **Contrôle** : `gh api repos/loicdelaunay/FastBoard/releases/latest` (tag, 2 assets, `digest` sha256), puis donnez le
+   lien. Si un job échoue, lisez ses journaux, corrigez, montez la version au besoin et recommencez avec un nouveau
+   commit `[release]`. Une version déjà publiée sur un autre commit fait échouer le job « Version à publier ».
+
 ## Migrations de la base (obligatoire)
 
 Les migrations sont la liste `MIGRATIONS` de [`server/db/migrations.ts`](server/db/migrations.ts) : la migration
