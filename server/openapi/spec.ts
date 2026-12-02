@@ -793,6 +793,15 @@ const OPERATIONS: Operation[] = [
   },
   {
     method: 'get',
+    path: '/tickets/{id}/links',
+    tag: 'Tickets',
+    summary: 'Liens et rétroliens d’un ticket',
+    description: 'Les notes et tickets qui le mentionnent, les tableaux qui le montrent dans un Fast Element, et ce que mentionnent sa description et ses commentaires, limités à ce que la personne peut voir.',
+    params: TICKET_ID,
+    ok: ref('BoardLinks'),
+  },
+  {
+    method: 'get',
     path: '/tickets/{id}/preview',
     tag: 'Tickets',
     summary: 'Résumé d’un ticket',

@@ -521,6 +521,20 @@ describe('tableaux blancs', () => {
     assert.equal(forVera.backlinks.notes.length, 2, 'les deux notes de l’espace où elle est lectrice');
     assert.equal(forVera.backlinks.tickets.length, 0);
     assert.equal((await eve.get(`/api/boards/nodes/${target.id}/links`)).status, 404, 'hors de l’espace, le tableau n’existe pas');
+
+    // Un ticket a les siens : ce qui le cite (note, autre ticket, tableau qui le montre) et ce qu'il cite.
+    const cited = (await bob.post(`/api/projects/${project}/tickets`, { title: 'Cité', description: `Voir @[Schéma](doc:${note.id}) et @[Cible](board:${target.id}#image)` })).body.ticket as { id: number };
+    await bob.post(`/api/projects/${project}/tickets`, { title: 'Citant', description: `Dépend de @[LNK-3](ticket:${cited.id})` });
+    await bob.post(`/api/tickets/${ticket.id}/comments`, { body: `Lié à @[LNK-3](ticket:${cited.id})` });
+    await bob.post(`/api/documentation/spaces/${docSpace}/nodes`, { path: 'Suivi', content: `Le ticket @[LNK-3](ticket:${cited.id}) avance.` });
+    await newBoard(spaceId, 'Tableau du ticket', [fast('f9', 'ticket', cited.id)]);
+    const ticketLinks = (await bob.get(`/api/tickets/${cited.id}/links`)).body;
+    assert.deepEqual(ticketLinks.backlinks.notes.map((entry: { title: string }) => entry.title), ['Suivi']);
+    assert.deepEqual(ticketLinks.backlinks.tickets.map((entry: { key: string }) => entry.key).sort(), ['LNK-1', 'LNK-4'], 'par la description ou un commentaire');
+    assert.deepEqual(ticketLinks.backlinks.boards.map((entry: { title: string }) => entry.title), ['Tableau du ticket']);
+    assert.deepEqual(ticketLinks.outgoing.notes.map((entry: { id: number }) => entry.id), [note.id]);
+    assert.deepEqual(ticketLinks.outgoing.boards.map((entry: { id: number }) => entry.id), [target.id]);
+    assert.equal((await vera.get(`/api/tickets/${cited.id}/links`)).status, 404, 'hors du projet, le ticket n’existe pas');
   });
 
   it('ont des modèles, des icônes et des images d’espace', async () => {

@@ -12,6 +12,7 @@ import { createLink, deleteLink, requireLink } from '../services/links.ts';
 import { createPart, deletePart, requirePart, splitPartsIntoTickets, updatePart } from '../services/parts.ts';
 import { unwatchTicket, watchTicket } from '../services/notifications.ts';
 import { publishTicketChange } from '../services/tickets.ts';
+import { ticketLinks } from '../services/ticketLinks.ts';
 
 export function ticketsRouter(ctx: AppContext): Router {
   const router = express.Router();
@@ -27,6 +28,14 @@ export function ticketsRouter(ctx: AppContext): Router {
     const ticketId = idParam(req.params.id);
     const { ticket } = ticketAccess(currentUser(res), ticketId);
     res.json({ ticket: getTicketDTO(ctx.db, ticketId), key: ticketKeyOf(ctx.db, ticket) });
+  });
+
+  /** Ce qui cite le ticket, et ce qu'il cite (mentions). */
+  router.get('/tickets/:id/links', (req, res) => {
+    const ticketId = idParam(req.params.id);
+    const user = currentUser(res);
+    ticketAccess(user, ticketId);
+    res.json(ticketLinks(ctx, user, ticketId));
   });
 
   router.get('/tickets/:id/preview', (req, res) => {

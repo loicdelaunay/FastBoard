@@ -16,6 +16,7 @@ import { ticketKey } from '@/utils/tickets';
 import AiButton from '@/components/ai/AiButton.vue';
 import TicketCreateDialog from './TicketCreateDialog.vue';
 import TicketDetail from './TicketDetail.vue';
+import TicketLinksBar from './TicketLinksBar.vue';
 
 import { t } from '@/i18n';
 const route = useRoute();
@@ -114,6 +115,10 @@ function onDeleted(): void {
       <p>{{ $t('Ce ticket n\'existe pas ou a été supprimé.') }}</p>
       <Button :label="$t('Fermer')" severity="secondary" @click="close" />
     </div>
+    <!-- En bas à droite, comme dans la documentation : rétroliens et liens du ticket. -->
+    <template v-if="ticket" #footer>
+      <TicketLinksBar :ticket-id="ticket.id" :stamp="ticket.updatedAt" />
+    </template>
   </Dialog>
 
   <TicketCreateDialog />

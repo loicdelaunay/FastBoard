@@ -54,6 +54,7 @@ import BoardChart from './BoardChart.vue';
 import BoardChartDialog from './BoardChartDialog.vue';
 import BoardDrawioDialog from './BoardDrawioDialog.vue';
 import BoardExactText from './BoardExactText.vue';
+import BoardFindBar from './BoardFindBar.vue';
 import { bodyStyle, connectorHeadStyle, connectorLineStyle, exactBox, flipTransform, imageFit, imageTransform, localRotation, lookColor, worldRotation } from './editor/look';
 import BoardExportDialog from './BoardExportDialog.vue';
 import BoardFastCard from './BoardFastCard.vue';
@@ -2632,6 +2633,7 @@ onMounted(() => {
   });
   if (root.value) observer.observe(root.value);
   document.addEventListener('paste', onPaste);
+  window.addEventListener('keydown', onWindowFind);
   root.value?.focus({ preventScroll: true });
 });
 
@@ -2640,6 +2642,7 @@ onBeforeUnmount(() => {
   barObserver?.disconnect();
   cancelAnimationFrame(wheelHover);
   document.removeEventListener('paste', onPaste);
+  window.removeEventListener('keydown', onWindowFind);
   props.session.awareness.off('change', readPeers);
   window.clearTimeout(viewTimer);
   window.clearTimeout(pointerTimer);
@@ -2748,6 +2751,61 @@ const zoomOut = () => zoomAt(view.zoom / 1.2, { x: size.width / 2, y: size.heigh
 // --- Export en image -----------------------------------------------------------------------------------------------------
 
 /** Cadres des éléments ajoutés ou modifiés par la version de l'historique affichée. */
+// --- Chercher et remplacer (Ctrl F, Ctrl H) ---------------------------------------------------------------------------
+const findOpen = ref(false);
+const findReplace = ref(false);
+const findBar = ref<InstanceType<typeof BoardFindBar> | null>(null);
+const findMarked = ref<{ ids: string[]; current: string | null }>({ ids: [], current: null });
+
+function openFind(replace: boolean): void {
+  findReplace.value = replace && editable.value;
+  if (findOpen.value) findBar.value?.focusQuery(findReplace.value);
+  findOpen.value = true;
+}
+
+function closeFind(): void {
+  findOpen.value = false;
+  findMarked.value = { ids: [], current: null };
+  root.value?.focus({ preventScroll: true });
+}
+
+/** Cadre un résultat : au centre, en gardant le zoom s'il y tient et reste lisible. */
+function centerOn(id: string): void {
+  const element = index.value.get(id);
+  const bounds = element ? boundsOf([element], index.value) : null;
+  if (!bounds) return;
+  const fits = bounds.w * view.zoom < size.width * 0.85 && bounds.h * view.zoom < size.height * 0.85;
+  if (!fits || view.zoom < 0.45) view.zoom = Math.min(1.25, Math.max(MIN_ZOOM, Math.min((size.width * 0.7) / Math.max(bounds.w, 1), (size.height * 0.7) / Math.max(bounds.h, 1), 1)));
+  view.x = size.width / 2 - (bounds.x + bounds.w / 2) * view.zoom;
+  view.y = size.height / 2 - (bounds.y + bounds.h / 2) * view.zoom;
+}
+
+function applyReplacements(patches: Map<string, Record<string, unknown>>): void {
+  if (!editable.value) return;
+  model.stopCapturing();
+  model.updateMany(patches);
+  model.stopCapturing();
+}
+
+const findMarks = computed(() =>
+  findMarked.value.ids.flatMap((id) => {
+    const element = index.value.get(id);
+    const bounds = element ? boundsOf([element], index.value) : null;
+    return bounds ? [{ id, bounds, current: id === findMarked.value.current }] : [];
+  }),
+);
+
+/** Ctrl F partout sur la page du tableau (pas seulement quand il a le focus) : sa recherche plutôt que celle du navigateur. */
+function onWindowFind(event: KeyboardEvent): void {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+  const key = event.key.toLowerCase();
+  if (key !== 'f' && key !== 'h') return;
+  // Une fenêtre ouverte (dialogue) garde la recherche du navigateur.
+  if (document.querySelector('.p-dialog-mask')) return;
+  event.preventDefault();
+  openFind(key === 'h');
+}
+
 const changeMarks = computed(() => {
   const changes = props.changes;
   if (!changes) return [];
@@ -3080,6 +3138,19 @@ defineExpose({ fit, openImport, openDrawio, openExportImage });
 
         </g>
 
+        <!-- Recherche (Ctrl F) : les éléments trouvés, celui du résultat choisi plus marqué -->
+        <rect
+          v-for="mark in findMarks"
+          :key="`f${mark.id}`"
+          class="find-mark"
+          :class="{ current: mark.current }"
+          :x="mark.bounds.x - 5 / view.zoom"
+          :y="mark.bounds.y - 5 / view.zoom"
+          :width="mark.bounds.w + 10 / view.zoom"
+          :height="mark.bounds.h + 10 / view.zoom"
+          :rx="7 / view.zoom"
+          :stroke-width="(mark.current ? 3 : 2) / view.zoom"
+        />
         <!-- Historique : ce que la version affichée ajoute (vert) ou modifie (orange) -->
         <rect
           v-for="mark in changeMarks"
@@ -3292,6 +3363,7 @@ defineExpose({ fit, openImport, openDrawio, openExportImage });
       <FollowPill class="follow-banner board-ui" :name="followed.name" :color="followed.color" @stop="follow = null" />
     </template>
 
+    <BoardFindBar v-if="findOpen" ref="findBar" :elements="elements" :editable="editable" :with-replace="findReplace" @marks="(ids, current) => (findMarked = { ids, current })" @focus="centerOn" @patch="applyReplacements" @close="closeFind" />
     <div class="zoom board-ui">
       <button v-tooltip.top="$t('Annuler (Ctrl Z)')" type="button" :disabled="!model.canUndo.value || !editable" :aria-label="$t('Annuler')" @click="model.undo()"><i class="pi pi-undo"></i></button>
       <button v-tooltip.top="$t('Rétablir (Ctrl Y)')" type="button" :disabled="!model.canRedo.value || !editable" :aria-label="$t('Rétablir')" @click="model.redo()"><i class="pi pi-refresh"></i></button>
@@ -3580,6 +3652,15 @@ defineExpose({ fit, openImport, openDrawio, openExportImage });
 .change-mark {
   fill: none;
   pointer-events: none;
+}
+.find-mark {
+  fill: rgb(250 204 21 / 0.12);
+  stroke: #eab308;
+  pointer-events: none;
+}
+.find-mark.current {
+  fill: rgb(99 102 241 / 0.1);
+  stroke: var(--fb-accent);
 }
 .change-mark.added {
   stroke: #16a34a;

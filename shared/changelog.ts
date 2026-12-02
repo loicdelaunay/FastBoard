@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.52.0';
+export const APP_VERSION = '2.53.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,14 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.53.0',
+    date: '2026-12-02',
+    changes: [
+      { category: 'Nouveauté', text: 'Tickets : leurs rétroliens et leurs liens en bas à droite de la fenêtre, comme dans la documentation (notes, tickets et tableaux qui les citent, et ce qu’ils citent).' },
+      { category: 'Nouveauté', text: 'Tableaux blancs : Ctrl F cherche dans les textes du tableau (formes, post-it, liens, sections, tableaux…) et Ctrl H remplace, un résultat ou tous.' },
+    ],
+  },
   {
     version: '2.52.0',
     date: '2026-12-02',

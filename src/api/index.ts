@@ -472,6 +472,8 @@ export const api = {
   adminAddBoardIcon: (name: string, svg: string) => http<{ icon: BoardIconDTO }>('POST', '/admin/board-icons', { body: { name, svg } }),
   adminDeleteBoardIcon: (iconId: number) => http<{ ok: true }>('DELETE', `/admin/board-icons/${iconId}`),
   boardLinks: (nodeId: number) => http<BoardLinksDTO>('GET', `/boards/nodes/${nodeId}/links`),
+  /** Ce qui cite un ticket, et ce qu'il cite (mentions de sa description et de ses commentaires). */
+  ticketLinks: (ticketId: number) => http<BoardLinksDTO>('GET', `/tickets/${ticketId}/links`),
   boardPreviewUrl: (nodeId: number, width = 640, dark = false) => `/api/boards/nodes/${nodeId}/preview?width=${width}${dark ? '&theme=dark' : ''}`,
 
   docSpaces: () => http<{ spaces: DocSpaceDTO[] }>('GET', '/documentation/spaces'),
