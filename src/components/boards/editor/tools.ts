@@ -170,6 +170,7 @@ export const SHAPE_LABELS: Record<ShapeKind, string> = {
   hexagon: 'Hexagone',
   cylinder: 'Cylindre',
   triangle: 'Triangle',
+  callout: 'Bulle',
 };
 
 export const COLOR_LABELS: Record<BoardColor, string> = {

@@ -1,7 +1,7 @@
 import { computed, shallowRef } from 'vue';
 import * as Y from 'yjs';
 import { contains, layoutMind, mindRoot } from '@shared/boardGeometry';
-import { elementGroup, isPlaced, newElementId, shiftConnector, TEXT_SIZE_PX, withGroup, type BoardElement, type MindElement, type PlacedElement } from '@shared/boards';
+import { elementGroup, isPlaced, lookAfterPatch, newElementId, shiftConnector, TEXT_SIZE_PX, withGroup, type BoardElement, type MindElement, type PlacedElement } from '@shared/boards';
 import type { BoardSessionLike } from '@/realtime/boardSession';
 
 /** Origine des écritures faites ici : seules elles s'annulent avec Ctrl Z. */
@@ -100,6 +100,8 @@ export class BoardModel {
         if (!current) continue;
         // Une valeur `undefined` retire un réglage facultatif (épaisseur, animation…).
         const next: Record<string, unknown> = { ...current, ...patch };
+        // Ce qu'on vient de choisir (couleur, taille, texte…) l'emporte sur l'apparence exacte d'un diagramme importé.
+        if (current.look) next.look = lookAfterPatch(current.look, patch as Record<string, unknown>);
         for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
         this.session.elements.set(id, next as unknown as BoardElement);
       }

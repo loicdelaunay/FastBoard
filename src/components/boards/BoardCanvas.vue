@@ -53,6 +53,8 @@ import { pickImage } from '@/utils/image';
 import BoardChart from './BoardChart.vue';
 import BoardChartDialog from './BoardChartDialog.vue';
 import BoardDrawioDialog from './BoardDrawioDialog.vue';
+import BoardExactText from './BoardExactText.vue';
+import { bodyStyle, connectorHeadStyle, connectorLineStyle, exactBox, flipTransform, imageFit, imageTransform, localRotation, lookColor, worldRotation } from './editor/look';
 import BoardExportDialog from './BoardExportDialog.vue';
 import BoardFastCard from './BoardFastCard.vue';
 import BoardFastPicker from './BoardFastPicker.vue';
@@ -2961,11 +2963,11 @@ defineExpose({ fit, openImport, openDrawio, openExportImage });
               <template v-else>
                 <path
                   class="line"
-                  :class="{ scaled: stroke.line > 2, flowing: element.animation === 'flow' && !exporting }"
+                  :class="{ scaled: stroke.line > 2 || element.look?.width !== undefined, flowing: element.animation === 'flow' && !exporting }"
                   :d="stroke.d"
-                  :style="{ strokeWidth: stroke.line, strokeDasharray: (element.dashed || (element.animation === 'flow' && exporting)) && stroke.line > 2 ? `${stroke.line * 2.2} ${stroke.line * 1.8}` : element.animation === 'flow' && exporting ? '6 5' : undefined }"
+                  :style="{ strokeWidth: stroke.line, strokeDasharray: (element.dashed || (element.animation === 'flow' && exporting)) && stroke.line > 2 ? `${stroke.line * 2.2} ${stroke.line * 1.8}` : element.animation === 'flow' && exporting ? '6 5' : undefined, ...connectorLineStyle(element, stroke.line) }"
                 />
-                <polygon v-for="(head, at) in stroke.heads" :key="at" class="arrow-head" :points="head" />
+                <polygon v-for="(head, at) in stroke.heads" :key="at" class="arrow-head" :points="head" :style="connectorHeadStyle(element)" />
               </template>
               <!-- Animation : tirets qui défilent, points qui circulent, pulsation ou comète, dans un sens ou dans l'autre -->
               <g v-if="element.animation && !exporting" class="connector-anim" :class="`c-${element.animationColor ?? element.color}`">
@@ -2988,13 +2990,17 @@ defineExpose({ fit, openImport, openDrawio, openExportImage });
               </g>
             </template>
             <foreignObject v-if="element.label && editingId !== element.id" :x="geometry(element).mid.x - 90" :y="geometry(element).mid.y - 14" width="180" height="28">
-              <div class="connector-label"><span>{{ element.label }}</span></div>
+              <div class="connector-label" :style="element.look?.text ? { color: lookColor(element.look.text, 'text') } : undefined"><span>{{ element.label }}</span></div>
             </foreignObject>
           </g>
 
-          <g v-else-if="element.type === 'shape'" :data-id="element.id" class="el shape" :class="[`c-${element.color}`, `fill-${element.fill}`, { selected: outlined.has(element.id), hover: hoverId === element.id }]" :transform="`translate(${element.x},${element.y})`">
-            <path class="body" :d="shapePath(element.shape, element.w, element.h)" />
-            <foreignObject v-if="editingId !== element.id" :x="box(element).x" :y="box(element).y" :width="box(element).w" :height="box(element).h">
+          <g v-else-if="element.type === 'shape'" :data-id="element.id" class="el shape" :class="[`c-${element.color}`, `fill-${element.fill}`, { selected: outlined.has(element.id), hover: hoverId === element.id }]" :transform="`translate(${element.x},${element.y})${localRotation(element)}`">
+            <path class="body" :d="shapePath(element.shape, element.w, element.h, element.look)" :transform="flipTransform(element.w, element.h, element.look)" :style="element.look ? bodyStyle(element) : undefined" />
+            <!-- Apparence exacte (diagramme draw.io) : texte mis en forme, débordement visible comme dans draw.io -->
+            <foreignObject v-if="editingId !== element.id && element.look" class="exact-host" :x="exactBox(element).x" :y="exactBox(element).y" :width="exactBox(element).w" :height="exactBox(element).h">
+              <BoardExactText :element="element" />
+            </foreignObject>
+            <foreignObject v-else-if="editingId !== element.id" :x="box(element).x" :y="box(element).y" :width="box(element).w" :height="box(element).h">
               <div class="label" :class="`size-${element.size}`">{{ element.text }}</div>
             </foreignObject>
           </g>
@@ -3010,8 +3016,11 @@ defineExpose({ fit, openImport, openDrawio, openExportImage });
             </g>
           </g>
 
-          <g v-else-if="element.type === 'text'" :data-id="element.id" class="el text" :class="[`c-${element.color}`, { selected: outlined.has(element.id) }]">
-            <foreignObject v-if="editingId !== element.id" :x="element.x" :y="element.y" :width="element.w" :height="element.h">
+          <g v-else-if="element.type === 'text'" :data-id="element.id" class="el text" :class="[`c-${element.color}`, { selected: outlined.has(element.id) }]" :transform="worldRotation(element)">
+            <foreignObject v-if="editingId !== element.id && element.look" class="exact-host" :x="element.x + exactBox(element).x" :y="element.y + exactBox(element).y" :width="exactBox(element).w" :height="exactBox(element).h">
+              <BoardExactText :element="element" />
+            </foreignObject>
+            <foreignObject v-else-if="editingId !== element.id" :x="element.x" :y="element.y" :width="element.w" :height="element.h">
               <div class="free-text" :class="[`size-${element.size}`, `align-${element.align}`]">{{ element.text }}</div>
             </foreignObject>
             <rect v-else :x="element.x" :y="element.y" :width="element.w" :height="element.h" fill="transparent" />
@@ -3063,9 +3072,9 @@ defineExpose({ fit, openImport, openDrawio, openExportImage });
             <g v-if="editingId !== element.id || !MOCKUP_SPECS[element.kind].edit" class="mockup-body" v-html="mockupMarkup(element)"></g>
           </g>
 
-          <g v-else-if="element.type === 'image'" :data-id="element.id" class="el image" :class="{ selected: outlined.has(element.id) }">
+          <g v-else-if="element.type === 'image'" :data-id="element.id" class="el image" :class="{ selected: outlined.has(element.id), exact: element.look }" :transform="imageTransform(element)" :style="element.look?.opacity !== undefined ? { opacity: element.look.opacity } : undefined">
             <rect class="image-back" :x="element.x" :y="element.y" :width="element.w" :height="element.h" rx="4" />
-            <image :href="boardAssetUrl(element.asset)" :x="element.x" :y="element.y" :width="element.w" :height="element.h" preserveAspectRatio="xMidYMid meet" />
+            <image :href="boardAssetUrl(element.asset)" :x="element.x" :y="element.y" :width="element.w" :height="element.h" :preserveAspectRatio="imageFit(element)" />
           </g>
         </template>
 
@@ -3355,6 +3364,14 @@ defineExpose({ fit, openImport, openDrawio, openExportImage });
 /* Éléments */
 .el {
   cursor: default;
+}
+.exact-host {
+  overflow: visible;
+}
+/* Image d'un diagramme importé : pas de fond derrière (draw.io n'en met pas). */
+.image.exact .image-back {
+  fill: transparent;
+  stroke: none;
 }
 .shape .body {
   fill: var(--el-fill);

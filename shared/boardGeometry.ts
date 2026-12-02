@@ -1,4 +1,4 @@
-import type { BoardElement, ConnectorElement, ConnectorEnd, ConnectorJump, ConnectorWeight, MindElement, PlacedElement, ShapeKind, Side } from './boards.ts';
+import type { BoardElement, ConnectorElement, ConnectorEnd, ConnectorJump, ConnectorWeight, ElementLook, MindElement, PlacedElement, ShapeKind, Side } from './boards.ts';
 import { isPlaced } from './boards.ts';
 
 /** Géométrie des tableaux blancs, commune à l'éditeur et à l'aperçu rendu par le serveur. */
@@ -17,13 +17,30 @@ export interface Rect {
 
 const round = (value: number): number => Math.round(value * 10) / 10;
 
+/**
+ * Pointe d'une bulle : hauteur, début et sommet de la pointe (0 à 1 de la largeur), largeur de sa base — ceux de
+ * l'apparence exacte (diagramme draw.io), sinon une petite pointe en bas à gauche.
+ */
+export function calloutOf(w: number, h: number, look?: Pick<ElementLook, 'callout'>): { size: number; position: number; position2: number; base: number } {
+  const [size, position, position2, base] = look?.callout ?? [Math.min(24, h * 0.3), 0.18, 0.12, Math.min(24, w * 0.2)];
+  return { size: Math.max(0, Math.min(h, size)), position: Math.max(0, Math.min(1, position)), position2: Math.max(0, Math.min(1, position2)), base: Math.max(0, Math.min(w, base)) };
+}
+
 /** Contour d'une forme dans un rectangle w × h, en chemin SVG relatif à son coin. */
-export function shapePath(shape: ShapeKind, w: number, h: number): string {
+export function shapePath(shape: ShapeKind, w: number, h: number, look?: Pick<ElementLook, 'callout' | 'radius'>): string {
   switch (shape) {
     case 'rect':
       return `M0,0 H${w} V${h} H0 Z`;
+    case 'callout': {
+      // Comme draw.io : le rectangle, puis la pointe qui descend de sa base jusqu'au sommet.
+      const { size, position, position2, base } = calloutOf(w, h, look);
+      const dx = w * position;
+      const dx2 = w * position2;
+      const body = round(h - size);
+      return `M0,0 H${w} V${body} H${round(Math.min(w, dx + base))} L${round(dx2)},${h} L${round(Math.max(0, dx))},${body} H0 Z`;
+    }
     case 'rounded': {
-      const r = round(Math.min(14, h / 3, w / 3));
+      const r = round(look?.radius !== undefined ? Math.min(look.radius, h / 2, w / 2) : Math.min(14, h / 3, w / 3));
       return `M${r},0 H${w - r} A${r},${r} 0 0 1 ${w},${r} V${h - r} A${r},${r} 0 0 1 ${w - r},${h} H${r} A${r},${r} 0 0 1 0,${h - r} V${r} A${r},${r} 0 0 1 ${r},0 Z`;
     }
     case 'ellipse':
@@ -61,9 +78,27 @@ export function textBox(shape: ShapeKind, w: number, h: number): Rect {
       return { x: 0, y: Math.min(h * 0.15, 14) * 2, w, h: h - Math.min(h * 0.15, 14) * 3 };
     case 'ellipse':
       return { x: w * 0.12, y: h * 0.12, w: w * 0.76, h: h * 0.76 };
+    case 'callout':
+      return { x: 0, y: 0, w, h: h - calloutOf(w, h).size };
     default:
       return { x: 0, y: 0, w, h };
   }
+}
+
+/**
+ * Zone du texte d'un élément à l'apparence exacte (diagramme draw.io) : toute la forme, sans la pointe d'une bulle (en
+ * haut si la forme est retournée), moins ses marges.
+ */
+export function exactTextBox(shape: ShapeKind | null, w: number, h: number, look: ElementLook): Rect {
+  let top = 0;
+  let bottom = 0;
+  if (shape === 'callout') {
+    const { size } = calloutOf(w, h, look);
+    if (look.flipV) top = size;
+    else bottom = size;
+  }
+  const [padTop, padRight, padBottom, padLeft] = look.pad ?? [0, 0, 0, 0];
+  return { x: padLeft, y: top + padTop, w: Math.max(0, w - padLeft - padRight), h: Math.max(0, h - top - bottom - padTop - padBottom) };
 }
 
 export const center = (rect: Rect): Point => ({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 });
@@ -223,7 +258,9 @@ export function connectorGeometry(connector: ConnectorElement, index: ElementInd
       startAngle: Math.atan2(start.y - first[1].y, start.x - first[1].x),
     };
   }
-  const points = connector.route === 'elbow' ? (via.length ? elbowThrough(start, from.side, via, end, to.side) : elbow(start, from.side, end, to.side)) : [start, ...via, end];
+  const routed = connector.route === 'elbow' ? (via.length ? elbowThrough(start, from.side, via, end, to.side) : elbow(start, from.side, end, to.side)) : [start, ...via, end];
+  // Un lien de longueur nulle (départ et arrivée confondus) garde deux points : son tracé reste lisible.
+  const points = routed.length >= 2 ? routed : [start, end];
   const fixed = [0, points.length - 1];
   if (connector.route === 'elbow') {
     if (from.side && points.length > 2) fixed.push(1);
@@ -399,14 +436,19 @@ export interface ConnectorStroke {
  * les sauts d'un lien droit ou coudé qui en demande.
  */
 export function connectorStroke(connector: ConnectorElement, geometry: ConnectorGeometry, crossings?: Map<number, number[]>): ConnectorStroke {
-  const spec = CONNECTOR_WEIGHT_SPECS[connector.weight ?? 'm'];
-  const trim = spec.head * (spec.outline ? 0.92 : 0.75);
+  // Épaisseur exacte (diagramme draw.io) : pointe « classique » de draw.io, longue de 6 + l'épaisseur, encochée.
+  const exact = connector.look?.width;
+  const spec = exact !== undefined ? { line: Math.max(0.5, exact), head: 6 + exact, half: (6 + exact) / 2, outline: 0 } : CONNECTOR_WEIGHT_SPECS[connector.weight ?? 'm'];
+  const trim = spec.head * (spec.outline ? 0.92 : exact !== undefined ? 0.7 : 0.75);
   const heads: string[] = [];
   const head = (tip: Point, angle: number): string => {
     const cos = Math.cos(angle);
     const sin = Math.sin(angle);
     const base = { x: tip.x - cos * spec.head, y: tip.y - sin * spec.head };
-    return [tip, { x: base.x - sin * spec.half, y: base.y + cos * spec.half }, { x: base.x + sin * spec.half, y: base.y - cos * spec.half }].map((point) => `${round(point.x)},${round(point.y)}`).join(' ');
+    const notch = { x: tip.x - cos * spec.head * 0.75, y: tip.y - sin * spec.head * 0.75 };
+    const left = { x: base.x - sin * spec.half, y: base.y + cos * spec.half };
+    const right = { x: base.x + sin * spec.half, y: base.y - cos * spec.half };
+    return (exact !== undefined ? [tip, left, notch, right] : [tip, left, right]).map((point) => `${round(point.x)},${round(point.y)}`).join(' ');
   };
   if (connector.arrowEnd) heads.push(head(geometry.end, geometry.endAngle));
   if (connector.arrowStart) heads.push(head(geometry.start, geometry.startAngle));

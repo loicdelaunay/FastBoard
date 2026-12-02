@@ -606,6 +606,8 @@ const SHAPE_SYNTAX: Record<ShapeKind, readonly [string, string]> = {
   hexagon: ['{{', '}}'],
   cylinder: ['[(', ')]'],
   triangle: ['[', ']'],
+  // Mermaid n'a pas de bulle : un rectangle.
+  callout: ['[', ']'],
 };
 
 /** Texte entre guillemets : `"` en entité, retours à la ligne en `<br>` (jamais vide, Mermaid le refuserait). */

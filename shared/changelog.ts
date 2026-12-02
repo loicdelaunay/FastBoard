@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.50.0';
+export const APP_VERSION = '2.51.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,14 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.51.0',
+    date: '2026-12-02',
+    changes: [
+      { category: 'Correction', text: 'Import draw.io réparé : un diagramme contenant un lien réduit à un point faisait échouer tout l’import.' },
+      { category: 'Amélioration', text: 'Diagrammes draw.io importés à l’identique : couleurs exactes, épaisseurs et pointillés, bulles, rotations et miroirs, texte mis en forme (gras, tailles, couleurs, liens), alignements et ordre d’empilement ; le texte caché de draw.io n’apparaît plus.' },
+    ],
+  },
   {
     version: '2.50.0',
     date: '2026-11-30',

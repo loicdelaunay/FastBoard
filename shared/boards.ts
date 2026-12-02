@@ -180,7 +180,7 @@ export interface BoardLinksDTO {
 export const BOARD_COLORS = ['default', 'gray', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink'] as const;
 export type BoardColor = (typeof BOARD_COLORS)[number];
 
-export const SHAPE_KINDS = ['rect', 'rounded', 'ellipse', 'diamond', 'parallelogram', 'hexagon', 'cylinder', 'triangle'] as const;
+export const SHAPE_KINDS = ['rect', 'rounded', 'ellipse', 'diamond', 'parallelogram', 'hexagon', 'cylinder', 'triangle', 'callout'] as const;
 export type ShapeKind = (typeof SHAPE_KINDS)[number];
 
 /** Remplissage : plein, contour seul, ou ni l'un ni l'autre (texte seul). */
@@ -204,6 +204,79 @@ export interface TemplateLink {
   v: string;
 }
 
+/** Un morceau de texte enrichi : gras, italique, souligné, barré, couleur (`#rrggbb`), taille (px), police, lien. */
+export interface RichRun {
+  t: string;
+  b?: true;
+  i?: true;
+  u?: true;
+  s?: true;
+  c?: string;
+  z?: number;
+  f?: string;
+  href?: string;
+}
+
+/** Une ligne de texte enrichi, et son alignement (sinon celui de l'élément). */
+export interface RichLine {
+  a?: 'left' | 'center' | 'right';
+  r: RichRun[];
+}
+
+/**
+ * Apparence exacte d'un élément, prioritaire sur la palette (diagrammes importés de draw.io, pour un rendu identique).
+ * Couleurs en `#rrggbb`, `none` (aucune) ou `default` (fond, trait ou texte par défaut du thème) ; absentes : celles de
+ * la couleur de palette de l'élément. Modifier la couleur, la taille ou le texte d'un
+ * élément depuis le tableau retire la partie concernée.
+ */
+export interface ElementLook {
+  fill?: string;
+  stroke?: string;
+  /** Couleur du texte. */
+  text?: string;
+  /** Épaisseur du contour (px). */
+  width?: number;
+  /** Pointillés du contour (`stroke-dasharray`). */
+  dash?: string;
+  /** Rotation en degrés, autour du centre. */
+  rotate?: number;
+  /** Miroir horizontal ou vertical de la forme (le texte reste à l'endroit). */
+  flipH?: true;
+  flipV?: true;
+  opacity?: number;
+  /** Rayon des coins arrondis (px). */
+  radius?: number;
+  /** Bulle : hauteur de la pointe, début et sommet de la pointe (0 à 1 de la largeur), largeur de sa base. */
+  callout?: [number, number, number, number];
+  fontSize?: number;
+  font?: string;
+  bold?: true;
+  italic?: true;
+  underline?: true;
+  align?: 'left' | 'center' | 'right';
+  valign?: 'top' | 'middle' | 'bottom';
+  /** Marges intérieures du texte : haut, droite, bas, gauche (px). */
+  pad?: [number, number, number, number];
+  /** Le texte ne revient pas à la ligne tout seul. */
+  nowrap?: true;
+  /** Texte mis en forme ; `text` en garde la version brute (recherche, modification). */
+  rich?: RichLine[];
+  /** Image étirée à la taille de l'élément (sinon ses proportions sont gardées). */
+  stretch?: true;
+}
+
+/** Apparence exacte d'un lien (diagrammes importés). */
+export interface ConnectorLook {
+  stroke?: string;
+  width?: number;
+  dash?: string;
+  /** Couleur du libellé. */
+  text?: string;
+}
+
+/** Le texte brut d'un texte enrichi. */
+export const richPlainText = (lines: readonly RichLine[]): string => lines.map((line) => line.r.map((run) => run.t).join('')).join('\n');
+
 interface Placed {
   id: string;
   /** Ordre d'empilement : le plus grand est devant. */
@@ -216,6 +289,8 @@ interface Placed {
   tpl?: TemplateLink;
   /** Groupe : les éléments qui portent le même identifiant se sélectionnent et se déplacent ensemble. */
   group?: string;
+  /** Apparence exacte (diagramme importé) ; absente : celle de la palette et du thème. */
+  look?: ElementLook;
 }
 
 export interface ShapeElement extends Placed {
@@ -426,6 +501,7 @@ export interface ConnectorElement {
   locked?: boolean;
   tpl?: TemplateLink;
   group?: string;
+  look?: ConnectorLook;
 }
 
 export type PlacedElement = ShapeElement | TextElement | StickyElement | FrameElement | MindElement | PathElement | FastElement | TableElement | ChartElement | IconElement | ImageElement | MockupElement;
@@ -447,6 +523,47 @@ export const elementGroup = (element: BoardElement): string | null => (element.t
 export function withGroup<T extends BoardElement>(element: T, group: string | null): T {
   const { group: _group, ...rest } = element;
   return (group && element.type !== 'mind' ? { ...rest, group } : rest) as T;
+}
+
+/**
+ * Apparence exacte après une modification faite depuis le tableau : ce qu'on vient de choisir l'emporte. La couleur
+ * retire les couleurs exactes, le remplissage le fond et le contour, la taille du texte ses tailles, un nouveau texte sa
+ * mise en forme, l'alignement celui des lignes, une autre forme sa bulle et ses coins, l'épaisseur et les pointillés d'un
+ * lien les siens. `undefined` : plus rien d'exact (l'élément reprend la palette).
+ */
+export function lookAfterPatch(look: (ElementLook & ConnectorLook) | undefined, patch: Readonly<Record<string, unknown>>): (ElementLook & ConnectorLook) | undefined {
+  if (!look || 'look' in patch) return look;
+  const keys = new Set(Object.keys(patch));
+  const next: ElementLook & ConnectorLook = { ...look };
+  const runs = (change: (run: RichRun) => RichRun) => {
+    if (next.rich) next.rich = next.rich.map((line) => ({ ...line, r: line.r.map(change) }));
+  };
+  if (keys.has('color')) {
+    delete next.fill;
+    delete next.stroke;
+    delete next.text;
+    runs(({ c: _c, ...run }) => run);
+  }
+  if (keys.has('fill')) {
+    delete next.fill;
+    delete next.stroke;
+  }
+  if (keys.has('size')) {
+    delete next.fontSize;
+    runs(({ z: _z, ...run }) => run);
+  }
+  if (keys.has('text') || keys.has('label') || keys.has('title')) delete next.rich;
+  if (keys.has('align')) {
+    delete next.align;
+    if (next.rich) next.rich = next.rich.map(({ a: _a, ...line }) => line);
+  }
+  if (keys.has('shape')) {
+    delete next.callout;
+    delete next.radius;
+  }
+  if (keys.has('weight')) delete next.width;
+  if (keys.has('dashed')) delete next.dash;
+  return Object.keys(next).length ? next : undefined;
 }
 
 /** Un lien déplacé de (dx, dy) : ses extrémités libres et ses points de passage (les accroches suivent leurs formes). */

@@ -19,6 +19,10 @@ import {
   type BoardElement,
   type ConnectorAnimation,
   type ConnectorEnd,
+  type ConnectorLook,
+  type ElementLook,
+  type RichLine,
+  type RichRun,
   type ConnectorJump,
   type ConnectorWeight,
   type FastRefKind,
@@ -89,6 +93,98 @@ function groupId(value: unknown): { group: string } | Record<string, never> {
   return group ? { group } : {};
 }
 
+// --- Apparence exacte (diagrammes importés) ------------------------------------------------------------------------
+
+const HEX = /^#[0-9a-f]{6}$/i;
+/** Couleur exacte : `#rrggbb`, `default` (celle du thème), ou `none` (aucune) là où c'est permis. */
+const hex = (value: unknown, allowNone = true): string | undefined => (typeof value === 'string' && (HEX.test(value) || value === 'default' || (allowNone && value === 'none')) ? value.toLowerCase() : undefined);
+const ALIGNS = ['left', 'center', 'right'] as const;
+/** Police : lettres, chiffres, espaces, virgules et tirets seulement (aucune autre syntaxe CSS). */
+const font = (value: unknown): string | undefined => (typeof value === 'string' && /^[\w ,.-]{1,80}$/.test(value) ? value : undefined);
+/** Pointillés : des nombres séparés par des espaces. */
+const dash = (value: unknown): string | undefined => (typeof value === 'string' && /^\d+(?:\.\d+)?(?: \d+(?:\.\d+)?){1,7}$/.test(value) ? value : undefined);
+const safeLink = (value: unknown): string | undefined => (typeof value === 'string' && /^(https?:|mailto:)/i.test(value) && value.length <= 2000 ? value : undefined);
+const optional = <T>(key: string, value: T | undefined | false): Record<string, T> => (value === undefined || value === false ? {} : { [key]: value });
+
+/** Texte enrichi : 400 lignes, 200 morceaux par ligne au plus, dans la limite de longueur d'un texte. */
+function richLines(value: unknown): RichLine[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  let budget = BOARD_LIMITS.textMax;
+  const lines: RichLine[] = [];
+  for (const rawLine of value.slice(0, 400)) {
+    if (!rawLine || typeof rawLine !== 'object') continue;
+    const line = rawLine as Raw;
+    const runs: RichRun[] = [];
+    for (const rawRun of Array.isArray(line.r) ? line.r.slice(0, 200) : []) {
+      if (!rawRun || typeof rawRun !== 'object' || budget <= 0) continue;
+      const run = rawRun as Raw;
+      const t = text(run.t, budget);
+      if (!t) continue;
+      budget -= t.length;
+      runs.push({
+        t,
+        ...optional('b', run.b === true ? (true as const) : undefined),
+        ...optional('i', run.i === true ? (true as const) : undefined),
+        ...optional('u', run.u === true ? (true as const) : undefined),
+        ...optional('s', run.s === true ? (true as const) : undefined),
+        ...optional('c', typeof run.c === 'string' && HEX.test(run.c) ? run.c.toLowerCase() : undefined),
+        ...optional('z', typeof run.z === 'number' && Number.isFinite(run.z) ? num(run.z, 12, 1, 200) : undefined),
+        ...optional('f', font(run.f)),
+        ...optional('href', safeLink(run.href)),
+      });
+    }
+    lines.push({ ...(ALIGNS.includes(line.a as (typeof ALIGNS)[number]) ? { a: line.a as RichLine['a'] } : {}), r: runs });
+  }
+  return lines.length ? lines : undefined;
+}
+
+/** Apparence exacte d'un élément posé ; absente si rien n'est lisible. */
+function elementLook(value: unknown): { look: ElementLook } | Record<string, never> {
+  if (!value || typeof value !== 'object') return {};
+  const raw = value as Raw;
+  const numberIn = (key: string, min: number, max: number) => (typeof raw[key] === 'number' && Number.isFinite(raw[key]) ? num(raw[key], 0, min, max) : undefined);
+  const pad = Array.isArray(raw.pad) && raw.pad.length === 4 && raw.pad.every((side) => typeof side === 'number' && Number.isFinite(side)) ? (raw.pad.map((side) => num(side, 0, -500, 500)) as [number, number, number, number]) : undefined;
+  const callout = Array.isArray(raw.callout) && raw.callout.length === 4 && raw.callout.every((part) => typeof part === 'number' && Number.isFinite(part)) ? ([num(raw.callout[0], 30, 0, 20_000), num(raw.callout[1], 0.5, 0, 1), num(raw.callout[2], 0.5, 0, 1), num(raw.callout[3], 20, 0, 20_000)] as [number, number, number, number]) : undefined;
+  const look: ElementLook = {
+    ...optional('fill', hex(raw.fill)),
+    ...optional('stroke', hex(raw.stroke)),
+    ...optional('text', hex(raw.text, false)),
+    ...optional('width', numberIn('width', 0, 50)),
+    ...optional('dash', dash(raw.dash)),
+    ...optional('rotate', numberIn('rotate', -360, 360)),
+    ...optional('flipH', raw.flipH === true ? (true as const) : undefined),
+    ...optional('flipV', raw.flipV === true ? (true as const) : undefined),
+    ...optional('opacity', numberIn('opacity', 0, 1)),
+    ...optional('radius', numberIn('radius', 0, 10_000)),
+    ...optional('callout', callout),
+    ...optional('fontSize', numberIn('fontSize', 1, 200)),
+    ...optional('font', font(raw.font)),
+    ...optional('bold', raw.bold === true ? (true as const) : undefined),
+    ...optional('italic', raw.italic === true ? (true as const) : undefined),
+    ...optional('underline', raw.underline === true ? (true as const) : undefined),
+    ...optional('align', ALIGNS.includes(raw.align as (typeof ALIGNS)[number]) ? (raw.align as ElementLook['align']) : undefined),
+    ...optional('valign', raw.valign === 'top' || raw.valign === 'middle' || raw.valign === 'bottom' ? raw.valign : undefined),
+    ...optional('pad', pad),
+    ...optional('nowrap', raw.nowrap === true ? (true as const) : undefined),
+    ...optional('rich', richLines(raw.rich)),
+    ...optional('stretch', raw.stretch === true ? (true as const) : undefined),
+  };
+  return Object.keys(look).length ? { look } : {};
+}
+
+/** Apparence exacte d'un lien ; absente si rien n'est lisible. */
+function connectorLook(value: unknown): { look: ConnectorLook } | Record<string, never> {
+  if (!value || typeof value !== 'object') return {};
+  const raw = value as Raw;
+  const look: ConnectorLook = {
+    ...optional('stroke', hex(raw.stroke)),
+    ...optional('width', typeof raw.width === 'number' && Number.isFinite(raw.width) ? num(raw.width, 1, 0, 50) : undefined),
+    ...optional('dash', dash(raw.dash)),
+    ...optional('text', hex(raw.text, false)),
+  };
+  return Object.keys(look).length ? { look } : {};
+}
+
 /** `lucide:nom` ou `custom:12`. */
 const ICON_ID = /^(lucide:[a-z0-9-]{1,80}|custom:\d{1,9})$/;
 /** Clé d'une image d'espace. */
@@ -127,9 +223,10 @@ export function sanitizeElement(value: unknown): BoardElement | null {
           }
         : {}),
       ...flags,
+      ...connectorLook(raw.look),
     };
   }
-  const box = { id, z, x: num(raw.x, 0), y: num(raw.y, 0), w: num(raw.w, 160, 4, 20_000), h: num(raw.h, 80, 4, 20_000), ...flags };
+  const box = { id, z, x: num(raw.x, 0), y: num(raw.y, 0), w: num(raw.w, 160, 4, 20_000), h: num(raw.h, 80, 4, 20_000), ...flags, ...elementLook(raw.look) };
   switch (raw.type) {
     case 'shape':
       return { ...box, type: 'shape', shape: pick(raw.shape, SHAPE_KINDS, 'rect'), text: text(raw.text), color: color(raw.color), fill: pick(raw.fill, FILL_STYLES, 'solid'), size: pick(raw.size, TEXT_SIZES, 'm') };

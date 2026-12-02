@@ -1,7 +1,7 @@
 import { mockupSvg } from './boardMockup.ts';
-import { boundsOf, connectorGeometry, connectorStroke, crossingsOf, mindLink, shapePath, textBox, type Rect } from './boardGeometry.ts';
+import { boundsOf, connectorGeometry, connectorStroke, crossingsOf, exactTextBox, mindLink, shapePath, textBox, type Rect } from './boardGeometry.ts';
 import { iconMarkup, libraryIcon } from './boardIcons.ts';
-import { TEXT_SIZE_PX, type BoardColor, type BoardElement, type MindElement } from './boards.ts';
+import { TEXT_SIZE_PX, type BoardColor, type BoardElement, type ElementLook, type MindElement, type RichLine } from './boards.ts';
 
 /**
  * Aperçu d'un tableau en SVG, fait d'éléments simples (formes, textes, traits) : montré au survol d'une mention et en
@@ -69,12 +69,32 @@ export function wrapText(text: string, width: number, fontSize: number, maxLines
   return lines;
 }
 
-function textBlock(text: string, box: Rect, fontSize: number, fill: string, align: 'left' | 'center' | 'right' = 'center', valign: 'top' | 'middle' = 'middle'): string {
+/**
+ * Couleur d'une apparence exacte (diagramme importé) : `#rrggbb` gardé, `none`, `default` (celle du thème, `theme`),
+ * sinon `fallback` (la palette).
+ */
+function exactColor(value: string | undefined, theme: string, fallback: string): string {
+  if (value === undefined) return fallback;
+  if (value === 'default') return theme;
+  if (value === 'none') return 'none';
+  return /^#[0-9a-f]{6}$/i.test(value) ? value : fallback;
+}
+
+/** Couleur du texte d'un élément à l'apparence exacte : celle de sa première ligne colorée, sinon la sienne. */
+const richColor = (rich: readonly RichLine[] | undefined): string | undefined => rich?.flatMap((line) => line.r).find((run) => run.c)?.c;
+
+/** Rotation et miroirs d'une apparence exacte, autour du centre de l'élément (coordonnées du tableau). */
+function lookTransform(element: { x: number; y: number; w: number; h: number }, look: ElementLook | undefined): string {
+  if (!look?.rotate) return '';
+  return ` transform="rotate(${n(look.rotate)} ${n(element.x + element.w / 2)} ${n(element.y + element.h / 2)})"`;
+}
+
+function textBlock(text: string, box: Rect, fontSize: number, fill: string, align: 'left' | 'center' | 'right' = 'center', valign: 'top' | 'middle' | 'bottom' = 'middle'): string {
   if (!text.trim()) return '';
   const lineHeight = fontSize * 1.3;
   const lines = wrapText(text, Math.max(10, box.w - 12), fontSize, Math.max(1, Math.floor((box.h - 6) / lineHeight)));
   const total = lines.length * lineHeight;
-  const top = valign === 'middle' ? box.y + (box.h - total) / 2 : box.y + 8;
+  const top = valign === 'middle' ? box.y + (box.h - total) / 2 : valign === 'bottom' ? box.y + box.h - total - 4 : box.y + 8;
   const x = align === 'center' ? box.x + box.w / 2 : align === 'left' ? box.x + 8 : box.x + box.w - 8;
   const anchor = align === 'center' ? 'middle' : align === 'left' ? 'start' : 'end';
   return `<text x="${n(x)}" font-size="${fontSize}" fill="${fill}" text-anchor="${anchor}">${lines
@@ -117,11 +137,21 @@ export function boardPreviewSvg(elements: readonly BoardElement[], options: Prev
       }
       case 'shape': {
         const color = palette[element.color];
-        const fill = element.fill === 'solid' ? color.fill : element.fill === 'outline' ? s.surface : 'none';
-        const stroke = element.fill === 'none' ? 'none' : color.stroke;
-        parts.push(`<path transform="translate(${n(element.x)},${n(element.y)})" d="${shapePath(element.shape, element.w, element.h)}" fill="${fill}" stroke="${stroke}" stroke-width="1.6"/>`);
-        const box = textBox(element.shape, element.w, element.h);
-        parts.push(textBlock(element.text, { x: element.x + box.x, y: element.y + box.y, w: box.w, h: box.h }, TEXT_SIZE_PX[element.size], color.text));
+        const look = element.look;
+        const fill = exactColor(look?.fill, s.surface, element.fill === 'solid' ? color.fill : element.fill === 'outline' ? s.surface : 'none');
+        const stroke = exactColor(look?.stroke, s.ink, element.fill === 'none' ? 'none' : color.stroke);
+        const flip = look?.flipH || look?.flipV ? ` translate(${look.flipH ? n(element.w) : 0},${look.flipV ? n(element.h) : 0}) scale(${look.flipH ? -1 : 1},${look.flipV ? -1 : 1})` : '';
+        const dash = look?.dash ? ` stroke-dasharray="${escape(look.dash)}"` : '';
+        parts.push(`<g${lookTransform(element, look)}><path transform="translate(${n(element.x)},${n(element.y)})${flip}" d="${shapePath(element.shape, element.w, element.h, look)}" fill="${fill}" stroke="${stroke}" stroke-width="${n(look?.width ?? 1.6)}"${dash}/>`);
+        if (look) {
+          const box = exactTextBox(element.shape, element.w, element.h, look);
+          const ink = exactColor(richColor(look.rich) ?? look.text, s.ink, color.text);
+          parts.push(textBlock(element.text, { x: element.x + box.x, y: element.y + box.y, w: box.w, h: box.h }, look.fontSize ?? TEXT_SIZE_PX[element.size], ink, look.align ?? 'center', look.valign ?? 'middle'));
+        } else {
+          const box = textBox(element.shape, element.w, element.h);
+          parts.push(textBlock(element.text, { x: element.x + box.x, y: element.y + box.y, w: box.w, h: box.h }, TEXT_SIZE_PX[element.size], color.text));
+        }
+        parts.push('</g>');
         break;
       }
       case 'sticky': {
@@ -130,9 +160,13 @@ export function boardPreviewSvg(elements: readonly BoardElement[], options: Prev
         parts.push(textBlock(element.text, element, 15, '#1f2937', 'left', 'top'));
         break;
       }
-      case 'text':
-        parts.push(textBlock(element.text, element, TEXT_SIZE_PX[element.size], palette[element.color].text, element.align, 'top'));
+      case 'text': {
+        const look = element.look;
+        const ink = exactColor(richColor(look?.rich) ?? look?.text, s.ink, palette[element.color].text);
+        const box = look ? exactTextBox(null, element.w, element.h, look) : { x: 0, y: 0, w: element.w, h: element.h };
+        parts.push(`<g${lookTransform(element, look)}>${textBlock(element.text, { x: element.x + box.x, y: element.y + box.y, w: box.w, h: box.h }, look?.fontSize ?? TEXT_SIZE_PX[element.size], ink, look?.align ?? element.align, look?.valign ?? 'top')}</g>`);
         break;
+      }
       case 'mind': {
         const parent = element.parent ? minds.get(element.parent) : undefined;
         const color = palette[element.color];
@@ -193,7 +227,7 @@ export function boardPreviewSvg(elements: readonly BoardElement[], options: Prev
       case 'image': {
         const data = options.image?.(element.asset);
         if (data) {
-          parts.push(`<image x="${n(element.x)}" y="${n(element.y)}" width="${n(element.w)}" height="${n(element.h)}" href="${escape(data)}" preserveAspectRatio="xMidYMid meet"/>`);
+          parts.push(`<image x="${n(element.x)}" y="${n(element.y)}" width="${n(element.w)}" height="${n(element.h)}" href="${escape(data)}" preserveAspectRatio="${element.look?.stretch ? 'none' : 'xMidYMid meet'}"${lookTransform(element, element.look)}/>`);
         } else {
           parts.push(`<rect x="${n(element.x)}" y="${n(element.y)}" width="${n(element.w)}" height="${n(element.h)}" rx="6" fill="${s.surface}" stroke="${s.grid}"/>`);
           parts.push(textBlock(element.name, element, 12, s.muted));
@@ -216,7 +250,7 @@ export function boardPreviewSvg(elements: readonly BoardElement[], options: Prev
       }
       case 'connector': {
         const geometry = connectorGeometry(element, index);
-        const stroke = palette[element.color].stroke;
+        const stroke = exactColor(element.look?.stroke, s.ink, palette[element.color].stroke);
         const below = element.jump ? sorted.filter((other) => other.type === 'connector' && other.z < element.z).map((other) => connectorGeometry(other as typeof element, index).line) : [];
         const drawn = connectorStroke(element, geometry, below.length ? crossingsOf(geometry.line, below) : undefined);
         if (drawn.outline) {
@@ -228,7 +262,7 @@ export function boardPreviewSvg(elements: readonly BoardElement[], options: Prev
           for (const head of drawn.heads) parts.push(`<polygon points="${head}" fill="${fill}"/>`);
         } else {
           // Un lien animé en tirets s'affiche en pointillés dans l'aperçu (une image fixe).
-          const dash = element.dashed || element.animation === 'flow' ? ` stroke-dasharray="${drawn.line > 2 ? `${n(drawn.line * 2.2)} ${n(drawn.line * 1.8)}` : '6 5'}"` : '';
+          const dash = element.look?.dash ? ` stroke-dasharray="${escape(element.look.dash)}"` : element.dashed || element.animation === 'flow' ? ` stroke-dasharray="${drawn.line > 2 ? `${n(drawn.line * 2.2)} ${n(drawn.line * 1.8)}` : '6 5'}"` : '';
           parts.push(`<path d="${drawn.d}" fill="none" stroke="${stroke}" stroke-width="${n(drawn.line)}" stroke-linejoin="round"${dash}/>`);
           for (const head of drawn.heads) parts.push(`<polygon class="arrow" points="${head}" fill="${stroke}"/>`);
         }
