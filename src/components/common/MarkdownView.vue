@@ -283,6 +283,14 @@ function onClick(event: MouseEvent): void {
   border-top: 1px solid var(--md-hr, var(--fb-border));
   margin: 1rem 0;
 }
+.markdown .md-video {
+  display: block;
+  max-width: 100%;
+  max-height: 60vh;
+  margin: 0.4rem 0 0.6rem;
+  border-radius: 8px;
+  background: #000;
+}
 .markdown img {
   max-width: 100%;
   border-radius: 6px;

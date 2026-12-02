@@ -1,3 +1,5 @@
+import { attachmentIdOf } from '@shared/attachmentMarkdown';
+import { isVideoName } from '@shared/attachments';
 import { DOC_COMMENT_LIMITS, findQuote, type DocCommentDTO, type DocQuote } from '@shared/docComments';
 import { ref } from 'vue';
 import { findHeading, imageSize, resolveDocLink } from '@shared/docLinks';
@@ -129,10 +131,56 @@ function finishProperties(box: HTMLElement): void {
   }
 }
 
+/** Lecteur vidéo d'une pièce jointe (le lien garde le téléchargement). */
+function videoPlayer(src: string, name: string): HTMLVideoElement {
+  const video = document.createElement('video');
+  video.className = 'md-video';
+  video.controls = true;
+  video.preload = 'metadata';
+  video.src = src;
+  video.title = name;
+  video.setAttribute('playsinline', '');
+  return video;
+}
+
+/**
+ * Vidéos : une pièce jointe vidéo liée dans le texte (`[démo.mp4](…)`, celle d'un ticket comme celle d'un espace) ou
+ * intégrée (`![[démo.mp4]]`) s'affiche dans un lecteur, à sa place.
+ */
+function finishVideos(box: HTMLElement, context: DocRenderContext): void {
+  for (const image of box.querySelectorAll<HTMLImageElement>('img:not(.md-board-preview)')) {
+    const source = image.getAttribute('src') ?? '';
+    let name = source;
+    try {
+      name = decodeURI(source);
+    } catch {
+      // Adresse mal encodée : prise telle quelle.
+    }
+    if (!isVideoName(name.split(/[?#]/)[0]!)) continue;
+    const node = context.external ? null : resolveDocLink(context.nodes, context.notePath, source);
+    const src = node ? `/api/documentation/nodes/${node.id}/raw?v=${encodeURIComponent(node.updatedAt)}` : attachmentIdOf(source) !== null ? source : null;
+    if (src) image.replaceWith(videoPlayer(src, docBaseName(name)));
+  }
+  for (const link of box.querySelectorAll<HTMLAnchorElement>('a')) {
+    const target = link.getAttribute('href') ?? '';
+    const label = link.textContent ?? '';
+    // Pièce jointe d'un ticket : son nom (le texte du lien) dit si c'est une vidéo.
+    const attachment = attachmentIdOf(target);
+    if (attachment !== null && isVideoName(label)) {
+      link.after(videoPlayer(`/api/attachments/${attachment}/download`, label));
+      continue;
+    }
+    if (context.external || /^(https?:|mailto:|#)/i.test(target) || link.classList.contains('md-mention')) continue;
+    const node = resolveDocLink(context.nodes, context.notePath, target);
+    if (node?.kind === 'file' && isVideoName(node.path)) link.after(videoPlayer(`/api/documentation/nodes/${node.id}/raw?v=${encodeURIComponent(node.updatedAt)}`, docBaseName(node.path)));
+  }
+}
+
 /** Remplace les adresses d'images, repère les liens vers d'autres fichiers de l'espace et surligne les commentaires. */
 export function finishDocHtml(html: string, context: DocRenderContext, comments: readonly DocCommentDTO[] = []): string {
   const box = document.createElement('div');
   box.innerHTML = html;
+  finishVideos(box, context);
   // L'aperçu d'un tableau blanc n'est pas un fichier de l'espace.
   for (const image of box.querySelectorAll<HTMLImageElement>('img:not(.md-board-preview)')) {
     const source = image.getAttribute('src') ?? '';

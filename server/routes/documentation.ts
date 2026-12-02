@@ -1,5 +1,5 @@
 import express, { type Response, type Router } from 'express';
-import { isInlineImage, sniffImageMime } from '../../shared/attachments.ts';
+import { byteRange, isInlineImage, isVideoName, sniffImageMime, sniffVideoMime } from '../../shared/attachments.ts';
 import { FILE_NAME_HEADER } from '../../shared/constants.ts';
 import { docBaseName, DOC_DEFAULT_ATTACHMENT_FOLDER, DOC_DEFAULT_IMAGE_FOLDER, DOC_LIMITS, docRoleAtLeast, isDocPdf, type DocRole } from '../../shared/docs.ts';
 import { getSite, removeSite, saveSite } from '../docs/sites.ts';
@@ -151,17 +151,34 @@ export function documentationRouter(ctx: AppContext): Router {
    * Pièce jointe : téléchargée, jamais interprétée par le navigateur. Seul un PDF s'ouvre dans la page (`inline`), sans
    * politique `sandbox` : le lecteur de PDF du navigateur refuse de s'ouvrir dans un document isolé.
    */
-  const sendAttachment = (res: Response, node: NodeRow, inline: boolean, versioned: boolean): void => {
+  const sendAttachment = (res: Response, node: NodeRow, inline: boolean, versioned: boolean, rangeHeader?: string): void => {
     const data = readBytes(ctx, node);
     if (!data) throw notFound('Fichier introuvable.');
     const pdf = isDocPdf(node.path) && data.subarray(0, 5).toString('latin1') === '%PDF-';
     const shown = inline && pdf;
-    res.setHeader('Content-Type', pdf ? 'application/pdf' : 'application/octet-stream');
-    res.setHeader('Content-Length', String(data.length));
+    // Une vraie vidéo (reconnue à ses premiers octets) garde son type, pour le lecteur des notes.
+    const video = isVideoName(node.path) ? sniffVideoMime(data.subarray(0, 16)) : null;
+    const range = byteRange(rangeHeader, data.length);
+    if (range === 'invalid') {
+      res.status(416).setHeader('Content-Range', `bytes */${data.length}`);
+      res.end();
+      return;
+    }
+    res.setHeader('Content-Type', pdf ? 'application/pdf' : (video ?? 'application/octet-stream'));
+    res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Content-Disposition', contentDisposition(docBaseName(node.path), shown));
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (!shown) res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
     res.setHeader('Cache-Control', versioned ? 'private, max-age=31536000, immutable' : 'private, max-age=300');
+    if (range) {
+      // Le lecteur vidéo avance dans le fichier : seulement la plage demandée.
+      res.status(206);
+      res.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${data.length}`);
+      res.setHeader('Content-Length', String(range.end - range.start + 1));
+      res.send(data.subarray(range.start, range.end + 1));
+      return;
+    }
+    res.setHeader('Content-Length', String(data.length));
     res.send(data);
   };
   const activeNote = (res: Response, nodeId: number, minimum: DocRole = 'reader'): NodeRow => {
@@ -352,7 +369,7 @@ export function documentationRouter(ctx: AppContext): Router {
   router.get('/documentation/nodes/:id/raw', (req, res) => {
     const { node } = nodeAccess(res, idParam(req.params.id));
     if (node.kind === 'file' && !node.deleted_at) {
-      sendAttachment(res, node, req.query.inline === '1', typeof req.query.v === 'string' && req.query.v !== '');
+      sendAttachment(res, node, req.query.inline === '1', typeof req.query.v === 'string' && req.query.v !== '', req.headers.range);
       return;
     }
     if (node.kind !== 'image' || node.deleted_at) throw notFound('Image introuvable.');

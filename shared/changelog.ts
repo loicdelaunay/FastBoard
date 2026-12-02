@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.51.0';
+export const APP_VERSION = '2.52.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,15 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.52.0',
+    date: '2026-12-02',
+    changes: [
+      { category: 'Nouveauté', text: 'Aperçu des vidéos : une vidéo jointe à un ticket (description, commentaires) ou à une note s’affiche dans un lecteur, et on peut avancer dedans.' },
+      { category: 'Amélioration', text: 'Fenêtre d’un ticket : bouton « Copier l’identifiant » à côté de « Copier le lien ».' },
+      { category: 'Correction', text: 'Onglets de la documentation sans barre de défilement verticale, et kanban qui revient complètement à gauche (plus de rebond).' },
+    ],
+  },
   {
     version: '2.51.0',
     date: '2026-12-02',

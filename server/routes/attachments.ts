@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import express, { type Router } from 'express';
-import { isInlineImage } from '../../shared/attachments.ts';
+import { byteRange, isInlineImage, sniffVideoMime } from '../../shared/attachments.ts';
 import { FILE_NAME_HEADER } from '../../shared/constants.ts';
 import type { AppContext } from '../context.ts';
 import { HttpError, notFound } from '../http/errors.ts';
@@ -126,16 +126,38 @@ export function attachmentsRouter(ctx: AppContext): Router {
     if (!fs.existsSync(file)) {
       throw notFound('Le fichier est introuvable sur le serveur.');
     }
-    // Seules les images raster vérifiées s'affichent dans la page ; tout le reste est téléchargé, isolé du site.
+    // Seules les images raster vérifiées s'affichent dans la page ; tout le reste est téléchargé, isolé du site. Une vraie
+    // vidéo (reconnue à ses premiers octets) garde son type, pour le lecteur des descriptions et commentaires.
     const inline = req.query.inline === '1' && isInlineImage(row.mime);
-    res.setHeader('Content-Type', row.mime);
-    res.setHeader('Content-Length', String(row.size));
+    const size = fs.statSync(file).size;
+    const head = Buffer.alloc(16);
+    const handle = fs.openSync(file, 'r');
+    try {
+      fs.readSync(handle, head, 0, 16, 0);
+    } finally {
+      fs.closeSync(handle);
+    }
+    const video = sniffVideoMime(head);
+    // Une plage d'octets (lecteur vidéo qui avance dans le fichier) : réponse partielle.
+    const range = byteRange(req.headers.range, size);
+    if (range === 'invalid') {
+      res.status(416).setHeader('Content-Range', `bytes */${size}`);
+      res.end();
+      return;
+    }
+    res.setHeader('Content-Type', video ?? row.mime);
+    res.setHeader('Accept-Ranges', 'bytes');
     res.setHeader('Content-Disposition', contentDisposition(row.name, inline));
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
     res.setHeader('Cache-Control', 'private, max-age=3600');
+    if (range) {
+      res.status(206);
+      res.setHeader('Content-Range', `bytes ${range.start}-${range.end}/${size}`);
+      res.setHeader('Content-Length', String(range.end - range.start + 1));
+    } else res.setHeader('Content-Length', String(size));
     try {
-      await pipeline(fs.createReadStream(file), res);
+      await pipeline(fs.createReadStream(file, range ? { start: range.start, end: range.end } : {}), res);
     } catch {
       // Le client a interrompu le téléchargement : rien à faire.
     }

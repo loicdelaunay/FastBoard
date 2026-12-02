@@ -17,6 +17,45 @@ export function sniffImageMime(head: Uint8Array): (typeof INLINE_IMAGE_MIMES)[nu
   return null;
 }
 
+/** Extensions des vidéos que le navigateur sait lire (lecteur dans les notes, descriptions et commentaires). */
+export const VIDEO_EXTENSION = /\.(mp4|m4v|webm|ogv|mov)$/i;
+
+/** Une vidéo d'après son nom de fichier. */
+export const isVideoName = (name: string): boolean => VIDEO_EXTENSION.test(name.trim());
+
+/**
+ * Type réel d'une vidéo d'après ses premiers octets (MP4 / QuickTime `ftyp`, WebM, Ogg), ou `null` : seule une vraie
+ * vidéo est servie comme telle, le reste reste un fichier à télécharger.
+ */
+export function sniffVideoMime(head: Uint8Array): 'video/mp4' | 'video/quicktime' | 'video/webm' | 'video/ogg' | null {
+  const ascii = (from: number, to: number): string => String.fromCharCode(...head.subarray(from, to));
+  if (head.length >= 12 && ascii(4, 8) === 'ftyp') return ascii(8, 10) === 'qt' ? 'video/quicktime' : 'video/mp4';
+  if (head.length >= 4 && head[0] === 0x1a && head[1] === 0x45 && head[2] === 0xdf && head[3] === 0xa3) return 'video/webm';
+  if (head.length >= 4 && ascii(0, 4) === 'OggS') return 'video/ogg';
+  return null;
+}
+
+/**
+ * Plage d'octets demandée (`Range: bytes=début-fin`, une seule plage) pour un fichier de `size` octets : `null` sans
+ * demande (fichier entier), `invalid` si elle est hors du fichier (réponse 416).
+ */
+export function byteRange(header: string | undefined, size: number): { start: number; end: number } | null | 'invalid' {
+  if (!header) return null;
+  const match = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
+  if (!match || (!match[1] && !match[2])) return null;
+  let start: number;
+  let end: number;
+  if (!match[1]) {
+    // `bytes=-500` : les 500 derniers octets.
+    start = Math.max(0, size - Number(match[2]));
+    end = size - 1;
+  } else {
+    start = Number(match[1]);
+    end = match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
+  }
+  return start > end || start >= size ? 'invalid' : { start, end };
+}
+
 /** Nettoie un nom de fichier fourni par le client (chemin, caractères de contrôle, longueur). */
 export function sanitizeFileName(raw: string, max: number): string {
   // eslint-disable-next-line no-control-regex

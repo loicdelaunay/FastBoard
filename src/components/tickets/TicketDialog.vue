@@ -101,6 +101,7 @@ function onDeleted(): void {
         <span v-if="viewers.length" class="viewers muted small">
           <UserAvatarGroup :users="viewers" size="small" :max="4" /> {{ $t('consulte ce ticket|consultent ce ticket', { n: viewers.length }) }} </span>
         <Button v-if="ticket" v-tooltip.bottom="$t('Copier le lien')" icon="pi pi-link" text rounded severity="secondary" size="small" :aria-label="$t('Copier le lien du ticket')" @click="actions.copyLink(ticket.id)" />
+        <Button v-if="ticket" v-tooltip.bottom="$t('Copier l’identifiant')" icon="pi pi-hashtag" text rounded severity="secondary" size="small" :aria-label="$t('Copier l’identifiant du ticket')" data-test="copy-key" @click="actions.copyKey(ticket)" />
         <Button v-if="ticket && canDelete" v-tooltip.bottom="$t('Supprimer le ticket')" icon="pi pi-trash" text rounded severity="danger" size="small" :aria-label="$t('Supprimer le ticket')" @click="actions.confirmDelete(ticket, onDeleted)" />
         <!-- Même bouton (cerveau) que dans l'en-tête de l'application, juste à gauche d'agrandir / fermer. -->
         <AiButton v-if="ticket && aiAvailable" class="ai-toggle" />

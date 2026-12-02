@@ -132,6 +132,9 @@ const doneCounts = computed(() => ({ hidden: layout.value.hidden, revealed: layo
   overflow-x: auto;
   overflow-y: hidden;
   scroll-snap-type: x proximity;
+  /* Les colonnes s'aimantent en tenant compte de la marge : tout à gauche, c'est la première colonne avec sa marge
+     (sans cela l'aimant ramenait à 1 rem du bord et on ne revenait jamais complètement à gauche). */
+  scroll-padding-inline: 1rem;
 }
 .board > :deep(.column) {
   scroll-snap-align: start;

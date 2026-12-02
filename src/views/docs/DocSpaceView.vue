@@ -1797,9 +1797,12 @@ const recent = computed(() =>
   gap: 0.15rem;
   min-height: 2.35rem;
   padding: 0.3rem 0.5rem 0;
-  border-bottom: 1px solid var(--fb-border);
+  /* Le trait du bas est une ombre intérieure : l'onglet actif le recouvre sans dépasser de la barre (qui ne défile donc
+     jamais en hauteur). */
+  box-shadow: inset 0 -1px 0 var(--fb-border);
   background: var(--fb-panel-alt);
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: thin;
 }
 .tab {
@@ -1825,7 +1828,6 @@ const recent = computed(() =>
 }
 .tab.active {
   position: relative;
-  bottom: -1px;
   border-color: var(--fb-border);
   background: var(--fb-bg);
   color: var(--fb-text);
