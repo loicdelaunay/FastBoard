@@ -3,9 +3,10 @@ import type { FavoriteKind } from '../../shared/home.ts';
 import type { AppContext } from '../context.ts';
 import { badRequest } from '../http/errors.ts';
 import { currentUser } from '../http/middleware.ts';
-import { activityQuerySchema, favoriteKindSchema, homeLayoutSchema } from '../http/schemas.ts';
+import { activityQuerySchema, favoriteKindSchema, graphQuerySchema, homeLayoutSchema } from '../http/schemas.ts';
 import { idParam, parse } from '../http/validate.ts';
 import { listPersonalActivities } from '../services/activity.ts';
+import { buildGraph } from '../services/graph.ts';
 import { homeFor, listFavorites, setFavorite, setHomeLayout } from '../services/home.ts';
 import { personalBoard, personalProjectIds } from '../services/personalBoard.ts';
 
@@ -17,6 +18,12 @@ export function homeRouter(ctx: AppContext): Router {
     if (!parsed.success) throw badRequest('Type d’espace inconnu : docs, boards ou project.');
     return parsed.data as FavoriteKind;
   };
+
+  // Vue en graphe : graphe local d'une note, d'un ticket ou d'un tableau, ou graphe d'un espace ou d'un projet.
+  router.get('/graph', (req, res) => {
+    const query = parse(graphQuerySchema, req.query);
+    res.json({ graph: buildGraph(ctx, currentUser(res), query.scope, query.id, query.depth) });
+  });
 
   router.get('/me/home', (_req, res) => {
     res.json({ home: homeFor(ctx, currentUser(res)) });

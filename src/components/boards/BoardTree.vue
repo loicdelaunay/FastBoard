@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { graphMenuItem } from '@/composables/useGraphView';
 import { computed, ref } from 'vue';
 import Button from 'primevue/button';
 import ContextMenu from 'primevue/contextmenu';
@@ -197,6 +198,8 @@ function openMenu(event: MouseEvent, node: BoardNodeDTO | null): void {
   const target = node?.kind === 'folder' ? node.path : node ? parentOf(node.path) : folder.value;
   menuItems.value = [
     ...(node?.kind === 'board' ? [{ label: t('Ouvrir'), icon: 'pi pi-objects-column', command: () => emit('open', node) }] : []),
+    node?.kind === 'board' ? graphMenuItem('board', node.id, node.path.split('/').pop() ?? '') : graphMenuItem('boardSpace', props.spaceId),
+    ...(props.editable ? [{ separator: true }] : []),
     ...(props.editable
       ? [
           { label: t('Nouveau tableau'), icon: 'pi pi-plus', command: () => emit('create', 'board', target) },

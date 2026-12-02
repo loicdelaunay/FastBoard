@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { graphMenuItem } from '@/composables/useGraphView';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import Button from 'primevue/button';
@@ -59,6 +60,7 @@ const menuItems = computed<MenuItem[]>(() => {
     { label: `${target.key} — ${target.name}`, disabled: true, class: 'menu-title' },
     { separator: true },
     { label: t('Ouvrir'), icon: 'pi pi-external-link', command: () => void router.push(`/p/${target.id}`) },
+    graphMenuItem('project', target.id, target.name),
     {
       label: favorites.isFavorite('project', target.id) ? t('Retirer des favoris') : t('Ajouter aux favoris'),
       icon: favorites.isFavorite('project', target.id) ? 'pi pi-star-fill' : 'pi pi-star',

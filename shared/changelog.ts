@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.54.0';
+export const APP_VERSION = '2.55.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,16 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.55.0',
+    date: '2026-12-02',
+    changes: [
+      {
+        category: 'Nouveauté',
+        text: 'Vue en graphe, comme dans Obsidian : clic droit sur une note, un ticket, un tableau blanc ou un espace (documentation, tableaux, projet) → « Vue en graphe ». Les éléments et leurs liens (liens entre notes, mentions, Fast Elements, sous-tickets, dépendances) se dessinent et s’organisent seuls ; on zoome, on déplace, on filtre, on cherche, un clic ouvre l’élément et un clic droit recentre le graphe sur lui.',
+      },
+    ],
+  },
   {
     version: '2.54.0',
     date: '2026-12-02',

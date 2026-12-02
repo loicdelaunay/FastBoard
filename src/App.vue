@@ -13,6 +13,7 @@ import HoverPreviews from '@/components/layout/HoverPreviews.vue';
 import UpdatePrompt from '@/components/layout/UpdatePrompt.vue';
 import OfflineScreen from '@/components/layout/OfflineScreen.vue';
 import AiPanel from '@/components/ai/AiPanel.vue';
+import GraphDialog from '@/components/graph/GraphDialog.vue';
 import { useAppStore } from '@/stores/app';
 
 const auth = useAuthStore();
@@ -40,6 +41,7 @@ const shell = computed(() => auth.isAuthenticated && !route.meta.bare);
       <!-- La page dédiée de l'assistant affiche sa propre conversation : pas de panneau latéral en plus. -->
       <AiPanel v-if="app.info.ai && auth.can('ai.use') && route.name !== 'assistant'" />
       <HoverPreviews />
+      <GraphDialog />
     </template>
     <UpdatePrompt />
     <Toast position="bottom-right" :base-z-index="1250" />

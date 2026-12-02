@@ -57,6 +57,7 @@ import type { NotificationCategory, NotificationCounts } from '@shared/notificat
 import type { FavoriteKind, FavoriteSpaceDTO, HomeDTO } from '@shared/home';
 import type { HomeLayout } from '@shared/homeLayout';
 import type { ReactionDTO, ReactionTarget } from '@shared/reactions';
+import type { GraphDTO, GraphScope } from '@shared/graph';
 export interface TicketInput {
   title?: string;
   description?: string;
@@ -481,6 +482,8 @@ export const api = {
   boardLinks: (nodeId: number) => http<BoardLinksDTO>('GET', `/boards/nodes/${nodeId}/links`),
   /** Ce qui cite un ticket, et ce qu'il cite (mentions de sa description et de ses commentaires). */
   ticketLinks: (ticketId: number) => http<BoardLinksDTO>('GET', `/tickets/${ticketId}/links`),
+  /** Vue en graphe : graphe local d'un élément (jusqu'à `depth` pas) ou graphe d'un espace. */
+  graph: (scope: GraphScope, id: number, depth = 1) => http<{ graph: GraphDTO }>('GET', `/graph?scope=${scope}&id=${id}&depth=${depth}`),
   /** Réactions emoji d'un ticket, d'une note ou d'un tableau ; `toggleReaction` ajoute la sienne ou la retire. */
   reactions: (kind: ReactionTarget, id: number) => http<{ reactions: ReactionDTO[] }>('GET', reactionPath(kind, id)),
   toggleReaction: (kind: ReactionTarget, id: number, emoji: string) => http<{ reactions: ReactionDTO[] }>('PUT', reactionPath(kind, id), { body: { emoji } }),

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { graphMenuItem } from '@/composables/useGraphView';
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import Button from 'primevue/button';
@@ -66,6 +67,7 @@ const menuItems = computed<MenuItem[]>(() => {
   const owner = space.role === 'owner';
   return [
     { label: t('Ouvrir'), icon: 'pi pi-folder-open', command: () => open(space) },
+    graphMenuItem('docSpace', space.id, space.name),
     {
       label: spaceFavorites.isFavorite('docs', space.id) ? t('Retirer des favoris') : t('Ajouter aux favoris'),
       icon: spaceFavorites.isFavorite('docs', space.id) ? 'pi pi-star-fill' : 'pi pi-star',

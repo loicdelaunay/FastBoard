@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { graphMenuItem } from '@/composables/useGraphView';
 import { computed, nextTick, ref, watch } from 'vue';
 import ContextMenu from 'primevue/contextmenu';
 import type { MenuItem } from 'primevue/menuitem';
@@ -75,6 +76,7 @@ const items = computed<MenuItem[]>(() => {
     { label: t('Ouvrir'), icon: 'pi pi-external-link', command: () => openTicket(current.id) },
     { label: t('Copier le lien'), icon: 'pi pi-link', command: () => void actions.copyLink(current.id) },
     { label: t('Copier la clé'), icon: 'pi pi-hashtag', command: () => void actions.copyKey(current) },
+    graphMenuItem('ticket', current.id, `${key} ${current.title}`),
   ];
 
   const edits: MenuItem[] = [];

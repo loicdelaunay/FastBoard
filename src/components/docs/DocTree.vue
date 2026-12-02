@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { graphMenuItem } from '@/composables/useGraphView';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import Button from 'primevue/button';
 import ContextMenu from 'primevue/contextmenu';
@@ -418,8 +419,15 @@ const menuItems = computed<MenuItem[]>(() => {
         { separator: true },
       ]
     : [];
+  const graph: MenuItem[] =
+    node?.kind === 'markdown'
+      ? [graphMenuItem('doc', node.id, docTitle(node.path))]
+      : store.space && (!node || node.kind === 'folder')
+        ? [graphMenuItem('docSpace', store.space.id, store.space.name)]
+        : [];
   const about: MenuItem[] = node
     ? [
+        ...graph,
         { label: t('Infos'), icon: 'pi pi-info-circle', command: () => emit('info', node) },
         ...(props.editable ? [{ label: node.memo ? t('Modifier la note') : t('Ajouter une note'), icon: 'pi pi-comment', command: () => emit('memo', node) }] : []),
         { separator: true },
@@ -428,6 +436,7 @@ const menuItems = computed<MenuItem[]>(() => {
   return [
     ...opening,
     ...write,
+    ...(node ? [] : [...graph, { separator: true }]),
     ...about,
     { label: labels.out, icon: 'pi pi-download', command: () => emit('export', node) },
     ...(props.editable ? [{ label: labels.in, icon: node?.kind === 'image' ? 'pi pi-sync' : 'pi pi-upload', command: () => emit('import', node) }] : []),

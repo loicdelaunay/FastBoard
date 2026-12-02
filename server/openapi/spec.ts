@@ -606,6 +606,16 @@ const OPERATIONS: Operation[] = [
   // --- Accueil et espaces favoris -------------------------------------------------------------------------------------
   {
     method: 'get',
+    path: '/graph',
+    tag: 'Accueil',
+    summary: 'Vue en graphe',
+    description:
+      'Comme la vue en graphe d’Obsidian : notes, tickets et tableaux blancs (`nodes`) et leurs liens (`edges` : liens entre notes, mentions @, Fast Elements, dépendances, sous-tickets). Avec `scope=doc|ticket|board`, graphe local de l’élément jusqu’à `depth` pas ; avec `scope=docSpace|boardSpace|project`, tout l’espace, plus ce qui le relie à l’extérieur (`inScope: false`). Limité à ce que la personne peut voir.',
+    query: S.graphQuerySchema,
+    ok: obj({ graph: ref('Graph') }),
+  },
+  {
+    method: 'get',
     path: '/me/home',
     tag: 'Accueil',
     summary: 'Mon accueil',

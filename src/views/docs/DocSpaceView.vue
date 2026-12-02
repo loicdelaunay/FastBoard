@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { graphMenuItem } from '@/composables/useGraphView';
 import ReactionBar from '@/components/common/ReactionBar.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -1092,6 +1093,7 @@ const noteMenuItems = computed<MenuItem[]>(() => {
   }
   return [
     { label: t('Historique'), icon: 'pi pi-history', command: () => (historyOpen.value = true) },
+    ...(node.kind === 'markdown' ? [graphMenuItem('doc', node.id, docTitle(node.path))] : []),
     { label: t('Infos'), icon: 'pi pi-info-circle', command: () => showInfo(node, 'info') },
     ...(store.canEdit ? [{ label: node.memo ? t('Modifier la note') : t('Ajouter une note'), icon: 'pi pi-comment', command: () => showInfo(node, 'memo') }] : []),
     ...(store.canEdit && node.kind === 'markdown' ? [{ label: t('Enregistrer comme modèle'), icon: 'pi pi-clone', command: () => askSaveAsTemplate(node) }] : []),

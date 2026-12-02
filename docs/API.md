@@ -515,6 +515,15 @@ curl -s -X POST $FASTBOARD/api/tickets/12/comments -H "Authorization: Bearer $TO
   -d '{ "body": "Merci, je prépare le correctif.", "parentId": 87 }'
 ```
 
+### Vue en graphe (liens entre notes, tickets et tableaux)
+
+`GET /graph` rend les liens d'un coup, comme la vue en graphe d'Obsidian : `nodes` (notes `doc:12`, tickets `ticket:4`, tableaux `board:7`, avec leur espace ou projet) et `edges` (`link` entre notes, `mention` @, `embed` Fast Element, `dependency`, `parent` d'un sous-ticket). Avec `scope=doc|ticket|board`, c'est le graphe local de l'élément jusqu'à `depth` pas (1 à 3) ; avec `scope=docSpace|boardSpace|project`, tout l'espace, plus ce qui le relie à l'extérieur (`inScope: false`). Utile à un agent pour trouver d'un appel ce qui touche à un élément.
+
+```bash
+curl -s "$FASTBOARD/api/graph?scope=ticket&id=12&depth=2" -H "Authorization: Bearer $TOKEN"
+curl -s "$FASTBOARD/api/graph?scope=docSpace&id=3" -H "Authorization: Bearer $TOKEN"
+```
+
 ### Réagir d'un emoji
 
 Un ticket, une note de la documentation ou un tableau blanc reçoit des réactions emoji. `PUT` est une bascule : il pose l'emoji s'il n'y est pas encore pour vous, le retire sinon, et renvoie la liste à jour (`[{ "emoji": "👍", "userIds": [3, 7] }]`). Sur un ticket, il faut le droit de commenter (projet non archivé) ; sur une note ou un tableau, il suffit de pouvoir les lire. Au plus 20 emojis différents par élément ; du texte est refusé (400).

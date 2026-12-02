@@ -2,6 +2,7 @@
  * Tous les schémas de validation des requêtes. Ils servent à la fois à valider les routes et à générer
  * la documentation OpenAPI (`server/openapi`) : une seule source de vérité.
  */
+import { GRAPH_LIMITS, GRAPH_SCOPES } from '../../shared/graph.ts';
 import { AI_CONTEXT_KINDS, AI_LIMITS, RESERVED_REASONING_PARAMS } from '../../shared/ai.ts';
 import { parseRetentionRules } from '../../shared/backup.ts';
 import { BOARD_ICON_LIMITS, BOARD_LIMITS, BOARD_SHARE_AUDIENCES, BOARD_SHARE_LIMITS, BOARD_SHARE_ROLES } from '../../shared/boards.ts';
@@ -457,6 +458,12 @@ export const homeLayoutSchema = z.object({
     .object({ blocks: z.array(homeBlockSchema).max(HOME_LAYOUT_LIMITS.blocks) })
     .nullable()
     .describe('Les blocs, dans l’ordre ; `null` : revenir à la disposition par défaut.'),
+});
+
+export const graphQuerySchema = z.object({
+  scope: z.enum(GRAPH_SCOPES).describe('`doc`, `ticket`, `board` : graphe local de l’élément ; `docSpace`, `boardSpace`, `project` : graphe de l’espace.'),
+  id: z.coerce.number().int().positive().describe('Identifiant de l’élément ou de l’espace.'),
+  depth: z.coerce.number().int().min(1).max(GRAPH_LIMITS.maxDepth).default(1).describe('Graphe local : nombre de pas autour de l’élément.'),
 });
 
 export const activityQuerySchema = z.object({

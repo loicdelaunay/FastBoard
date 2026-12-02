@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { graphMenuItem } from '@/composables/useGraphView';
 import ReactionBar from '@/components/common/ReactionBar.vue';
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -358,7 +359,9 @@ function openCardMenu(event: MouseEvent, node: BoardNodeDTO): void {
   event.preventDefault();
   event.stopPropagation();
   cardMenuItems.value = [
-    ...(node.id !== boardId.value ? [{ label: t('Ouvrir'), icon: 'pi pi-objects-column', command: () => open(node) }, { separator: true }] : []),
+    ...(node.id !== boardId.value ? [{ label: t('Ouvrir'), icon: 'pi pi-objects-column', command: () => open(node) }] : []),
+    graphMenuItem('board', node.id, boardTitle(node.path)),
+    { separator: true },
     // Le tableau ouvert s'exporte en image (PNG, WebP, SVG, PDF) ou en Mermaid, même en lecture seule.
     ...(node.id === boardId.value ? [{ label: t('Exporter…'), icon: 'pi pi-image', command: () => canvas.value?.openExportImage() }, ...(store.canEdit ? [{ separator: true }] : [])] : []),
     ...(store.canEdit
