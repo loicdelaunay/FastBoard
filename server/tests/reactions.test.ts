@@ -124,6 +124,64 @@ describe('réactions emoji', () => {
     assert.deepEqual(summary((await bob.get(`/api/boards/nodes/${board}/reactions`)).body.reactions), [`👀:${ids.vera}`]);
   });
 
+  it('sur les commentaires des tickets et des notes, joints à chaque commentaire', async () => {
+    const project = (await bob.post('/api/projects', { name: 'Commentaires', key: 'CMT' })).body.project.id as number;
+    const ticket = (await bob.post(`/api/projects/${project}/tickets`, { title: 'Discussion' })).body.ticket.id as number;
+    await bob.post(`/api/projects/${project}/members`, { userId: ids.vera, roleId: ids.viewer });
+    const comment = (await bob.post(`/api/tickets/${ticket}/comments`, { body: 'Prêt pour la recette' })).body.comment.id as number;
+    const probe = await vera.connect();
+    probe.send({ t: 'subscribe', projectId: project });
+    await probe.waitFor((message) => message.t === 'subscribed');
+
+    assert.deepEqual(summary((await bob.request('PUT', `/api/comments/${comment}/reactions`, { emoji: '✅' })).body.reactions), [`✅:${ids.bob}`]);
+    const event = (await probe.waitFor((message) => message.t === 'event' && message.event.type === 'comment.updated')) as Extract<ServerMessage, { t: 'event' }>;
+    assert.deepEqual((event.event as { comment: { reactions: ReactionDTO[] } }).comment.reactions, [{ emoji: '✅', userIds: [ids.bob] }], 'diffusé avec le commentaire');
+    probe.close();
+    const listed = (await vera.get(`/api/tickets/${ticket}/comments`)).body.comments as Array<{ id: number; reactions: ReactionDTO[] }>;
+    assert.deepEqual(summary(listed.find((entry) => entry.id === comment)!.reactions), [`✅:${ids.bob}`]);
+    assert.equal((await vera.request('PUT', `/api/comments/${comment}/reactions`, { emoji: '👍' })).status, 403, 'un lecteur ne réagit pas');
+    assert.equal((await eve.get(`/api/comments/${comment}/reactions`)).status, 404, 'hors du projet');
+    // Un commentaire supprimé ne montre plus ses réactions et n'en prend plus.
+    assert.equal((await bob.del(`/api/comments/${comment}`)).status, 200);
+    assert.deepEqual((await bob.get(`/api/tickets/${ticket}/comments`)).body.comments[0].reactions, []);
+    assert.equal((await bob.request('PUT', `/api/comments/${comment}/reactions`, { emoji: '👍' })).status, 404);
+
+    const docSpace = (await bob.post('/api/documentation/spaces', { name: 'Relecture' })).body.space.id as number;
+    await bob.post(`/api/documentation/spaces/${docSpace}/members`, { userId: ids.vera, role: 'reader' });
+    const note = (await bob.post(`/api/documentation/spaces/${docSpace}/nodes`, { path: 'Spécification', content: 'Le passage à relire.' })).body.node.id as number;
+    const docComment = (await bob.post(`/api/documentation/nodes/${note}/comments`, { quote: 'passage', before: 'Le ', after: ' à relire', body: 'À préciser' })).body.comment.id as number;
+    const watcher = await bob.connect();
+    watcher.send({ t: 'docs.watch', spaceId: docSpace });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.deepEqual(summary((await vera.request('PUT', `/api/documentation/comments/${docComment}/reactions`, { emoji: '👀' })).body.reactions), [`👀:${ids.vera}`], 'un lecteur de la note réagit');
+    const pushed = (await watcher.waitFor((message) => message.t === 'docs.comments' && message.nodeId === note)) as Extract<ServerMessage, { t: 'docs.comments' }>;
+    assert.deepEqual(pushed.comments[0]!.reactions, [{ emoji: '👀', userIds: [ids.vera] }]);
+    watcher.close();
+    assert.deepEqual(summary((await bob.get(`/api/documentation/nodes/${note}/comments`)).body.comments[0].reactions), [`👀:${ids.vera}`]);
+    assert.equal((await eve.request('PUT', `/api/documentation/comments/${docComment}/reactions`, { emoji: '👀' })).status, 404, 'hors de l’espace');
+    // Le commentaire supprimé emporte ses réactions.
+    assert.equal((await bob.del(`/api/documentation/comments/${docComment}`)).status, 200);
+    assert.equal(app.running.ctx.db.get<{ count: number }>("SELECT COUNT(*) AS count FROM reactions WHERE target_kind = 'docComment' AND target_id = ?", docComment)!.count, 0);
+  });
+
+  it('migration 40 : les commentaires deviennent des cibles, les réactions existantes sont gardées', () => {
+    const db = new Db(':memory:');
+    migrate(db, 39);
+    db.run('PRAGMA foreign_keys = OFF');
+    db.run("INSERT INTO reactions (target_kind, target_id, user_id, emoji, created_at) VALUES ('ticket', 3, 1, '🎉', '2026-12-01T00:00:00.000Z')");
+    assert.throws(() => db.run("INSERT INTO reactions (target_kind, target_id, user_id, emoji, created_at) VALUES ('comment', 1, 1, '👍', '2026-12-01T00:00:00.000Z')"), 'refusé avant la 40');
+    migrate(db);
+    assert.equal(db.get<{ user_version: number }>('PRAGMA user_version')!.user_version, 40);
+    db.run("INSERT INTO reactions (target_kind, target_id, user_id, emoji, created_at) VALUES ('comment', 1, 1, '👍', '2026-12-01T00:00:01.000Z')");
+    db.run("INSERT INTO reactions (target_kind, target_id, user_id, emoji, created_at) VALUES ('docComment', 2, 1, '👀', '2026-12-01T00:00:02.000Z')");
+    assert.deepEqual(db.all<{ target_kind: string }>('SELECT target_kind FROM reactions ORDER BY created_at').map((row) => row.target_kind), ['ticket', 'comment', 'docComment']);
+    const triggers = db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'reactions_%' ORDER BY name").map((row) => row.name);
+    assert.deepEqual(triggers, ['reactions_board_gone', 'reactions_comment_gone', 'reactions_doc_comment_gone', 'reactions_doc_gone', 'reactions_ticket_gone']);
+    migrate(db);
+    assert.equal(db.get<{ count: number }>('SELECT COUNT(*) AS count FROM reactions')!.count, 3, 'rien de rejoué');
+    db.close();
+  });
+
   it('migration 39 : la table des réactions s’ajoute une seule fois', () => {
     const db = new Db(':memory:');
     migrate(db, 38);

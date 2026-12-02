@@ -8,6 +8,7 @@ import type { DocLinkNoteDTO, DocLinksDTO, DocLinkTicketDTO, DocNodeDTO } from '
 import type { UserSummaryDTO } from '@shared/types';
 import { api } from '@/api';
 import MarkdownView from '@/components/common/MarkdownView.vue';
+import ReactionBar from '@/components/common/ReactionBar.vue';
 import MentionTextarea from '@/components/common/MentionTextarea.vue';
 import UserAvatar from '@/components/common/UserAvatar.vue';
 import { useDocLinks } from '@/composables/useDocLinks';
@@ -228,6 +229,7 @@ function choose(thread: Thread): void {
               <Button v-if="canRemove(comment)" icon="pi pi-trash" text rounded size="small" severity="secondary" class="mini" :aria-label="$t('Supprimer')" @click="askRemove(comment)" />
             </header>
             <MarkdownView class="body" :text="comment.body" :resolver="resolver" :open-ticket-with="openTicket" />
+            <ReactionBar kind="docComment" :target-id="comment.id" :reactions="comment.reactions ?? []" :users="users" compact class="comment-reactions" @click.stop />
           </div>
           <form v-if="replying === thread.root.id" class="composer" @submit.prevent="submitReply(thread)">
             <MentionTextarea v-model="reply" :people="members" rows="2" fluid auto-resize autofocus :placeholder="$t('Votre réponse… @ pour mentionner')" :aria-label="$t('Votre réponse')" @keydown="onComposerKey($event, () => submitReply(thread))" />
@@ -405,6 +407,9 @@ button.quote:not(:disabled):hover {
   width: 1.5rem;
   height: 1.5rem;
   padding: 0;
+}
+.comment-reactions {
+  margin-top: 0.3rem;
 }
 .body {
   font-size: 0.86rem;

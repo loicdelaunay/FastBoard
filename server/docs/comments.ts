@@ -4,6 +4,7 @@ import type { Actor, AppContext } from '../context.ts';
 import { nowIso, type Db } from '../db/database.ts';
 import { badRequest, forbidden, notFound } from '../http/errors.ts';
 import { getAuthUser } from '../services/access.ts';
+import { reactionsOf } from '../services/reactionList.ts';
 import { mentionedUserIds, notifyDocMention } from '../services/notifications.ts';
 import { docRole, requireNode, type NodeRow } from './store.ts';
 
@@ -36,11 +37,18 @@ function toDTO(row: CommentRow): DocCommentDTO {
     resolvedAt: row.resolved_at,
     resolvedBy: row.resolved_by,
     createdAt: row.created_at,
+    reactions: [],
   };
 }
 
+/** Joint aux commentaires leurs réactions emoji. */
+function withReactions(db: Db, comments: DocCommentDTO[]): DocCommentDTO[] {
+  const reactions = reactionsOf(db, 'docComment', comments.map((comment) => comment.id));
+  return comments.map((comment) => ({ ...comment, reactions: reactions.get(comment.id) ?? [] }));
+}
+
 export function listComments(db: Db, nodeId: number): DocCommentDTO[] {
-  return db.all<CommentRow>('SELECT * FROM doc_comments WHERE node_id = ? ORDER BY id', nodeId).map(toDTO);
+  return withReactions(db, db.all<CommentRow>('SELECT * FROM doc_comments WHERE node_id = ? ORDER BY id', nodeId).map(toDTO));
 }
 
 function requireComment(db: Db, commentId: number): CommentRow {
@@ -91,7 +99,7 @@ export function resolveComment(ctx: AppContext, actor: Actor, commentId: number,
   if (row.parent_id !== null) throw badRequest('Seul le premier commentaire d’un fil se résout.');
   db.run('UPDATE doc_comments SET resolved_at = ?, resolved_by = ? WHERE id = ?', resolved ? nowIso() : null, resolved ? actor.userId : null, commentId);
   publish(ctx, requireNode(db, row.node_id));
-  return toDTO(requireComment(db, commentId));
+  return withReactions(db, [toDTO(requireComment(db, commentId))])[0]!;
 }
 
 /** Son auteur ou un propriétaire de l'espace ; les réponses partent avec le premier commentaire. */

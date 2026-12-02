@@ -3,6 +3,7 @@ import type { Actor, AppContext } from '../context.ts';
 import { nowIso, type Db } from '../db/database.ts';
 import { badRequest, forbidden, notFound } from '../http/errors.ts';
 import { logActivity } from './activity.ts';
+import { reactionsOf } from './reactionList.ts';
 import { toCommentDTO, type CommentRow } from './rows.ts';
 import { notifyActivity, queueMentions } from './notifications.ts';
 import { requireTicket, ticketKeyOf } from './tickets.ts';
@@ -12,14 +13,23 @@ function excerptOf(body: string): string {
   return flat.length > 160 ? flat.slice(0, 159) + '…' : flat;
 }
 
-function countComments(db: Db, ticketId: number): number {
-  return db.get<{ n: number }>('SELECT COUNT(*) AS n FROM ticket_comments WHERE ticket_id = ? AND deleted_at IS NULL', ticketId)?.n ?? 0;
+export function listComments(db: Db, ticketId: number): CommentDTO[] {
+  return withReactions(db, db.all<CommentRow>('SELECT * FROM ticket_comments WHERE ticket_id = ? ORDER BY id', ticketId).map(toCommentDTO));
 }
 
-export function listComments(db: Db, ticketId: number): CommentDTO[] {
-  return db
-    .all<CommentRow>('SELECT * FROM ticket_comments WHERE ticket_id = ? ORDER BY id', ticketId)
-    .map(toCommentDTO);
+/** Joint aux commentaires leurs réactions emoji (un commentaire supprimé n'en montre plus). */
+export function withReactions(db: Db, comments: CommentDTO[]): CommentDTO[] {
+  const reactions = reactionsOf(db, 'comment', comments.filter((comment) => !comment.deleted).map((comment) => comment.id));
+  return comments.map((comment) => ({ ...comment, reactions: reactions.get(comment.id) ?? [] }));
+}
+
+/** Un commentaire tel que l'interface le reçoit, réactions comprises. */
+export function commentDTO(db: Db, commentId: number): CommentDTO {
+  return withReactions(db, [toCommentDTO(requireComment(db, commentId))])[0]!;
+}
+
+export function countComments(db: Db, ticketId: number): number {
+  return db.get<{ n: number }>('SELECT COUNT(*) AS n FROM ticket_comments WHERE ticket_id = ? AND deleted_at IS NULL', ticketId)?.n ?? 0;
 }
 
 export function requireComment(db: Db, commentId: number): CommentRow {
@@ -78,7 +88,7 @@ export function updateComment(ctx: AppContext, actor: Actor, commentId: number, 
   }
   db.run('UPDATE ticket_comments SET body = ?, updated_at = ? WHERE id = ?', body, nowIso(), commentId);
   const ticket = requireTicket(db, row.ticket_id);
-  const comment = toCommentDTO(requireComment(db, commentId));
+  const comment = commentDTO(db, commentId);
   ctx.hub.publish(ticket.project_id, [{ type: 'comment.updated', comment, commentCount: countComments(db, row.ticket_id) }], actor);
   // Les personnes ajoutées en mention lors d'une modification sont prévenues (les autres l'ont déjà été).
   queueMentions(row.ticket_id, body, row.body);

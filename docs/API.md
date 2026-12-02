@@ -536,6 +536,8 @@ curl -s -X PUT $FASTBOARD/api/boards/nodes/9/reactions -H "Authorization: Bearer
 
 Les personnes qui regardent le projet reçoivent l'évènement `reactions.changed` ; celles qui regardent l'espace, `docs.reactions` ou `boards.reactions`.
 
+Les commentaires se réagissent de même : `PUT /comments/{id}/reactions` (commentaire d'un ticket, droit de commenter) et `PUT /documentation/comments/{id}/reactions` (commentaire d'une note, lecture suffit). Chaque commentaire porte ses `reactions` dans les listes (`GET /tickets/{id}/comments`, `GET /documentation/nodes/{id}/comments`), et ses changements arrivent par `comment.updated` ou `docs.comments`.
+
 ### Suivre l'activité du tableau
 
 ```bash

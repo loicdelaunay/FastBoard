@@ -40,10 +40,10 @@ describe('disposition de l’accueil', () => {
     const columns = (): string[] => db.all<{ name: string }>('PRAGMA table_info(users)').map((column) => column.name);
     assert.ok(!columns().includes('home_layout'));
     migrate(db);
-    assert.equal(db.get<{ user_version: number }>('PRAGMA user_version')!.user_version, 39);
+    assert.equal(db.get<{ user_version: number }>('PRAGMA user_version')!.user_version, 40);
     assert.ok(columns().includes('home_layout'));
     migrate(db);
-    assert.equal(db.get<{ user_version: number }>('PRAGMA user_version')!.user_version, 39);
+    assert.equal(db.get<{ user_version: number }>('PRAGMA user_version')!.user_version, 40);
     db.close();
   });
 

@@ -275,6 +275,8 @@ export interface CommentDTO {
   createdAt: string;
   updatedAt: string | null;
   deleted: boolean;
+  /** Réactions emoji (vide pour un commentaire supprimé). */
+  reactions: ReactionDTO[];
 }
 
 export interface NameRef {

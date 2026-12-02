@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { useConfirm } from 'primevue/useconfirm';
 import Button from 'primevue/button';
 import MarkdownEditor from '@/components/common/MarkdownEditor.vue';
+import ReactionBar from '@/components/common/ReactionBar.vue';
 import DocPreview from '@/components/docs/DocPreview.vue';
 import { useTicketImages } from '@/composables/useTicketImages';
 import type { CommentDTO } from '@shared/types';
@@ -36,6 +37,7 @@ const author = computed(() => (props.comment.userId ? project.usersById.get(prop
 const replies = computed(() => props.childrenByParent.get(props.comment.id) ?? []);
 const visibleReplies = computed(() => replies.value.filter((reply) => !isEmptyDeleted(reply)));
 const isMine = computed(() => props.comment.userId === auth.user?.id);
+const reactionUsers = computed(() => [...project.usersById.values()]);
 const canReply = computed(() => project.can('comment.create') && !project.archived && !props.comment.deleted);
 const canEdit = computed(() => isMine.value && project.can('comment.create') && !project.archived && !props.comment.deleted);
 const canDelete = computed(() => (isMine.value || project.can('comment.moderate')) && !project.archived && !props.comment.deleted);
@@ -107,6 +109,7 @@ function askDelete(): void {
       </div>
       <!-- Rendu de la documentation, comme la description du ticket (titres repliés retenus par commentaire). -->
       <DocPreview v-else class="body" :text="comment.body" :nodes="[]" note-path="" :users="[]" obsidian standalone :fold-key="`comment:${comment.id}`" />
+      <ReactionBar v-if="!comment.deleted && !editing" kind="comment" :target-id="comment.id" :reactions="comment.reactions ?? []" :users="reactionUsers" :can-react="canReply" compact class="comment-reactions" />
 
       <div v-if="!editing && (canReply || canEdit || canDelete)" class="actions">
         <button v-if="canReply" type="button" class="link" @click="replying = !replying"><i class="pi pi-reply"></i> {{ $t('Répondre') }}</button>
@@ -133,6 +136,9 @@ function askDelete(): void {
 </template>
 
 <style scoped>
+.comment-reactions {
+  margin-top: 0.35rem;
+}
 .comment {
   display: flex;
   gap: 0.7rem;

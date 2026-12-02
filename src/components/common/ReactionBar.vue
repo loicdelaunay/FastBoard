@@ -24,8 +24,10 @@ const props = withDefaults(
     canReact?: boolean;
     /** Plus serré, pour une barre d'état ou un en-tête. */
     compact?: boolean;
+    /** Réactions déjà connues (celles d'un commentaire, arrivées avec lui) : rien n'est demandé au serveur. */
+    reactions?: ReactionDTO[] | undefined;
   }>(),
-  { users: () => [], canReact: true, compact: false },
+  { users: () => [], canReact: true, compact: false, reactions: undefined },
 );
 
 const auth = useAuthStore();
@@ -36,6 +38,7 @@ const allowed = computed(() => props.canReact && !connection.offline);
 
 let loadedFor = '';
 async function load(): Promise<void> {
+  if (props.reactions !== undefined) return;
   const key = `${props.kind}:${props.targetId}`;
   loadedFor = key;
   try {
@@ -47,6 +50,14 @@ async function load(): Promise<void> {
   }
 }
 watch(() => `${props.kind}:${props.targetId}`, () => void load(), { immediate: true });
+// Réactions fournies : elles suivent celles de l'élément (mises à jour par le temps réel de la page).
+watch(
+  () => props.reactions,
+  (given) => {
+    if (given !== undefined) reactions.value = given;
+  },
+  { immediate: true },
+);
 
 function receive(kind: ReactionTarget, id: number, current: ReactionDTO[]): void {
   if (kind === props.kind && id === props.targetId) reactions.value = current;

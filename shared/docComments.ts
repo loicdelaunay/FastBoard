@@ -3,6 +3,8 @@
  * position) : l'ancre survit aux modifications autour d'elle, à un import, et vaut pour le texte source comme pour le rendu.
  */
 
+import type { ReactionDTO } from './reactions.ts';
+
 export interface DocQuote {
   /** Passage commenté, sans sa syntaxe Markdown. Vide pour une réponse. */
   quote: string;
@@ -21,6 +23,8 @@ export interface DocCommentDTO extends DocQuote {
   resolvedAt: string | null;
   resolvedBy: number | null;
   createdAt: string;
+  /** Réactions emoji. */
+  reactions: ReactionDTO[];
 }
 
 export const DOC_COMMENT_LIMITS = { body: 5_000, quote: 500, context: 80 };

@@ -482,6 +482,13 @@ export function documentationRouter(ctx: AppContext): Router {
     res.status(201).json({ comment: createComment(ctx, actorOf(req, res), node, parse(docCommentSchema, req.body)) });
   });
 
+  router.get('/documentation/comments/:id/reactions', (req, res) => {
+    res.json({ reactions: readReactions(ctx, currentUser(res), 'docComment', idParam(req.params.id)) });
+  });
+  router.put('/documentation/comments/:id/reactions', (req, res) => {
+    res.json({ reactions: toggleReaction(ctx, actorOf(req, res), currentUser(res), 'docComment', idParam(req.params.id), parse(reactionSchema, req.body).emoji) });
+  });
+
   router.patch('/documentation/comments/:id', (req, res) => {
     const commentId = idParam(req.params.id);
     nodeAccess(res, commentNode(ctx.db, commentId).id);

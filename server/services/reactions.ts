@@ -1,25 +1,22 @@
 import { isReactionEmoji, REACTION_LIMITS, type ReactionDTO, type ReactionTarget } from '../../shared/reactions.ts';
 import { requireBoard } from '../boards/store.ts';
 import type { Actor, AppContext } from '../context.ts';
-import { nowIso, type Db } from '../db/database.ts';
+import { nowIso } from '../db/database.ts';
 import { requireNode, requireSpace } from '../docs/store.ts';
 import { badRequest, HttpError, notFound } from '../http/errors.ts';
 import { requireProject, type AuthUser } from './access.ts';
+import { commentNode, listComments as listDocComments } from '../docs/comments.ts';
+import { commentDTO, countComments, requireComment } from './comments.ts';
 import { requireTicket } from './tickets.ts';
+import { listReactions } from './reactionList.ts';
+
+export { listReactions };
 
 /**
- * Réactions emoji d'un ticket, d'une note ou d'un tableau blanc. Les lire demande de voir l'élément ; réagir, de pouvoir
+ * Réactions emoji d'un ticket, d'une note, d'un tableau blanc ou d'un commentaire (d'un ticket ou d'une note). Les lire demande de voir l'élément ; réagir, de pouvoir
  * commenter un ticket (projet non archivé), ou de pouvoir lire la note ou le tableau. Chaque changement est diffusé à
  * qui regarde le projet ou l'espace.
  */
-
-/** Réactions d'un élément, regroupées par emoji, dans l'ordre de leur première apparition. */
-export function listReactions(db: Db, kind: ReactionTarget, id: number): ReactionDTO[] {
-  const rows = db.all<{ emoji: string; user_id: number }>('SELECT emoji, user_id FROM reactions WHERE target_kind = ? AND target_id = ? ORDER BY created_at, rowid', kind, id);
-  const byEmoji = new Map<string, number[]>();
-  for (const row of rows) byEmoji.set(row.emoji, [...(byEmoji.get(row.emoji) ?? []), row.user_id]);
-  return [...byEmoji].map(([emoji, userIds]) => ({ emoji, userIds }));
-}
 
 /** Vérifie l'accès à l'élément (lecture, ou réaction) et dit où diffuser un changement. */
 function access(ctx: AppContext, user: AuthUser, kind: ReactionTarget, id: number, actor: Actor | null): () => void {
@@ -29,6 +26,23 @@ function access(ctx: AppContext, user: AuthUser, kind: ReactionTarget, id: numbe
     const project = requireProject(ctx, user, ticket.project_id, write ? 'comment.create' : undefined);
     if (write && project.project.archived === 1) throw new HttpError(409, 'Ce projet est archivé : il est en lecture seule.', 'conflict');
     return () => ctx.hub.publish(ticket.project_id, [{ type: 'reactions.changed', ticketId: id, reactions: listReactions(ctx.db, 'ticket', id) }], actor ?? { userId: user.id, origin: null });
+  }
+  if (kind === 'comment') {
+    // Commentaire d'un ticket : mêmes droits que le ticket ; un commentaire supprimé ne prend plus de réaction.
+    const comment = requireComment(ctx.db, id);
+    if (comment.deleted_at !== null) throw notFound('Commentaire introuvable.');
+    const ticket = requireTicket(ctx.db, comment.ticket_id);
+    const project = requireProject(ctx, user, ticket.project_id, write ? 'comment.create' : undefined);
+    if (write && project.project.archived === 1) throw new HttpError(409, 'Ce projet est archivé : il est en lecture seule.', 'conflict');
+    return () =>
+      ctx.hub.publish(ticket.project_id, [{ type: 'comment.updated', comment: commentDTO(ctx.db, id), commentCount: countComments(ctx.db, ticket.id) }], actor ?? { userId: user.id, origin: null });
+  }
+  if (kind === 'docComment') {
+    // Commentaire d'une note : il suffit de pouvoir lire la note.
+    const node = commentNode(ctx.db, id);
+    requireSpace(ctx, user, node.space_id, 'reader');
+    if (node.deleted_at) throw notFound('Commentaire introuvable.');
+    return () => ctx.docRooms.publishComments(node.space_id, node.id, listDocComments(ctx.db, node.id));
   }
   if (kind === 'doc') {
     const node = requireNode(ctx.db, id);

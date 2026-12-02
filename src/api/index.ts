@@ -250,6 +250,8 @@ function activityQuery(filters: ActivityFilters): URLSearchParams {
 /** Adresse des réactions d'un élément. */
 function reactionPath(kind: ReactionTarget, id: number): string {
   if (kind === 'ticket') return `/tickets/${id}/reactions`;
+  if (kind === 'comment') return `/comments/${id}/reactions`;
+  if (kind === 'docComment') return `/documentation/comments/${id}/reactions`;
   return kind === 'doc' ? `/documentation/nodes/${id}/reactions` : `/boards/nodes/${id}/reactions`;
 }
 

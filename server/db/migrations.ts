@@ -1039,6 +1039,48 @@ const MIGRATIONS: ReadonlyArray<(db: Db) => void> = [
         END;
     `);
   },
+  // 40 — Réactions emoji aussi sur les commentaires des tickets (`comment`) et des notes (`docComment`) : la table est
+  // refaite pour élargir la liste des cibles, ses réactions recopiées. Elles partent avec leur commentaire.
+  (db) => {
+    db.exec(`
+      DROP TRIGGER IF EXISTS reactions_ticket_gone;
+      DROP TRIGGER IF EXISTS reactions_doc_gone;
+      DROP TRIGGER IF EXISTS reactions_board_gone;
+      CREATE TABLE reactions_v40 (
+        target_kind TEXT NOT NULL CHECK (target_kind IN ('ticket', 'doc', 'board', 'comment', 'docComment')),
+        target_id   INTEGER NOT NULL,
+        user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        emoji       TEXT NOT NULL,
+        created_at  TEXT NOT NULL,
+        PRIMARY KEY (target_kind, target_id, user_id, emoji)
+      );
+      INSERT INTO reactions_v40 (target_kind, target_id, user_id, emoji, created_at)
+        SELECT target_kind, target_id, user_id, emoji, created_at FROM reactions ORDER BY rowid;
+      DROP TABLE reactions;
+      ALTER TABLE reactions_v40 RENAME TO reactions;
+      CREATE INDEX IF NOT EXISTS idx_reactions_target ON reactions (target_kind, target_id, created_at);
+      CREATE TRIGGER reactions_ticket_gone AFTER DELETE ON tickets
+        BEGIN
+          DELETE FROM reactions WHERE target_kind = 'ticket' AND target_id = OLD.id;
+        END;
+      CREATE TRIGGER reactions_doc_gone AFTER DELETE ON doc_nodes
+        BEGIN
+          DELETE FROM reactions WHERE target_kind = 'doc' AND target_id = OLD.id;
+        END;
+      CREATE TRIGGER reactions_board_gone AFTER DELETE ON board_nodes
+        BEGIN
+          DELETE FROM reactions WHERE target_kind = 'board' AND target_id = OLD.id;
+        END;
+      CREATE TRIGGER reactions_comment_gone AFTER DELETE ON ticket_comments
+        BEGIN
+          DELETE FROM reactions WHERE target_kind = 'comment' AND target_id = OLD.id;
+        END;
+      CREATE TRIGGER reactions_doc_comment_gone AFTER DELETE ON doc_comments
+        BEGIN
+          DELETE FROM reactions WHERE target_kind = 'docComment' AND target_id = OLD.id;
+        END;
+    `);
+  },
 ];
 
 /** Ajoute des permissions aux rôles système existants (une seule fois : l'administrateur peut ensuite les retirer). */

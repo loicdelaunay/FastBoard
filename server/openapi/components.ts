@@ -447,6 +447,7 @@ export const componentSchemas: Record<string, Schema> = {
     resolvedAt: nullable(dateTime()),
     resolvedBy: nullable(int()),
     createdAt: dateTime(),
+    reactions: arr(ref('Reaction')),
   }),
   TicketPreview: obj({
     id: int(),
@@ -562,6 +563,7 @@ export const componentSchemas: Record<string, Schema> = {
     createdAt: dateTime(),
     updatedAt: nullable(dateTime()),
     deleted: bool(),
+    reactions: arr(ref('Reaction')),
   }),
   HistoryEntry: obj({
     id: int(),

@@ -46,10 +46,10 @@ describe('filtres : adresse et filtres enregistrés', () => {
     const db = new Db(':memory:');
     migrate(db, 35);
     migrate(db);
-    assert.equal(db.get<{ user_version: number }>('PRAGMA user_version')!.user_version, 39);
+    assert.equal(db.get<{ user_version: number }>('PRAGMA user_version')!.user_version, 40);
     assert.ok(db.get("SELECT 1 AS found FROM sqlite_master WHERE type = 'table' AND name = 'ticket_filters'"));
     migrate(db);
-    assert.equal(db.get<{ user_version: number }>('PRAGMA user_version')!.user_version, 39);
+    assert.equal(db.get<{ user_version: number }>('PRAGMA user_version')!.user_version, 40);
     db.close();
   });
 

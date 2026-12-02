@@ -173,6 +173,13 @@ export function ticketsRouter(ctx: AppContext): Router {
     res.status(201).json({ comment });
   });
 
+  router.get('/comments/:id/reactions', (req, res) => {
+    res.json({ reactions: readReactions(ctx, currentUser(res), 'comment', idParam(req.params.id)) });
+  });
+  router.put('/comments/:id/reactions', (req, res) => {
+    res.json({ reactions: toggleReaction(ctx, actorOf(req, res), currentUser(res), 'comment', idParam(req.params.id), parse(reactionSchema, req.body).emoji) });
+  });
+
   router.patch('/comments/:id', (req, res) => {
     const commentId = idParam(req.params.id);
     const row = requireComment(ctx.db, commentId);

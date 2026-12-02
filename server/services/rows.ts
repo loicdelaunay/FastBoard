@@ -245,6 +245,7 @@ export function toCommentDTO(row: CommentRow): CommentDTO {
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     deleted,
+    reactions: [],
   };
 }
 
