@@ -757,6 +757,9 @@ export const snapshotRestoreSchema = z.object({ name: z.string().trim().max(80).
 
 export const docRestoreSchema = z.object({ content: z.string().max(DOC_LIMITS.fileChars).optional().describe('Texte final, si l’on ne reprend qu’une partie de la version ; absent : la version entière.') });
 export const docImportCompareSchema = z.object({ path: z.string().min(1).max(1000).describe('Chemin du fichier, tel que renvoyé par l’analyse.') });
+/** Réaction emoji : ajoutée, ou retirée si on l'avait déjà donnée. */
+export const reactionSchema = z.object({ emoji: z.string().min(1).max(32).describe('Un emoji (👍, 🎉…), avec ses modificateurs.') });
+
 export const docCommentSchema = z.object({
   body: z.string().trim().min(1).max(DOC_COMMENT_LIMITS.body).describe('Texte du commentaire ; `@[Nom](user:12)` mentionne une personne.'),
   quote: z.string().max(DOC_COMMENT_LIMITS.quote).default('').describe('Passage commenté, sans sa syntaxe Markdown (vide pour une réponse).'),

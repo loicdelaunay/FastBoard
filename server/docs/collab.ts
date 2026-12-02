@@ -1,6 +1,7 @@
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 import { base64ToBytes, bytesToBase64, docRoleAtLeast, DOC_LIMITS } from '../../shared/docs.ts';
+import type { ReactionDTO } from '../../shared/reactions.ts';
 import type { DocCommentDTO } from '../../shared/docComments.ts';
 import type { ClientMessage, ServerMessage } from '../../shared/realtime.ts';
 import type { AppContext } from '../context.ts';
@@ -139,6 +140,11 @@ export class DocRooms {
     if (!peers?.size) return;
     const message: ServerMessage = { t: 'docs.tree', spaceId, nodes: listNodes(this.#ctx.db, spaceId), templates: listTemplates(this.#ctx.db, spaceId) };
     for (const peer of peers) peer.send(message);
+  }
+
+  publishReactions(spaceId: number, nodeId: number, reactions: ReactionDTO[]): void {
+    const message: ServerMessage = { t: 'docs.reactions', spaceId, nodeId, reactions };
+    for (const peer of this.#watchers.get(spaceId) ?? []) peer.send(message);
   }
 
   publishComments(spaceId: number, nodeId: number, comments: DocCommentDTO[]): void {

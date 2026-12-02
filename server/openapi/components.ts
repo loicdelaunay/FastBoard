@@ -409,6 +409,7 @@ export const componentSchemas: Record<string, Schema> = {
     backlinks: obj({ notes: arr(ref('DocLinkNote')), tickets: arr(ref('DocLinkTicket')), boards: arr(ref('BoardLinkBoard')) }),
     outgoing: obj({ notes: arr(ref('DocLinkNote')), tickets: arr(ref('DocLinkTicket')), boards: arr(ref('BoardLinkBoard')) }),
   }),
+  Reaction: obj({ emoji: str('Émoji (un caractère ou une courte séquence).'), userIds: arr(int('Personne qui a réagi, dans l’ordre des réactions.')) }),
   DocLinkTicket: obj({ id: int(), projectId: int(), key: str(), title: str() }),
   DocLinks: obj({
     outgoing: obj({ notes: arr(ref('DocLinkNote')), tickets: arr(ref('DocLinkTicket')), boards: arr(ref('BoardLinkBoard')), broken: arr(str('Cible introuvable, telle qu’elle est écrite.')) }),

@@ -56,6 +56,7 @@ import type { SnapshotContent, SnapshotKind, SpaceSnapshotDTO } from '@shared/sn
 import type { NotificationCategory, NotificationCounts } from '@shared/notificationCategories';
 import type { FavoriteKind, FavoriteSpaceDTO, HomeDTO } from '@shared/home';
 import type { HomeLayout } from '@shared/homeLayout';
+import type { ReactionDTO, ReactionTarget } from '@shared/reactions';
 export interface TicketInput {
   title?: string;
   description?: string;
@@ -243,6 +244,12 @@ function activityQuery(filters: ActivityFilters): URLSearchParams {
   if (filters.before !== undefined) query.set('before', String(filters.before));
   query.set('limit', String(filters.limit ?? 40));
   return query;
+}
+
+/** Adresse des réactions d'un élément. */
+function reactionPath(kind: ReactionTarget, id: number): string {
+  if (kind === 'ticket') return `/tickets/${id}/reactions`;
+  return kind === 'doc' ? `/documentation/nodes/${id}/reactions` : `/boards/nodes/${id}/reactions`;
 }
 
 export const api = {
@@ -474,6 +481,9 @@ export const api = {
   boardLinks: (nodeId: number) => http<BoardLinksDTO>('GET', `/boards/nodes/${nodeId}/links`),
   /** Ce qui cite un ticket, et ce qu'il cite (mentions de sa description et de ses commentaires). */
   ticketLinks: (ticketId: number) => http<BoardLinksDTO>('GET', `/tickets/${ticketId}/links`),
+  /** Réactions emoji d'un ticket, d'une note ou d'un tableau ; `toggleReaction` ajoute la sienne ou la retire. */
+  reactions: (kind: ReactionTarget, id: number) => http<{ reactions: ReactionDTO[] }>('GET', reactionPath(kind, id)),
+  toggleReaction: (kind: ReactionTarget, id: number, emoji: string) => http<{ reactions: ReactionDTO[] }>('PUT', reactionPath(kind, id), { body: { emoji } }),
   boardPreviewUrl: (nodeId: number, width = 640, dark = false) => `/api/boards/nodes/${nodeId}/preview?width=${width}${dark ? '&theme=dark' : ''}`,
 
   docSpaces: () => http<{ spaces: DocSpaceDTO[] }>('GET', '/documentation/spaces'),

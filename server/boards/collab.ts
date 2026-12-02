@@ -1,6 +1,7 @@
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate, removeAwarenessStates } from 'y-protocols/awareness';
 import * as Y from 'yjs';
 import type { BoardElement } from '../../shared/boards.ts';
+import type { ReactionDTO } from '../../shared/reactions.ts';
 import { base64ToBytes, bytesToBase64, docRoleAtLeast } from '../../shared/docs.ts';
 import type { ClientMessage, ServerMessage } from '../../shared/realtime.ts';
 import type { AppContext } from '../context.ts';
@@ -122,6 +123,11 @@ export class BoardRooms {
     if (!peers?.size) return;
     const message: ServerMessage = { t: 'boards.tree', spaceId, nodes: listBoardNodes(this.#ctx.db, spaceId) };
     for (const peer of peers) peer.send(message);
+  }
+
+  publishReactions(spaceId: number, boardId: number, reactions: ReactionDTO[]): void {
+    const message: ServerMessage = { t: 'boards.reactions', spaceId, boardId, reactions };
+    for (const peer of this.#watchers.get(spaceId) ?? []) peer.send(message);
   }
 
   // --- Salles --------------------------------------------------------------------------------------------------------

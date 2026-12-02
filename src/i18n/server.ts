@@ -248,6 +248,7 @@ const EXACT: Record<string, string> = {
   "Ce jeton d'API est en lecture seule.": 'This API token is read-only.',
   'Ce jeton est limité à certains projets : il ne peut pas en créer de nouveau.': 'This token is limited to certain projects: it cannot create a new one.',
   'Ce projet est archivé : il est en lecture seule.': 'This project is archived: it is read-only.',
+  'Une réaction est un emoji.': 'A reaction is an emoji.',
   'Ce rôle est encore attribué : réassignez ses utilisateurs avant de le supprimer.': 'This role is still assigned: reassign its users before deleting it.',
   'Ce rôle est verrouillé et ne peut pas être modifié.': 'This role is locked and cannot be modified.',
   'Cet utilisateur est déjà membre du projet.': 'This user is already a member of the project.',
@@ -370,6 +371,7 @@ const PATTERNS: Array<[RegExp, (match: RegExpExecArray) => string]> = [
   [/^La bibliothèque ne peut pas garder plus de (\d+) icônes ajoutées\.$/, (m) => `The library cannot keep more than ${m[1]} added icons.`],
   [/^Le mot de passe doit faire au moins (\d+) caractères\.$/, (m) => `The password must be at least ${m[1]} characters long.`],
   [/^Un fichier ne peut pas dépasser (\d+) caractères\.$/, (m) => `A file cannot exceed ${m[1]} characters.`],
+  [/^Pas plus de (\d+) réactions différentes par élément\.$/, (m) => `No more than ${m[1]} different reactions per item.`],
   [/^Un ticket ne peut pas avoir plus de (\d+) lignes d’avancement\.$/, (m) => `A ticket cannot have more than ${m[1]} progress lines.`],
   // 1.6
   [/^« (.+) » a déjà (\d+) choix\.$/, (m) => `“${m[1]}” already has ${m[2]} choices.`],

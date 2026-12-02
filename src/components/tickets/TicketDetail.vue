@@ -10,6 +10,7 @@ import TabPanels from 'primevue/tabpanels';
 import Tabs from 'primevue/tabs';
 import type { TicketDTO } from '@shared/types';
 import type { TicketInput } from '@/api';
+import ReactionBar from '@/components/common/ReactionBar.vue';
 import UserAvatar from '@/components/common/UserAvatar.vue';
 import { filesClaimed, useFileDrop } from '@/composables/useFileDrop';
 import { pastedFileName } from '@shared/attachmentMarkdown';
@@ -79,6 +80,9 @@ watch(() => props.ticket.id, () => {
 });
 
 const editable = computed(() => project.can('ticket.edit') && !project.archived);
+/** Réagir d'un emoji demande, comme commenter, le droit de commenter (projet non archivé). */
+const canReact = computed(() => project.can('comment.create') && !project.archived);
+const reactionUsers = computed(() => [...project.usersById.values()]);
 const canDelete = computed(() => project.can('ticket.delete') && !project.archived);
 const auth = useAuthStore();
 const watching = computed(() => auth.user !== null && props.ticket.watcherIds.includes(auth.user.id));
@@ -180,6 +184,7 @@ function askDelete(): void {
     <div class="columns">
     <div class="main">
       <TicketDescription v-if="project.fieldOn('description')" :ticket-id="ticket.id" :value="ticket.description" :editable="editable" @save="(value) => save({ description: value }, $t('Description du ticket'))" />
+      <ReactionBar kind="ticket" :target-id="ticket.id" :users="reactionUsers" :can-react="canReact" class="ticket-reactions" />
 
       <TicketAttachments v-if="project.fieldOn('attachments')" ref="attachments" :ticket="ticket" :dragging="dragging" />
 
@@ -295,6 +300,10 @@ function askDelete(): void {
   flex-direction: column;
   gap: 1.1rem;
   min-width: 0;
+}
+/* Juste sous la description, comme sur une forge. */
+.ticket-reactions {
+  margin-top: -0.55rem;
 }
 .parent-link {
   display: flex;

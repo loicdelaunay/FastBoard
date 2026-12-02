@@ -9,6 +9,7 @@ import type { SnapshotKind } from './snapshots.ts';
 import type { FavoriteSpaceDTO } from './home.ts';
 import type { HomeLayout } from './homeLayout.ts';
 import type { SavedFilterDTO } from './ticketFilters.ts';
+import type { ReactionDTO } from './reactions.ts';
 import type { NotificationCategory, NotificationCounts } from './notificationCategories.ts';
 import type {
   ActivityCommentDTO,
@@ -58,7 +59,9 @@ export type ProjectEvent =
   /** Filtre enregistré partagé avec le projet (créé, modifié, ou qui vient d'être partagé). */
   | { type: 'filter.saved'; filter: SavedFilterDTO }
   /** Filtre partagé supprimé, ou qui ne l'est plus : `keepFor` est son auteur, qui le garde pour lui. */
-  | { type: 'filter.deleted'; filterId: number; keepFor: number | null };
+  | { type: 'filter.deleted'; filterId: number; keepFor: number | null }
+  /** Réactions emoji d'un ticket, après un ajout ou un retrait. */
+  | { type: 'reactions.changed'; ticketId: number; reactions: ReactionDTO[] };
 
 export interface PresenceUser {
   userId: number;
@@ -101,6 +104,8 @@ export type ServerMessage =
   | { t: 'docs.revoked'; spaceId: number }
   /** Commentaires d'une note de l'espace, après un ajout, une réponse ou une suppression. */
   | { t: 'docs.comments'; spaceId: number; nodeId: number; comments: DocCommentDTO[] }
+  /** Réactions emoji d'une note, après un ajout ou un retrait. */
+  | { t: 'docs.reactions'; spaceId: number; nodeId: number; reactions: ReactionDTO[] }
   /** Réponse à `doc.join` : ce qui manque au client, et ce que le serveur connaît déjà. */
   | { t: 'doc.sync'; nodeId: number; update: string; stateVector: string; canWrite: boolean; awareness: string | null }
   /** Modification du texte (Yjs, base64). */
@@ -115,6 +120,8 @@ export type ServerMessage =
   /** Rôle ou réglages changés dans un espace de tableaux : relire ses droits. */
   | { t: 'boards.access'; spaceId: number }
   | { t: 'boards.revoked'; spaceId: number }
+  /** Réactions emoji d'un tableau blanc, après un ajout ou un retrait. */
+  | { t: 'boards.reactions'; spaceId: number; boardId: number; reactions: ReactionDTO[] }
   /** Réponse à `board.join` : ce qui manque au client, et ce que le serveur connaît déjà. */
   | { t: 'board.sync'; boardId: number; update: string; stateVector: string; canWrite: boolean; awareness: string | null }
   | { t: 'board.update'; boardId: number; update: string }

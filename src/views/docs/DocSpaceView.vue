@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReactionBar from '@/components/common/ReactionBar.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { useConfirm } from 'primevue/useconfirm';
@@ -1611,6 +1612,7 @@ const recent = computed(() =>
           </div>
 
           <div class="status" role="toolbar" :aria-label="$t('Liens et commentaires')">
+            <ReactionBar v-if="noteId !== null && !isTemplate" kind="doc" :target-id="noteId" :users="users" compact class="status-reactions" />
             <button v-if="!isTemplate" v-tooltip.top="$t('Notes, tickets et tableaux qui citent cette note')" type="button" class="status-item" :class="{ active: sideOpen && sideTab === 'links' }" @click="showSide('links')">
               <i class="pi pi-reply"></i> {{ $t('{n} rétrolien|{n} rétroliens', { n: backlinkCount }) }}
             </button>
@@ -2158,6 +2160,11 @@ const recent = computed(() =>
   background: color-mix(in srgb, var(--fb-panel) 92%, transparent);
   box-shadow: var(--fb-shadow);
   backdrop-filter: blur(4px);
+}
+.status-reactions {
+  padding: 0 0.3rem 0 0.1rem;
+  margin-right: 0.15rem;
+  border-right: 1px solid var(--fb-border);
 }
 .status-item {
   display: inline-flex;

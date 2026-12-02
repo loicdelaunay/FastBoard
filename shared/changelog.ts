@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.53.0';
+export const APP_VERSION = '2.54.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,13 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.54.0',
+    date: '2026-12-02',
+    changes: [
+      { category: 'Nouveauté', text: 'Réactions emoji sur les tickets (sous la description), les notes de la documentation (barre en bas à droite) et les tableaux blancs (en-tête) : un clic ajoute ou retire la sienne, le survol dit qui a réagi, et tout le monde les voit en direct.' },
+    ],
+  },
   {
     version: '2.53.0',
     date: '2026-12-02',

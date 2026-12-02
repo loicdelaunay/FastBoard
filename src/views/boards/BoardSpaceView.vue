@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ReactionBar from '@/components/common/ReactionBar.vue';
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Button from 'primevue/button';
@@ -487,6 +488,7 @@ const presenceUser = (person: { id: number; name: string }) => users.value.find(
         <template v-if="board && session">
           <span v-if="session.savedAt.value" v-tooltip.bottom="formatDateTime(session.savedAt.value)" class="muted small saved"><i class="pi pi-check"></i> {{ $t('Enregistré') }}</span>
           <span v-else-if="session.synced.value && (!session.canWrite.value || connection.offline)" class="muted small saved"><i class="pi pi-lock"></i> {{ $t('Lecture seule') }}</span>
+          <ReactionBar v-if="!isTemplate" kind="board" :target-id="board.id" :users="users" compact />
           <Button
             v-if="!isTemplate"
             v-tooltip.bottom="$t('Notes, tickets et tableaux qui citent ce tableau')"

@@ -7,12 +7,14 @@ import { requireProject, type AuthUser } from '../services/access.ts';
 import { createComment, deleteComment, listComments, requireComment, updateComment } from '../services/comments.ts';
 import { listHistory } from '../services/history.ts';
 import { deleteTicket, getTicketDTO, moveTicket, requireTicket, ticketKeyOf, ticketPreview, transferTicket, updateTicket } from '../services/tickets.ts';
+import { reactionSchema } from '../http/schemas.ts';
 import { commentEditSchema, commentSchema, linkSchema, moveTicketSchema, partCreateSchema, partPatchSchema, transferTicketSchema, updateTicketSchema } from '../http/schemas.ts';
 import { createLink, deleteLink, requireLink } from '../services/links.ts';
 import { createPart, deletePart, requirePart, splitPartsIntoTickets, updatePart } from '../services/parts.ts';
 import { unwatchTicket, watchTicket } from '../services/notifications.ts';
 import { publishTicketChange } from '../services/tickets.ts';
 import { ticketLinks } from '../services/ticketLinks.ts';
+import { readReactions, toggleReaction } from '../services/reactions.ts';
 
 export function ticketsRouter(ctx: AppContext): Router {
   const router = express.Router();
@@ -36,6 +38,14 @@ export function ticketsRouter(ctx: AppContext): Router {
     const user = currentUser(res);
     ticketAccess(user, ticketId);
     res.json(ticketLinks(ctx, user, ticketId));
+  });
+
+  router.get('/tickets/:id/reactions', (req, res) => {
+    res.json({ reactions: readReactions(ctx, currentUser(res), 'ticket', idParam(req.params.id)) });
+  });
+
+  router.put('/tickets/:id/reactions', (req, res) => {
+    res.json({ reactions: toggleReaction(ctx, actorOf(req, res), currentUser(res), 'ticket', idParam(req.params.id), parse(reactionSchema, req.body).emoji) });
   });
 
   router.get('/tickets/:id/preview', (req, res) => {

@@ -52,7 +52,7 @@ import {
 } from '../docs/store.ts';
 import { badRequest, conflict, notFound } from '../http/errors.ts';
 import { actorOf, csrfGuard, currentUser, requireAuth, sessionOnly } from '../http/middleware.ts';
-import { docCommentResolveSchema, docCommentSchema, docContentSchema, docFolderStyleSchema, docImportApplySchema, docImportCompareSchema, docMemberRoleSchema, docMemoSchema, docMemberSchema, docMoveSchema, docNodeSchema, docRestoreSchema, docSearchSchema, docSiteSchema, docSettingsSchema, docSpaceSchema, docSpaceUpdateSchema, spaceGroupSchema, spaceMoveSchema, tagSearchSchema, versionTagSchema, versionTagUpdateSchema } from '../http/schemas.ts';
+import { reactionSchema, docCommentResolveSchema, docCommentSchema, docContentSchema, docFolderStyleSchema, docImportApplySchema, docImportCompareSchema, docMemberRoleSchema, docMemoSchema, docMemberSchema, docMoveSchema, docNodeSchema, docRestoreSchema, docSearchSchema, docSiteSchema, docSettingsSchema, docSpaceSchema, docSpaceUpdateSchema, spaceGroupSchema, spaceMoveSchema, tagSearchSchema, versionTagSchema, versionTagUpdateSchema } from '../http/schemas.ts';
 import { idParam, parse } from '../http/validate.ts';
 import { requireGlobal } from '../services/access.ts';
 import { listSpaceGroups } from '../services/groupRows.ts';
@@ -62,6 +62,7 @@ import { contentDisposition } from '../services/attachments.ts';
 import { forgetRagSources, setRagScope } from '../rag/index.ts';
 import { docVersionFile, docVersionFiles } from '../docs/frozen.ts';
 import { forkDocVersion, restoreDocVersion, searchDocTags, tagDocVersion } from '../docs/tags.ts';
+import { readReactions, toggleReaction } from '../services/reactions.ts';
 
 function decodedName(raw: string | undefined): string {
   if (!raw) return '';
@@ -466,6 +467,14 @@ export function documentationRouter(ctx: AppContext): Router {
   router.get('/documentation/nodes/:id/comments', (req, res) => {
     const { node } = nodeAccess(res, idParam(req.params.id));
     res.json({ comments: listComments(ctx.db, node.id) });
+  });
+
+  router.get('/documentation/nodes/:id/reactions', (req, res) => {
+    res.json({ reactions: readReactions(ctx, currentUser(res), 'doc', idParam(req.params.id)) });
+  });
+
+  router.put('/documentation/nodes/:id/reactions', (req, res) => {
+    res.json({ reactions: toggleReaction(ctx, actorOf(req, res), currentUser(res), 'doc', idParam(req.params.id), parse(reactionSchema, req.body).emoji) });
   });
 
   router.post('/documentation/nodes/:id/comments', (req, res) => {

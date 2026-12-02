@@ -59,6 +59,7 @@ import {
   tagSearchSchema,
   versionTagSchema,
   versionTagUpdateSchema,
+  reactionSchema,
 } from '../http/schemas.ts';
 import { idParam, parse } from '../http/validate.ts';
 import { requireGlobal } from '../services/access.ts';
@@ -67,6 +68,7 @@ import { removeSpaceGroup, setSpaceGroup } from '../services/groups.ts';
 import { appInfo } from '../services/appSettings.ts';
 import { forgetRagSources, setRagScope } from '../rag/index.ts';
 import { searchBoardTags, tagBoardVersion } from '../boards/tags.ts';
+import { readReactions, toggleReaction } from '../services/reactions.ts';
 import { versionFromQuery } from '../../shared/citations.ts';
 
 /** Tableaux blancs : espaces, membres, arbre de dossiers et de tableaux, éléments et aperçus. */
@@ -364,6 +366,14 @@ export function boardsRouter(ctx: AppContext): Router {
     const user = currentUser(res);
     const { node } = requireBoard(ctx, user, idParam(req.params.id));
     res.json(boardLinks(ctx, user, node));
+  });
+
+  router.get('/boards/nodes/:id/reactions', (req, res) => {
+    res.json({ reactions: readReactions(ctx, currentUser(res), 'board', idParam(req.params.id)) });
+  });
+
+  router.put('/boards/nodes/:id/reactions', (req, res) => {
+    res.json({ reactions: toggleReaction(ctx, actorOf(req, res), currentUser(res), 'board', idParam(req.params.id), parse(reactionSchema, req.body).emoji) });
   });
 
   router.get('/boards/nodes/:id/preview', (req, res) => {

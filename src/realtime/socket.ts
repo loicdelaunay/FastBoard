@@ -245,6 +245,7 @@ class RealtimeClient {
       case 'docs.access':
       case 'docs.revoked':
       case 'docs.comments':
+      case 'docs.reactions':
       case 'doc.sync':
       case 'doc.update':
       case 'doc.awareness':
@@ -255,6 +256,7 @@ class RealtimeClient {
       case 'boards.tree':
       case 'boards.access':
       case 'boards.revoked':
+      case 'boards.reactions':
       case 'board.sync':
       case 'board.update':
       case 'board.awareness':

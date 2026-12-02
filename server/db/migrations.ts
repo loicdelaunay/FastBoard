@@ -1012,6 +1012,33 @@ const MIGRATIONS: ReadonlyArray<(db: Db) => void> = [
     const columns = db.all<{ name: string }>('PRAGMA table_info(doc_spaces)');
     if (!columns.some((column) => column.name === 'attachment_folder')) db.exec('ALTER TABLE doc_spaces ADD COLUMN attachment_folder TEXT');
   },
+  // 39 — Réactions emoji sur les tickets, les notes et les tableaux blancs : une ligne par personne et par emoji. Elles
+  // partent avec leur ticket, leur note ou leur tableau (supprimés pour de bon) et avec la personne.
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS reactions (
+        target_kind TEXT NOT NULL CHECK (target_kind IN ('ticket', 'doc', 'board')),
+        target_id   INTEGER NOT NULL,
+        user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        emoji       TEXT NOT NULL,
+        created_at  TEXT NOT NULL,
+        PRIMARY KEY (target_kind, target_id, user_id, emoji)
+      );
+      CREATE INDEX IF NOT EXISTS idx_reactions_target ON reactions (target_kind, target_id, created_at);
+      CREATE TRIGGER IF NOT EXISTS reactions_ticket_gone AFTER DELETE ON tickets
+        BEGIN
+          DELETE FROM reactions WHERE target_kind = 'ticket' AND target_id = OLD.id;
+        END;
+      CREATE TRIGGER IF NOT EXISTS reactions_doc_gone AFTER DELETE ON doc_nodes
+        BEGIN
+          DELETE FROM reactions WHERE target_kind = 'doc' AND target_id = OLD.id;
+        END;
+      CREATE TRIGGER IF NOT EXISTS reactions_board_gone AFTER DELETE ON board_nodes
+        BEGIN
+          DELETE FROM reactions WHERE target_kind = 'board' AND target_id = OLD.id;
+        END;
+    `);
+  },
 ];
 
 /** Ajoute des permissions aux rôles système existants (une seule fois : l'administrateur peut ensuite les retirer). */

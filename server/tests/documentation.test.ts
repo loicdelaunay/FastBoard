@@ -529,7 +529,7 @@ describe('documentation', () => {
     const db = new Db(':memory:');
     migrate(db, 37);
     db.run("INSERT INTO doc_spaces (name, description, image_folder, created_at, updated_at) VALUES ('Ancien', '', 'Img', '2026-11-30T00:00:00.000Z', '2026-11-30T00:00:00.000Z')");
-    migrate(db);
+    migrate(db, 38);
     assert.equal(db.get<{ user_version: number }>('PRAGMA user_version')!.user_version, 38);
     assert.deepEqual({ ...db.get<{ image_folder: string | null; attachment_folder: string | null }>('SELECT image_folder, attachment_folder FROM doc_spaces') }, { image_folder: 'Img', attachment_folder: null });
     migrate(db);

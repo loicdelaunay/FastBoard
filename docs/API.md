@@ -515,6 +515,18 @@ curl -s -X POST $FASTBOARD/api/tickets/12/comments -H "Authorization: Bearer $TO
   -d '{ "body": "Merci, je prépare le correctif.", "parentId": 87 }'
 ```
 
+### Réagir d'un emoji
+
+Un ticket, une note de la documentation ou un tableau blanc reçoit des réactions emoji. `PUT` est une bascule : il pose l'emoji s'il n'y est pas encore pour vous, le retire sinon, et renvoie la liste à jour (`[{ "emoji": "👍", "userIds": [3, 7] }]`). Sur un ticket, il faut le droit de commenter (projet non archivé) ; sur une note ou un tableau, il suffit de pouvoir les lire. Au plus 20 emojis différents par élément ; du texte est refusé (400).
+
+```bash
+curl -s -X PUT $FASTBOARD/api/tickets/12/reactions -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "emoji": "👍" }'
+curl -s $FASTBOARD/api/documentation/nodes/5/reactions -H "Authorization: Bearer $TOKEN"
+curl -s -X PUT $FASTBOARD/api/boards/nodes/9/reactions -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "emoji": "🚀" }'
+```
+
+Les personnes qui regardent le projet reçoivent l'évènement `reactions.changed` ; celles qui regardent l'espace, `docs.reactions` ou `boards.reactions`.
+
 ### Suivre l'activité du tableau
 
 ```bash
