@@ -1508,6 +1508,21 @@ async function startEdit(id: string, field: 'text' | 'title' | 'label', fresh = 
   selectionRange?.addRange(range);
 }
 
+/**
+ * Hauteur d'une forme ou d'un post-it dont le texte déborde, ou `null` s'il tient déjà : la plus petite hauteur (sur la
+ * grille, arrondie vers le haut) où la zone du texte le contient. La zone d'une ellipse, d'un losange ou d'un triangle
+ * grandit avec la forme : on la recalcule pour chaque hauteur essayée, sans quoi chaque édition l'agrandissait encore.
+ */
+function grownHeight(element: ShapeElement | StickyElement, text: string): number | null {
+  const fontSize = element.type === 'shape' ? textPx(element.size) : 15;
+  const area = (h: number) => (element.type === 'shape' ? textBox(element.shape, element.w, h) : { w: element.w, h });
+  const needed = measureText(text, area(element.h).w, fontSize, element.type === 'sticky' ? 14 : 10).height;
+  if (needed <= area(element.h).h + 0.5) return null;
+  let h = Math.ceil(element.h / GRID) * GRID;
+  while (area(h).h < needed && h < 10_000) h += GRID;
+  return h;
+}
+
 /** Enregistre le texte écrit ; une forme ou un post-it qui déborde s'agrandit. */
 function commitEdit(): void {
   const current = editing.value;
@@ -1523,10 +1538,8 @@ function commitEdit(): void {
   else if ('text' in element) {
     patch.text = text;
     if (element.type === 'shape' || element.type === 'sticky') {
-      const fontSize = element.type === 'shape' ? textPx(element.size) : 15;
-      const width = element.type === 'shape' ? box(element).w : element.w;
-      const needed = measureText(text, width, fontSize, element.type === 'sticky' ? 14 : 10).height + (element.type === 'shape' ? element.h - box(element).h : 0);
-      if (needed > element.h) patch.h = snap(needed + 4);
+      const grown = grownHeight(element, text);
+      if (grown !== null) patch.h = grown;
     }
     if (element.type === 'text') {
       patch.h = Math.max(32, Math.round(measureText(text, element.w, textPx(element.size), 4).height));

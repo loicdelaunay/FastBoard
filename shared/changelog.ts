@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.57.0';
+export const APP_VERSION = '2.58.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,14 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.58.0',
+    date: '2026-12-03',
+    changes: [
+      { category: 'Amélioration', text: 'Kanban : un clic sur une pastille de réaction d’une carte ajoute la vôtre (+1) ou la retire, sans ouvrir le ticket.' },
+      { category: 'Correction', text: 'Tableaux blancs : une petite forme (ellipse, losange, triangle…) ne grandit plus à chaque édition de son texte ; elle s’agrandit une seule fois, juste assez pour le contenir.' },
+    ],
+  },
   {
     version: '2.57.0',
     date: '2026-12-02',

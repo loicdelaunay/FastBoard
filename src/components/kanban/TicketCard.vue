@@ -7,7 +7,10 @@ import ColorChip from '@/components/common/ColorChip.vue';
 import ProgressMeter from '@/components/common/ProgressMeter.vue';
 import UserAvatarGroup from '@/components/common/UserAvatarGroup.vue';
 import StaleBar from '@/components/tickets/StaleBar.vue';
+import { api } from '@/api';
+import { connection } from '@/offline/connection';
 import { useAuthStore } from '@/stores/auth';
+import { notifyError } from '@/utils/notify';
 import { useProjectStore } from '@/stores/project';
 import { useUiStore } from '@/stores/ui';
 import { dueDate, isOverdue, ticketKey } from '@/utils/tickets';
@@ -65,6 +68,21 @@ const doneIds = computed(() => props.ticket.assignees.filter((assignee) => assig
 const startedIds = computed(() => props.ticket.assignees.filter((assignee) => !assignee.done && assignee.progress > 0).map((assignee) => assignee.userId));
 /** Rappel d'avancement (réglage du projet) : personnes qui devraient mettre à jour le leur, et si j'en fais partie. */
 const reminder = computed(() => project.progressReminders.get(props.ticket.id) ?? []);
+/** Réagir d'un clic sur la carte demande, comme dans le ticket, le droit de commenter (projet non archivé). */
+const canReact = computed(() => project.can('comment.create') && !project.archived && !connection.offline);
+let reacting = false;
+async function toggleReaction(emoji: string): Promise<void> {
+  if (!canReact.value || reacting) return;
+  reacting = true;
+  try {
+    project.setTicketReactions(props.ticket.id, (await api.toggleReaction('ticket', props.ticket.id, emoji)).reactions);
+  } catch (error) {
+    notifyError(error, t('Réaction non enregistrée'));
+  } finally {
+    reacting = false;
+  }
+}
+
 /** « Vous, Bob et Vera » : qui a donné une réaction. */
 function reactorsOf(userIds: number[]): string {
   return userIds.map((id) => (id === auth.user?.id ? t('Vous') : (project.usersById.get(id)?.name ?? t('Quelqu’un')))).join(', ');
@@ -138,11 +156,24 @@ function onLeave(): void {
 
     <ProgressMeter v-if="showProgress" :value="progress" :height="5" />
 
-    <!-- Réactions emoji du ticket, comme sous sa description (on réagit en ouvrant le ticket). -->
+    <!-- Réactions emoji du ticket : un clic sur une pastille ajoute la sienne (+1) ou la retire, sans ouvrir le ticket. -->
     <div v-if="ticket.reactions?.length" class="card-reactions" data-test="card-reactions">
-      <span v-for="reaction in ticket.reactions" :key="reaction.emoji" v-tooltip.top="reactorsOf(reaction.userIds)" class="card-reaction" :class="{ mine: auth.user !== null && reaction.userIds.includes(auth.user.id) }">
+      <button
+        v-for="reaction in ticket.reactions"
+        :key="reaction.emoji"
+        v-tooltip.top="reactorsOf(reaction.userIds)"
+        type="button"
+        class="card-reaction"
+        :class="{ mine: auth.user !== null && reaction.userIds.includes(auth.user.id) }"
+        :disabled="!canReact"
+        :aria-pressed="auth.user !== null && reaction.userIds.includes(auth.user.id)"
+        :aria-label="$t('{emoji} : {n} réaction|{emoji} : {n} réactions', { emoji: reaction.emoji, n: reaction.userIds.length })"
+        @click.stop="toggleReaction(reaction.emoji)"
+        @pointerdown.stop
+        @mousedown.stop
+      >
         <span class="emoji">{{ reaction.emoji }}</span>{{ reaction.userIds.length }}
-      </span>
+      </button>
     </div>
 
     <footer class="bottom">
@@ -177,6 +208,9 @@ function onLeave(): void {
 }
 .card-reaction {
   display: inline-flex;
+  background: none;
+  font-family: inherit;
+  cursor: pointer;
   align-items: center;
   gap: 0.2rem;
   height: 1.35rem;
@@ -186,6 +220,12 @@ function onLeave(): void {
   color: var(--fb-muted);
   font-size: 0.72rem;
   line-height: 1;
+}
+.card-reaction:hover:not(:disabled) {
+  border-color: var(--fb-accent);
+}
+.card-reaction:disabled {
+  cursor: inherit;
 }
 .card-reaction.mine {
   border-color: var(--fb-accent);

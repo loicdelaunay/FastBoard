@@ -991,7 +991,13 @@ export const useProjectStore = defineStore('project', () => {
     applyEvent({ type: 'delivery.deleted', deliveryId }, { projectId: projectId.value, origin: clientId, actorId: null, at: '' });
   }
 
+  /** Réactions d'un ticket, aussitôt une réaction donnée ou retirée (l'évènement temps réel les confirme). */
+  function setTicketReactions(ticketId: number, reactions: TicketDTO['reactions']): void {
+    patchLocal(ticketId, { reactions });
+  }
+
   return {
+    setTicketReactions,
     // état
     projectId, project, settings, columns, visibleColumns, statusOrder, statusMeta, members, groups, users, categories, priorities, rawPriorities, components, deliveries, tickets, permissions, presence, status, error, flashes, comments, history, attachments,
     unseenActivity, setActivityViewOpen,
