@@ -1,5 +1,5 @@
 import { APP_VERSION } from '../../shared/changelog.ts';
-import { STATUS_META } from '../../shared/constants.ts';
+import { statusMeta, type TicketStatus } from '../../shared/constants.ts';
 import { childrenByParent, ticketProgress } from '../../shared/progress.ts';
 import type { Db } from '../db/database.ts';
 import type { ProjectAccess } from './access.ts';
@@ -55,7 +55,7 @@ export function exportProjectCsv(db: Db, access: ProjectAccess): string {
   const settings = snapshot.project.settings;
   const name = <T extends { id: number; name: string }>(list: T[], id: number | null): string => (id === null ? '' : (list.find((entry) => entry.id === id)?.name ?? ''));
   const user = (id: number): string => snapshot.users.find((entry) => entry.id === id)?.name ?? '';
-  const column = (status: keyof typeof STATUS_META): string => settings.columns.find((entry) => entry.status === status)?.label ?? STATUS_META[status].label;
+  const column = (status: TicketStatus): string => settings.columns.find((entry) => entry.status === status)?.label ?? statusMeta(status).label;
   const custom = settings.customFields;
   const children = childrenByParent(snapshot.tickets);
   const header = ['Clé', 'Titre', 'Description', 'Statut', 'Priorité', 'Composants', 'Catégorie', 'Livraison', 'Début', 'Fin', 'Avancement (%)', 'Assignés', 'Ticket parent', 'Lignes terminées', 'Dépendances', 'Commentaires', 'Pièces jointes', 'Créé le', 'Modifié le', 'Terminé le', ...custom.map((field) => field.label)];

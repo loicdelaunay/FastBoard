@@ -197,7 +197,7 @@ export function finishDocHtml(html: string, context: DocRenderContext, comments:
   }
   for (const link of box.querySelectorAll('a')) {
     const target = link.getAttribute('href') ?? '';
-    if (link.classList.contains('md-mention') || link.classList.contains('md-board') || /^(https?:|mailto:|#)/i.test(target) || context.external) continue;
+    if (link.classList.contains('md-mention') || link.classList.contains('md-board') || link.classList.contains('md-board-open') || /^(https?:|mailto:|#)/i.test(target) || context.external) continue;
     const node = resolveDocLink(context.nodes, context.notePath, target);
     if (!node) {
       link.classList.add('broken');

@@ -6,7 +6,7 @@ import { GRAPH_LIMITS, GRAPH_SCOPES } from '../../shared/graph.ts';
 import { AI_CONTEXT_KINDS, AI_LIMITS, RESERVED_REASONING_PARAMS } from '../../shared/ai.ts';
 import { parseRetentionRules } from '../../shared/backup.ts';
 import { BOARD_ICON_LIMITS, BOARD_LIMITS, BOARD_SHARE_AUDIENCES, BOARD_SHARE_LIMITS, BOARD_SHARE_ROLES } from '../../shared/boards.ts';
-import { LIMITS, NOTIFICATION_LEVELS, TICKET_STATUSES } from '../../shared/constants.ts';
+import { CUSTOM_COLUMNS_MAX, LIMITS, NOTIFICATION_LEVELS, TICKET_STATUSES, isTicketStatus, type TicketStatus } from '../../shared/constants.ts';
 import { isISODate } from '../../shared/dates.ts';
 import { DOC_COMMENT_LIMITS } from '../../shared/docComments.ts';
 import { DOC_FOLDER_ICONS, DOC_LIMITS, DOC_ROLES, DOC_SITE_VISIBILITIES, normalizeImageFolder } from '../../shared/docs.ts';
@@ -29,6 +29,16 @@ import { z } from './validate.ts';
 // --- Briques communes -----------------------------------------------------------------------------------------------
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Couleur invalide (format #RRGGBB).');
+/** Statut de base (`backlog`, `todo`, `in_progress`, `blocked`, `review`, `done`) ou colonne ajoutée au projet (`col-…`). */
+const ticketStatus = z
+  .string()
+  .refine(isTicketStatus, 'Statut inconnu.')
+  .transform((value) => value as TicketStatus)
+  .meta({
+    example: 'todo',
+    description: 'Statut de base ou colonne ajoutée au projet (`col-…`, voir `settings.columns`).',
+    pattern: `^(${TICKET_STATUSES.join('|')}|col-[a-z0-9]{4,12})$`,
+  });
 const isoDate = z.string().refine(isISODate, 'Date invalide (AAAA-MM-JJ).').meta({ format: 'date', example: '2026-11-15' });
 const id = z.number().int().positive();
 const nullableId = id.nullable();
@@ -232,7 +242,7 @@ export const createProjectSchema = z.object({
 });
 
 export const columnSchema = z.object({
-  status: z.enum(TICKET_STATUSES).describe('Statut des tickets de la colonne (fixe).'),
+  status: ticketStatus.describe('Statut des tickets de la colonne : un des six de base (fixe), ou `col-` suivi de 4 à 12 lettres minuscules ou chiffres pour une colonne ajoutée.'),
   label: z.string().trim().min(1).max(COLUMN_LABEL_MAX).describe('Nom affiché de la colonne.'),
   color,
   hidden: z.boolean().describe('Colonne masquée (impossible si elle contient des tickets, ou pour `done`).'),
@@ -243,9 +253,9 @@ export const settingsPatchSchema = z.object({
   autoReopen: z.boolean().optional().describe('Une part rouverte sur un ticket terminé le repasse « En cours ».'),
   staleIndicator: z.boolean().optional().describe("Signale les tickets restés longtemps dans la même colonne."),
   staleDays: z.number().int().min(1).max(365).optional().describe("Jours sans changement de colonne avant d'être signalé."),
-  completeStatuses: z.array(z.enum(TICKET_STATUSES)).max(6).optional().describe('Colonnes où un ticket compte pour 100 % (« done » toujours inclus).'),
+  completeStatuses: z.array(ticketStatus).max(TICKET_STATUSES.length + CUSTOM_COLUMNS_MAX).optional().describe('Colonnes où un ticket compte pour 100 % (« done » toujours inclus).'),
   columnSort: z
-    .record(z.enum(TICKET_STATUSES), z.object({ field: z.enum(SORT_FIELDS), direction: z.enum(['asc', 'desc']) }))
+    .record(ticketStatus, z.object({ field: z.enum(SORT_FIELDS), direction: z.enum(['asc', 'desc']) }))
     .optional()
     .describe('Tri automatique des cartes par colonne (absente = ordre manuel). Champs : priority, dueDate, title, number, createdAt, updatedAt, progress.'),
   deliveryAlert: z.boolean().optional().describe('Pastille colorée sur les tickets non terminés dont la livraison approche.'),
@@ -273,7 +283,12 @@ export const settingsPatchSchema = z.object({
     .max(CUSTOM_FIELD_LIMITS.fields)
     .optional()
     .describe('Champs personnalisés des tickets (remplace la liste). Types : text, longtext, number, date, select, multiselect, checkbox, url, user.'),
-  columns: z.array(columnSchema).length(TICKET_STATUSES.length).optional().describe("Les six colonnes (une par statut), dans l'ordre d'affichage."),
+  columns: z
+    .array(columnSchema)
+    .min(TICKET_STATUSES.length)
+    .max(TICKET_STATUSES.length + CUSTOM_COLUMNS_MAX)
+    .optional()
+    .describe(`Toutes les colonnes, dans l'ordre d'affichage : les six de base (obligatoires) et jusqu'à ${CUSTOM_COLUMNS_MAX} colonnes ajoutées (\`col-…\`, choisies par le client). Une colonne ajoutée absente de la liste est supprimée (si elle est vide).`),
 });
 
 export const updateProjectSchema = z.object({
@@ -329,7 +344,7 @@ export const deliveryPatchSchema = deliverySchema.partial();
 export const createTicketSchema = z.object({
   title: z.string().trim().min(1, 'Le titre est obligatoire.').max(LIMITS.titleMax),
   description: z.string().max(LIMITS.descriptionMax).optional(),
-  status: z.enum(TICKET_STATUSES).optional().describe('`backlog` par défaut.'),
+  status: ticketStatus.optional().describe('`backlog` par défaut.'),
   categoryId: nullableId.optional(),
   priorityId: nullableId.optional().describe('Priorité (`GET /projects/{id}` → `priorities`).'),
   componentIds: z.array(id).max(50).optional().describe('Composants du ticket (remplace la liste).'),
@@ -349,7 +364,7 @@ export const createTicketSchema = z.object({
 export const updateTicketSchema = createTicketSchema.partial();
 
 export const moveTicketSchema = z.object({
-  status: z.enum(TICKET_STATUSES),
+  status: ticketStatus,
   /** Le ticket est inséré juste avant celui-ci ; `null` = en fin de colonne. */
   beforeId: id.nullable().default(null).describe('Insère le ticket juste avant celui-ci (même colonne cible) ; `null` = en fin de colonne.'),
 });
@@ -377,7 +392,7 @@ export const partPatchSchema = partCreateSchema.extend({
 
 export const transferTicketSchema = z.object({
   projectId: id.describe('Projet de destination.'),
-  status: z.enum(TICKET_STATUSES).default('backlog').describe('Colonne de destination.'),
+  status: ticketStatus.default('backlog').describe('Colonne de destination.'),
 });
 
 export const commentSchema = z.object({
@@ -396,7 +411,12 @@ const csv = <T extends string>(allowed: readonly T[]) =>
     .pipe(z.array(z.enum(allowed as [T, ...T[]])));
 
 export const ticketQuerySchema = z.object({
-  status: csv(TICKET_STATUSES).optional().describe('Un ou plusieurs statuts séparés par des virgules.'),
+  status: z
+    .string()
+    .transform((value) => value.split(',').map((entry) => entry.trim()).filter(Boolean))
+    .pipe(z.array(ticketStatus))
+    .optional()
+    .describe('Un ou plusieurs statuts séparés par des virgules.'),
   categoryId: z.coerce.number().int().positive().optional(),
   priorityId: z.coerce.number().int().positive().optional(),
   componentId: z.coerce.number().int().positive().optional(),
@@ -417,7 +437,7 @@ export const ticketFilterValuesSchema = z
     categoryIds: filterIds.describe('Catégories ; `none` : sans catégorie.'),
     deliveryIds: filterIds.describe('Livraisons ; `none` : sans livraison.'),
     assigneeIds: filterIds.describe('Personnes ; `none` : non assigné.'),
-    statuses: z.array(z.enum(TICKET_STATUSES)).max(TICKET_STATUSES.length).default([]),
+    statuses: z.array(ticketStatus).max(TICKET_STATUSES.length + CUSTOM_COLUMNS_MAX).default([]),
     overdueOnly: z.boolean().default(false),
     mineOnly: z.boolean().default(false).describe('« Mes tickets » : ceux de la personne qui utilise le filtre.'),
     projectIds: z.array(id).max(TICKET_FILTER_LIMITS.idsMax).default([]).describe('« Mon tableau » seulement.'),
@@ -490,6 +510,12 @@ const aiContextSchema = z
       .describe('Autres projets, tickets, espaces ou notes ajoutés au contexte.'),
   })
   .default({});
+
+export const aiThemeSchema = z.object({
+  description: z.string().trim().min(1, 'Décrivez le thème voulu.').max(AI_LIMITS.themeDescription).describe('Ce que la personne veut : ambiance, couleurs, mode clair ou sombre, polices…').meta({ example: 'Sombre, tons forêt, titres à empattement' }),
+  theme: z.record(z.string(), z.unknown()).optional().describe('Thème en cours d’édition (même forme qu’un thème personnalisé) : l’IA le retouche au lieu d’en créer un.'),
+  model: z.string().max(200).optional().describe('Modèle (référence de `GET /ai/models`) ; celui par défaut sinon.'),
+});
 
 export const aiChatSchema = z.object({
   messages: z

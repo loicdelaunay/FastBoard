@@ -1,6 +1,7 @@
 import express, { type Router } from 'express';
 import type { AiStreamEvent } from '../../shared/ai.ts';
 import { AiError, runAgent } from '../ai/agent.ts';
+import { generateTheme } from '../ai/theme.ts';
 import { deliverRender } from '../ai/vision.ts';
 import { deleteConversation, getConversation, listConversations, saveConversation } from '../ai/conversations.ts';
 import { aiAvailable, availableModels } from '../ai/settings.ts';
@@ -8,7 +9,7 @@ import type { AppContext } from '../context.ts';
 import { activeNote, requireSpace } from '../docs/store.ts';
 import { HttpError, badRequest } from '../http/errors.ts';
 import { currentUser, sessionOnly } from '../http/middleware.ts';
-import { aiChatSchema, aiConversationSchema, aiRenderResultSchema } from '../http/schemas.ts';
+import { aiChatSchema, aiConversationSchema, aiRenderResultSchema, aiThemeSchema } from '../http/schemas.ts';
 import { parse } from '../http/validate.ts';
 import { requireGlobal, requireProject } from '../services/access.ts';
 import { requireTicket } from '../services/tickets.ts';
@@ -69,6 +70,27 @@ export function aiRouter(ctx: AppContext): Router {
       }
     } finally {
       res.end();
+    }
+  });
+
+  /** Thème proposé par l'IA d'après une description (rien n'est enregistré : l'éditeur de thème l'affiche en aperçu). */
+  router.post('/ai/theme', sessionOnly(), async (req, res) => {
+    const user = currentUser(res);
+    requireGlobal(user, 'ai.use');
+    if (!aiAvailable(ctx)) {
+      throw new HttpError(409, "L'assistant IA n'est pas activé sur ce site.", 'ai_disabled');
+    }
+    const input = parse(aiThemeSchema, req.body);
+    const abort = new AbortController();
+    res.on('close', () => !res.writableEnded && abort.abort());
+    try {
+      res.json({ theme: await generateTheme(ctx, user, input, abort.signal) });
+    } catch (error) {
+      if (error instanceof AiError) {
+        ctx.logger.warn('ai', error.message, undefined, user.id);
+        throw new HttpError(502, error.message, 'ai_error');
+      }
+      throw error;
     }
   });
 

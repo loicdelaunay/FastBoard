@@ -54,6 +54,18 @@ export function startFakeProvider(): Promise<{ url: string; embeddings: Embeddin
       const last = body.messages.at(-1);
       const reply = (message: Record<string, unknown>) => json(200, { choices: [{ message: { role: 'assistant', ...message }, finish_reason: 'stop' }] });
       if (last.role === 'tool') return reply({ content: `Résultat : ${last.content}` });
+      // Thème demandé à l'IA : un objet JSON dans un bloc de code (retouche : couleur principale orange).
+      if (String(body.messages[0]?.content).startsWith('Tu crées des thèmes')) {
+        const request = String(last.content);
+        if (request.includes('pas de json')) return reply({ content: 'Désolé, je ne sais pas faire.' });
+        const current = /Thème actuel[^\n]*\n(\{.*\})/.exec(request);
+        const theme = current
+          ? { ...JSON.parse(current[1]!), primary: '#f97316' }
+          : request.includes('illisible')
+            ? { label: 'Nuit', mode: 'light', preset: 'lara', primary: '#6366f1', surface: 'zinc', colors: { background: '#111111', panel: '#161616', text: '#222222' }, fonts: {} }
+            : { label: 'Forêt', mode: 'dark', preset: 'aura', primary: '#22c55e', surface: '#14532d', colors: { background: '#0b1f14', panel: '#11291b', text: '#e2f5e9', inconnue: '#ffffff' }, fonts: { heading: "Georgia, 'Times New Roman', serif", body: 'url(javascript:alert(1))' } };
+        return reply({ content: `Voici le thème :\n\`\`\`json\n${JSON.stringify(theme)}\n\`\`\`` });
+      }
       const match = /outil:(\w+) (\{.*\})/.exec(String(last.content));
       if (match && body.tools?.some((tool: { function: { name: string } }) => tool.function.name === match[1])) {
         return reply({ content: null, tool_calls: [{ id: `call_${chats.length}`, type: 'function', function: { name: match[1], arguments: match[2] } }] });

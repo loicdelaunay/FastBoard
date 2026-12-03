@@ -351,6 +351,8 @@ export type AiStreamEvent =
   | { type: 'done'; changes: number };
 
 export const AI_LIMITS = {
+  /** Description d'un thème demandé à l'IA. */
+  themeDescription: 1_000,
   /** Messages acceptés par requête (le serveur n'en garde ensuite que `maxTurns` échanges). */
   messages: 200,
   messageChars: 12_000,

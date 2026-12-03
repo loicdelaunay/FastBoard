@@ -60,7 +60,7 @@ function onClick(event: MouseEvent): void {
     event.stopPropagation();
     return;
   }
-  const target = (event.target as HTMLElement).closest<HTMLElement>('a.md-mention');
+  const target = (event.target as HTMLElement).closest<HTMLElement>('a.md-mention, a.md-board-open, a.md-board-image');
   if (!target) return;
   event.preventDefault();
   event.stopPropagation();
@@ -371,8 +371,8 @@ function onClick(event: MouseEvent): void {
   color: inherit;
   text-decoration: none;
 }
-.markdown .md-board:hover {
-  border-color: var(--fb-accent);
+.markdown .md-board.md-board-image:hover {
+  outline: 1px solid var(--fb-accent);
 }
 .markdown .md-board-head {
   display: flex;
@@ -393,9 +393,24 @@ function onClick(event: MouseEvent): void {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Seul ce bouton ouvre le tableau ; le dessin se parcourt (glisser, zoom). */
 .markdown .md-board .md-board-open {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 6px;
   color: var(--fb-muted);
-  font-size: 0.8rem;
+  text-decoration: none;
+}
+.markdown .md-board .md-board-open .pi {
+  color: inherit;
+  font-size: 0.85rem;
+}
+.markdown .md-board .md-board-open:hover {
+  background: var(--fb-accent-soft);
+  color: var(--fb-accent);
 }
 .markdown .md-board-preview {
   display: block;
@@ -417,13 +432,9 @@ function onClick(event: MouseEvent): void {
   padding: 0;
   border-radius: 8px;
 }
-/* Intégré : l'en-tête ouvre le tableau, le cadre se parcourt. */
-.markdown .md-board-embed .md-board-head {
-  color: inherit;
-  text-decoration: none;
-}
-.markdown .md-board-embed .md-board-head:hover .md-board-title {
-  color: var(--fb-accent);
+/* Aperçu en carte : le cadre prend la hauteur du dessin (fixée par le script, une fois l'image chargée). */
+.markdown .md-board-card .fb-board-view {
+  height: 16rem;
 }
 .markdown .md-board-head .md-board-tools {
   display: inline-flex;

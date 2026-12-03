@@ -1,6 +1,6 @@
 /** Réglages d'un projet : automatisations et personnalisation des colonnes du Kanban. */
 
-import { STATUS_META, TICKET_STATUSES, isTicketStatus, type TicketStatus } from './constants.ts';
+import { CUSTOM_COLUMNS_MAX, STATUS_META, TICKET_STATUSES, isCustomStatus, isTicketStatus, statusMeta, type TicketStatus } from './constants.ts';
 import { defaultTicketFields, normalizeCustomFields, normalizeTicketFields, type CustomFieldDef, type TicketFieldKey } from './ticketFields.ts';
 
 export const COLUMN_LABEL_MAX = 30;
@@ -15,7 +15,7 @@ export interface ColumnSort {
 }
 
 export interface ColumnConfig {
-  /** Statut des tickets de la colonne (fixe : il porte les règles d'avancement). */
+  /** Statut des tickets de la colonne : un des six de base (il porte les règles d'avancement), ou une colonne ajoutée (`col-…`). */
   status: TicketStatus;
   label: string;
   /** Couleur #RRGGBB. */
@@ -61,7 +61,7 @@ export interface ProjectSettingsDTO {
   progressReminderDays: number;
   /** Tableau : la colonne « Terminé » masque les tickets d'une livraison passée (chacun peut les remontrer, la recherche les trouve). */
   hidePastDeliveryDone: boolean;
-  /** Les six colonnes, dans l'ordre d'affichage. */
+  /** Les six colonnes de base et celles ajoutées au projet, dans l'ordre d'affichage. */
   columns: ColumnConfig[];
 }
 
@@ -95,6 +95,13 @@ export function defaultSettings(): ProjectSettingsDTO {
 
 const isColor = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value);
 
+/** Nom, couleur et icône d'un statut dans un projet (colonne renommée, recolorée ou ajoutée). */
+export function columnMeta(columns: readonly ColumnConfig[] | undefined, status: TicketStatus): { label: string; color: string; icon: string } {
+  const base = statusMeta(status);
+  const column = columns?.find((entry) => entry.status === status);
+  return { label: column?.label || base.label, color: column?.color ?? base.color, icon: base.icon };
+}
+
 /**
  * Complète et corrige des réglages lus en base ou reçus du client : toutes les colonnes présentes une seule fois,
  * libellés et couleurs valides, « Terminé » jamais masquée.
@@ -111,8 +118,9 @@ export function normalizeSettings(raw: unknown): ProjectSettingsDTO {
     if (!isTicketStatus(candidate.status) || seen.has(candidate.status)) {
       continue;
     }
+    if (isCustomStatus(candidate.status) && columns.filter((column) => isCustomStatus(column.status)).length >= CUSTOM_COLUMNS_MAX) continue;
     seen.add(candidate.status);
-    const fallback = STATUS_META[candidate.status];
+    const fallback = statusMeta(candidate.status);
     const label = typeof candidate.label === 'string' ? candidate.label.trim().slice(0, COLUMN_LABEL_MAX) : '';
     columns.push({
       status: candidate.status,
@@ -124,6 +132,7 @@ export function normalizeSettings(raw: unknown): ProjectSettingsDTO {
   for (const column of defaults.columns) {
     if (!seen.has(column.status)) {
       columns.push(column);
+      seen.add(column.status);
     }
   }
   const staleDays = typeof source.staleDays === 'number' && Number.isInteger(source.staleDays) && source.staleDays >= 1 && source.staleDays <= 365 ? source.staleDays : defaults.staleDays;
@@ -131,13 +140,13 @@ export function normalizeSettings(raw: unknown): ProjectSettingsDTO {
     typeof source[key] === 'number' && Number.isInteger(source[key]) && (source[key] as number) >= 0 && (source[key] as number) <= 365 ? (source[key] as number) : defaults[key];
   const completeStatuses = new Set<TicketStatus>(['done']);
   for (const status of Array.isArray(source.completeStatuses) ? source.completeStatuses : []) {
-    if (isTicketStatus(status)) completeStatuses.add(status);
+    if (isTicketStatus(status) && seen.has(status)) completeStatuses.add(status);
   }
   const columnSort: Partial<Record<TicketStatus, ColumnSort>> = {};
   const rawSort = (source.columnSort && typeof source.columnSort === 'object' ? source.columnSort : {}) as Record<string, unknown>;
   for (const [status, value] of Object.entries(rawSort)) {
     const sort = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>;
-    if (isTicketStatus(status) && (SORT_FIELDS as readonly unknown[]).includes(sort.field)) {
+    if (isTicketStatus(status) && seen.has(status) && (SORT_FIELDS as readonly unknown[]).includes(sort.field)) {
       columnSort[status] = { field: sort.field as SortField, direction: sort.direction === 'desc' ? 'desc' : 'asc' };
     }
   }
@@ -149,7 +158,8 @@ export function normalizeSettings(raw: unknown): ProjectSettingsDTO {
     confetti: flag('confetti'),
     staleIndicator: flag('staleIndicator'),
     staleDays,
-    completeStatuses: TICKET_STATUSES.filter((status) => completeStatuses.has(status)),
+    // Les statuts de base dans leur ordre, puis les colonnes ajoutées dans l'ordre d'affichage.
+    completeStatuses: [...TICKET_STATUSES, ...columns.map((column) => column.status).filter(isCustomStatus)].filter((status) => completeStatuses.has(status)),
     columnSort,
     deliveryAlert: flag('deliveryAlert'),
     deliveryWarnDays: warn,

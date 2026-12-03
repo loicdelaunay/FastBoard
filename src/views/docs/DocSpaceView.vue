@@ -155,6 +155,27 @@ function tabIcon(nodeId: number | null): string {
 
 const tabMenu = ref<InstanceType<typeof ContextMenu> | null>(null);
 const tabMenuItems = ref<MenuItem[]>([]);
+
+// --- Onglets réordonnés au glisser-déposer ---
+const draggedTab = ref<string | null>(null);
+/** Place où l'onglet glissé irait (avant l'onglet de cet indice). */
+const tabDrop = ref<number | null>(null);
+function onTabDragStart(event: DragEvent, id: string): void {
+  draggedTab.value = id;
+  event.dataTransfer?.setData('application/x-fastboard-tab', id);
+  if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+}
+function onTabDragOver(event: DragEvent, index: number): void {
+  if (!draggedTab.value) return;
+  event.preventDefault();
+  const box = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  tabDrop.value = event.clientX > box.left + box.width / 2 ? index + 1 : index;
+}
+function onTabDrop(): void {
+  if (draggedTab.value !== null && tabDrop.value !== null) tabsState.move(draggedTab.value, tabDrop.value);
+  draggedTab.value = null;
+  tabDrop.value = null;
+}
 function openTabMenu(event: MouseEvent, id: string): void {
   tabMenuItems.value = [
     { label: t('Fermer l’onglet'), icon: 'pi pi-times', command: () => tabsState.close(id) },
@@ -1418,10 +1439,11 @@ const recent = computed(() =>
       <div class="tabbar" role="tablist" :aria-label="$t('Onglets')">
         <button v-if="treeHidden" v-tooltip.bottom="$t('Afficher les fichiers')" type="button" class="tab-add tree-show" :aria-label="$t('Afficher les fichiers')" @click="treeHidden = false"><i class="pi pi-angle-double-right"></i></button>
         <div
-          v-for="tab in tabs"
+          v-for="(tab, tabIndex) in tabs"
           :key="tab.id"
           class="tab"
-          :class="{ active: tab.id === active.id }"
+          :class="{ active: tab.id === active.id, dragging: draggedTab === tab.id, 'drop-before': tabDrop === tabIndex, 'drop-after': tabDrop === tabIndex + 1 && tabIndex === tabs.length - 1 }"
+          draggable="true"
           role="tab"
           :aria-selected="tab.id === active.id"
           tabindex="0"
@@ -1430,6 +1452,10 @@ const recent = computed(() =>
           @keydown.enter="tabsState.activate(tab.id)"
           @auxclick.prevent="$event.button === 1 && tabsState.close(tab.id)"
           @contextmenu.prevent="openTabMenu($event, tab.id)"
+          @dragstart="onTabDragStart($event, tab.id)"
+          @dragover="onTabDragOver($event, tabIndex)"
+          @drop.prevent="onTabDrop"
+          @dragend="draggedTab = null; tabDrop = null"
         >
           <i :class="tabIcon(tab.nodeId)" class="tab-icon"></i>
           <span class="tab-title truncate">{{ tabTitle(tab.nodeId) }}</span>
@@ -1640,6 +1666,7 @@ const recent = computed(() =>
                 :users="users"
                 :draft="draft"
                 :is-owner="store.isOwner"
+                :can-attach="store.canEdit && !connection.offline"
                 @close="sideOpen = false"
                 @open="openNode"
                 @reveal="revealComment"
@@ -1840,6 +1867,29 @@ const recent = computed(() =>
 .tab:focus-visible {
   outline: 2px solid var(--fb-accent);
   outline-offset: -2px;
+}
+/* Glisser-déposer : un trait montre où l'onglet ira. */
+.tab {
+  position: relative;
+}
+.tab.dragging {
+  opacity: 0.5;
+}
+.tab.drop-before::before,
+.tab.drop-after::after {
+  position: absolute;
+  top: 0.25rem;
+  bottom: 0.25rem;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--fb-accent);
+  content: '';
+}
+.tab.drop-before::before {
+  left: -2px;
+}
+.tab.drop-after::after {
+  right: -2px;
 }
 .tab-icon {
   font-size: 0.75rem;

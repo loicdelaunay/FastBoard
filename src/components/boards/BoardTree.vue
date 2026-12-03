@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { draggedBoard, startBoardDrag } from '@/composables/useBoardDrag';
 import { graphMenuItem } from '@/composables/useGraphView';
 import { computed, ref } from 'vue';
 import Button from 'primevue/button';
@@ -56,7 +57,8 @@ const templatesOpen = ref(true);
 const shownTemplates = computed(() => (props.templates ?? []).filter((node) => !search.value.trim() || matchesQuery(search.value.trim(), [node.path])));
 const folder = ref('');
 const over = ref<string | null>(null);
-const dragged = ref<BoardNodeDTO | null>(null);
+/** Tableau glissé, depuis l'arbre ou depuis une carte de l'aperçu de l'espace. */
+const dragged = draggedBoard;
 
 interface Row {
   node: BoardNodeDTO;
@@ -151,11 +153,21 @@ function canDrop(target: string): boolean {
   return !(node.kind === 'folder' && (target === node.path || target.startsWith(`${node.path}/`)));
 }
 
-function drop(target: string): void {
+/** Déposé sur « Vers un autre espace… » : le choix de l'espace s'ouvre, comme avec « Déplacer vers… ». */
+function dropElsewhere(): void {
   const node = dragged.value;
   over.value = null;
   dragged.value = null;
-  if (node && canDrop(target)) emit('move', node, target);
+  if (node && props.editable) emit('moveTo', [node]);
+}
+
+function drop(target: string): void {
+  const node = dragged.value;
+  // `canDrop` lit le tableau glissé : on le vérifie avant de l'oublier (sinon aucun dépôt n'aboutissait).
+  const allowed = node !== null && canDrop(target);
+  over.value = null;
+  dragged.value = null;
+  if (node && allowed) emit('move', node, target);
 }
 
 // --- Menu ---
@@ -249,7 +261,7 @@ function openMenu(event: MouseEvent, node: BoardNodeDTO | null): void {
           @keydown.enter="click(row.node)"
           @keydown.esc="selection = new Set()"
           @contextmenu="openMenu($event, row.node)"
-          @dragstart="dragged = row.node"
+          @dragstart="startBoardDrag($event, row.node)"
           @dragend="dragged = null; over = null"
           @dragover.prevent.stop="row.node.kind === 'folder' && canDrop(row.node.path) && (over = row.node.path)"
           @drop.prevent.stop="row.node.kind === 'folder' ? drop(row.node.path) : drop(parentOf(row.node.path))"
@@ -265,6 +277,17 @@ function openMenu(event: MouseEvent, node: BoardNodeDTO | null): void {
         </div>
       </li>
     </ul>
+    <div
+      v-if="editable && dragged"
+      class="drop-elsewhere"
+      :class="{ over: over === '__elsewhere__' }"
+      data-test="board-drop-elsewhere"
+      @dragover.prevent.stop="over = '__elsewhere__'"
+      @dragleave="over === '__elsewhere__' && (over = null)"
+      @drop.prevent.stop="dropElsewhere"
+    >
+      <i class="pi pi-arrow-up-right"></i> {{ $t('Déposer ici pour déplacer vers un autre espace…') }}
+    </div>
     <p v-if="!rows.length" class="muted small empty">{{ search ? $t('Aucun tableau ne correspond.') : $t('Aucun tableau pour l’instant.') }}</p>
 
     <section v-if="templates" class="templates" :aria-label="$t('Modèles')" @contextmenu.stop>
@@ -298,6 +321,22 @@ function openMenu(event: MouseEvent, node: BoardNodeDTO | null): void {
   gap: 0.4rem;
   min-height: 0;
   padding: 0.5rem 0.4rem;
+}
+.drop-elsewhere {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.4rem 0.5rem;
+  padding: 0.6rem 0.7rem;
+  border: 1.5px dashed var(--fb-border);
+  border-radius: 8px;
+  color: var(--fb-muted);
+  font-size: 0.8rem;
+}
+.drop-elsewhere.over {
+  border-color: var(--fb-accent);
+  background: var(--fb-accent-soft);
+  color: var(--fb-accent);
 }
 .tree.dropping {
   box-shadow: inset 0 0 0 2px var(--fb-accent);

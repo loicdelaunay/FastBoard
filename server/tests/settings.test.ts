@@ -104,6 +104,51 @@ describe('réglages du projet', () => {
     assert.equal((await bob.post(`/api/tickets/${ticket.id}/move`, { status: 'todo', beforeId: null })).status, 200);
   });
 
+  it('ajoute des colonnes au projet, y range des tickets et ne les supprime que vides', async () => {
+    const base = await settings();
+    const added = { status: 'col-recette', label: 'Recette', color: '#0ea5e9', hidden: false };
+    const done = base.columns.findIndex((c) => c.status === 'done');
+    const withAdded = [...base.columns.slice(0, done), added, ...base.columns.slice(done)];
+    const saved = await patch({ columns: withAdded, completeStatuses: ['done', 'col-recette'] });
+    assert.equal(saved.status, 200);
+    const current = await settings();
+    assert.equal(current.columns.length, 7);
+    assert.deepEqual(current.columns[done], added, 'la colonne ajoutée garde sa place');
+    assert.deepEqual(current.completeStatuses, ['done', 'col-recette'], 'elle peut compter pour 100 %');
+
+    // Un ticket s'y crée, s'y déplace et s'affiche avec son nom.
+    const ticket = (await bob.post(`/api/projects/${ids.project}/tickets`, { title: 'À recetter', status: 'col-recette' })).body.ticket;
+    assert.equal(ticket.status, 'col-recette');
+    const other = (await bob.post(`/api/projects/${ids.project}/tickets`, { title: 'Autre' })).body.ticket;
+    assert.equal((await bob.post(`/api/tickets/${other.id}/move`, { status: 'col-recette', beforeId: ticket.id })).status, 200);
+    assert.deepEqual((await bob.get(`/api/projects/${ids.project}/tickets?status=col-recette`)).body.tickets.map((t: { id: number }) => t.id).sort(), [ticket.id, other.id].sort());
+    assert.equal((await bob.get(`/api/tickets/${ticket.id}/preview`)).body.preview.statusLabel, 'Recette');
+
+    // Une colonne inconnue du projet est refusée, même au bon format.
+    assert.equal((await bob.post(`/api/projects/${ids.project}/tickets`, { title: 'x', status: 'col-inconnue' })).status, 400);
+    assert.equal((await bob.post(`/api/tickets/${other.id}/move`, { status: 'col-absente', beforeId: null })).status, 400);
+    assert.equal((await bob.post(`/api/projects/${ids.project}/tickets`, { title: 'x', status: 'colonne' })).status, 400, 'statut mal formé');
+
+    // On ne supprime ni une colonne de base, ni une colonne ajoutée qui contient des tickets.
+    const without = current.columns.filter((c) => c.status !== 'col-recette');
+    assert.equal((await patch({ columns: current.columns.filter((c) => c.status !== 'blocked') })).status, 400, 'colonne de base');
+    const refused = await patch({ columns: without });
+    assert.equal(refused.status, 400);
+    assert.match(refused.body.error.message, /contient 2 tickets/);
+    for (const id of [ticket.id, other.id]) await bob.post(`/api/tickets/${id}/move`, { status: 'todo', beforeId: null });
+    assert.equal((await patch({ columns: without })).status, 200);
+    const after = await settings();
+    assert.equal(after.columns.length, 6);
+    assert.deepEqual(after.completeStatuses, ['done'], 'une colonne supprimée ne compte plus');
+  });
+
+  it('limite le nombre de colonnes ajoutées', async () => {
+    const base = (await settings()).columns;
+    const many = Array.from({ length: 13 }, (_, i) => ({ status: `col-extra${i}`, label: `Extra ${i}`, color: '#64748b', hidden: false }));
+    assert.equal((await patch({ columns: [...base, ...many] })).status, 400);
+    assert.equal(normalizeSettings({ columns: [...base, ...many] }).columns.length, 6 + 12);
+  });
+
   it('réserve les réglages à la permission project.edit et les journalise', async () => {
     assert.equal((await patch({ confetti: false }, viewer)).status, 403);
     assert.equal((await patch({ confetti: false })).status, 200);

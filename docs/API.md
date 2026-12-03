@@ -90,6 +90,13 @@ Les corps de requête sont en JSON **encodé en UTF-8** (`-H "Content-Type: appl
 | `review` | À tester |
 | `done` | Terminé |
 
+Un projet peut ajouter ses **propres colonnes** (jusqu’à 12) dans `settings.columns` de `PATCH /projects/{id}` : leur
+`status` est de la forme `col-` suivi de 4 à 12 lettres minuscules ou chiffres (`col-recette`), avec `label`, `color` et
+`hidden`. Ce statut s’emploie partout comme les autres (`status` d’un ticket, filtre `?status=`, `/move`). Une colonne
+ajoutée ne se retire que vide, les six statuts de base ne se retirent jamais (on les masque), et une colonne ajoutée ne
+compte à 100 % que si elle figure dans `settings.completeStatuses`. `settings.columns` du projet (`GET /projects/{id}`)
+donne ses colonnes, dans l’ordre du Kanban, et leur nom.
+
 **Parts et avancement.** Chaque assigné déclare *sa part* : `done` (terminée) et/ou `progress` (0–100), et peut avoir une **mission** facultative (`note`, texte libre) qui décrit ce qu'il doit faire sur ce ticket. L'avancement global d'un ticket est :
 
 - `100` si `status = done` ;
@@ -255,7 +262,7 @@ curl -s -X POST $FASTBOARD/api/documentation/nodes/5/comments -H "Authorization:
 curl -s -X PATCH $FASTBOARD/api/documentation/comments/3 -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{ "resolved": true }'
 ```
 
-**Apparence.** `PATCH /me` enregistre aussi l’apparence du compte (`appearance`) : thèmes personnalisés (`colors` : couleurs `#RRGGBB` réglées une à une, comme `background`, `text`, `mdH1`, `mdLink` ou `mdCodeBg` ; `fonts` : polices propres au thème), polices (`doc` et `docSize` pour le texte des notes) et largeur du texte des notes (`reading` : `screen`, `column` ou `full`). `GET /themes/shared` liste les thèmes partagés du site ; `POST /themes/shared` en publie un (`{ theme }`), `DELETE /themes/shared/{id}` le retire (son auteur, ou `settings.manage`).
+**Apparence.** `PATCH /me` enregistre aussi l’apparence du compte (`appearance`) : thèmes personnalisés (`colors` : couleurs `#RRGGBB` réglées une à une, comme `background`, `text`, `mdH1`, `mdLink` ou `mdCodeBg` ; `fonts` : polices propres au thème), polices (`doc` et `docSize` pour le texte des notes) et largeur du texte des notes (`reading` : `screen`, `column` ou `full`). `GET /themes/shared` liste les thèmes partagés du site ; `POST /themes/shared` en publie un (`{ theme }`), `DELETE /themes/shared/{id}` le retire (son auteur, ou `settings.manage`). Si l’assistant IA est activé, depuis une session de l’interface (pas avec un jeton), `POST /ai/theme` avec `{ "description": "sombre, tons forêt" }` propose un thème (`{ theme }`, rien n’est enregistré) ; avec `theme` en plus, il retouche ce thème selon la demande.
 
 **Modèles de notes.** Chaque espace a ses modèles, à part de l'arbre : `GET /documentation/spaces/{id}` les donne dans `templates` (l'arbre reste dans `nodes`). Un modèle se crée comme une note, avec `kind: "template"` et un nom sans dossier (ses noms ne gênent pas ceux des notes), puis se lit, s'écrit, se renomme et se supprime comme elle. Pour créer une note d'après un modèle, passez son identifiant dans `fromId` à la place de `content` : `{{title}}` (ou `{{titre}}`) devient le titre de la note, `{{date}}` et `{{time}}` (ou `{{heure}}`) la date et l'heure du serveur, `{{author}}` (ou `{{auteur}}`) votre nom ; un format se donne à la manière de Moment.js, comme `{{date:DD/MM/YYYY}}` ou `{{date:dddd D MMMM}}`. Les variables inconnues restent telles quelles. Avec `kind: "template"` et `fromId` d'une note, le modèle en reprend le texte. Les modèles ne sont ni dans l'export ZIP de l'espace, ni dans la recherche, ni sur son site web.
 

@@ -110,6 +110,21 @@ function insertFiles(files: File[], at: { start: number; end: number } | 'end' |
   named.forEach((file, index) => support.upload(file, tokens[index]!));
 }
 
+/** « Joindre un fichier » : n'importe quel fichier, envoyé comme un fichier collé (une image s'affiche, le reste en lien). */
+function pickFiles(): void {
+  const el = area();
+  const at = el ? { start: el.selectionStart, end: el.selectionEnd } : null;
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.multiple = true;
+  input.addEventListener('change', () => {
+    const files = Array.from(input.files ?? []);
+    if (files.length) insertFiles(files, at);
+    void nextTick(() => area()?.focus());
+  });
+  input.click();
+}
+
 function openImages(): void {
   const el = area();
   saved = el ? { start: el.selectionStart, end: el.selectionEnd } : null;
@@ -165,7 +180,13 @@ const actions = computed<Action[]>(() => [
   { icon: 'pi pi-calculator', label: t('Formule (LaTeX)'), run: () => wrap('$', '$', 'E = mc^2') },
   { icon: 'pi pi-sitemap', label: t('Diagramme Mermaid'), run: () => block('```mermaid\nflowchart LR\n  A[Début] --> B{Choix}\n  B -->|Oui| C[Fin]\n```', 11, 0) },
   { icon: 'pi pi-at', label: t('Mentionner'), run: () => wrap('@', '', '') },
-  ...(props.images ? (['sep', { icon: 'pi pi-image', label: t('Image'), run: openImages }] as Action[]) : []),
+  ...(props.images
+    ? ([
+        'sep',
+        { icon: 'pi pi-image', label: t('Image'), run: openImages },
+        { icon: 'pi pi-paperclip', label: t('Joindre un fichier'), run: pickFiles },
+      ] as Action[])
+    : []),
 ]);
 
 function onKeydown(event: KeyboardEvent): void {

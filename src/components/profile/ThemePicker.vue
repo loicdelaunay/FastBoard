@@ -6,6 +6,8 @@ import Textarea from 'primevue/textarea';
 import { useConfirm } from 'primevue/useconfirm';
 import { APPEARANCE_LIMITS, DEFAULT_FONTS, EMPTY_THEME_FONTS, SURFACE_SWATCHES, THEMES, findTheme, isHexColor, parseThemeFile, themeFile, type AppearanceDTO, type CustomThemeDef, type SharedThemeDTO, type ThemeDef } from '@shared/themes';
 import { api } from '@/api';
+import { connection } from '@/offline/connection';
+import { useAppStore } from '@/stores/app';
 import { useAuthStore } from '@/stores/auth';
 import { currentThemeId, customThemes } from '@/theme/themeManager';
 import { notify, notifyError } from '@/utils/notify';
@@ -19,6 +21,10 @@ const auth = useAuthStore();
 const confirm = useConfirm();
 const editing = ref<CustomThemeDef | null>(null);
 const editorOpen = ref(false);
+/** L'éditeur s'ouvre sur « Demander à l'IA ». */
+const editorAi = ref(false);
+const app = useAppStore();
+const aiAllowed = computed(() => app.info.ai && auth.can('ai.use'));
 
 /** Aperçu d'un thème personnalisé : couleur principale et fond calculé d'après la surface (ou réglé). */
 function customStyle(theme: Omit<CustomThemeDef, 'id'>): Record<string, string> {
@@ -30,7 +36,8 @@ function customStyle(theme: Omit<CustomThemeDef, 'id'>): Record<string, string> 
 const newId = () => `custom-${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`;
 
 /** Nouveau thème : part du thème actuel. */
-function create(): void {
+function create(ai = false): void {
+  editorAi.value = ai;
   const current = findTheme(currentThemeId.value);
   const custom = customThemes.value.find((theme) => theme.id === currentThemeId.value);
   editing.value = custom
@@ -38,10 +45,12 @@ function create(): void {
     : current
       ? { id: newId(), label: '', mode: current.mode, preset: current.preset, primary: current.preview.accent, surface: current.surface, colors: {}, fonts: { ...EMPTY_THEME_FONTS } }
       : null;
+  if (ai && editing.value) editing.value.label = '';
   editorOpen.value = true;
 }
 
 function edit(theme: CustomThemeDef): void {
+  editorAi.value = false;
   editing.value = { ...theme };
   editorOpen.value = true;
 }
@@ -241,9 +250,13 @@ function swatchStyle(theme: ThemeDef): Record<string, string> {
             <button v-tooltip.top="$t('Supprimer')" type="button" class="tool" :aria-label="$t('Supprimer')" @click="remove(theme)"><i class="pi pi-trash"></i></button>
           </span>
         </div>
-        <button v-if="customThemes.length < APPEARANCE_LIMITS.themes" type="button" class="theme-card create" :disabled="disabled" @click="create">
+        <button v-if="customThemes.length < APPEARANCE_LIMITS.themes" type="button" class="theme-card create" :disabled="disabled" @click="create()">
           <i class="pi pi-plus"></i>
           <span class="name">{{ $t('Créer un thème') }}</span>
+        </button>
+        <button v-if="aiAllowed && customThemes.length < APPEARANCE_LIMITS.themes" type="button" class="theme-card create ai" :disabled="disabled || connection.offline" data-test="theme-create-ai" @click="create(true)">
+          <i class="pi pi-sparkles"></i>
+          <span class="name">{{ $t('Créer avec l’IA') }}</span>
         </button>
       </div>
     </section>
@@ -300,7 +313,7 @@ function swatchStyle(theme: ThemeDef): Record<string, string> {
         </button>
       </div>
     </section>
-    <ThemeEditorDialog v-model:visible="editorOpen" :theme="editing" :is-new="!customThemes.some((entry) => entry.id === editing?.id)" @save="save" />
+    <ThemeEditorDialog v-model:visible="editorOpen" :theme="editing" :is-new="!customThemes.some((entry) => entry.id === editing?.id)" :ai="editorAi" @save="save" />
     <Dialog v-model:visible="importOpen" modal :header="$t('Importer un thème')" :style="{ width: 'min(30rem, 96vw)' }">
       <div class="import">
         <p class="muted small">{{ $t('Choisissez le fichier .fastboard-theme.json qu’on vous a envoyé, ou collez son contenu.') }}</p>
@@ -448,6 +461,10 @@ function swatchStyle(theme: ThemeDef): Record<string, string> {
 }
 .create i {
   font-size: 1.1rem;
+}
+.create.ai {
+  color: var(--fb-accent);
+  border-color: color-mix(in srgb, var(--fb-accent) 45%, var(--fb-border));
 }
 .grow {
   flex: 1;

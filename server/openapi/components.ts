@@ -1,5 +1,5 @@
 /** Schémas JSON (OpenAPI 3.1) des objets retournés par l'API. */
-import { NOTIFICATION_LEVELS, TICKET_STATUSES } from '../../shared/constants.ts';
+import { NOTIFICATION_LEVELS } from '../../shared/constants.ts';
 
 export type Schema = Record<string, unknown>;
 
@@ -34,7 +34,9 @@ export const componentSchemas: Record<string, Schema> = {
     ),
   }),
   Ok: obj({ ok: bool() }),
-  TicketStatus: str('Statut du ticket (colonne du Kanban).', { enum: [...TICKET_STATUSES] }),
+  TicketStatus: str('Statut du ticket (colonne du Kanban) : `backlog`, `todo`, `in_progress`, `blocked`, `review`, `done`, ou une colonne ajoutée au projet (`col-…`, voir `settings.columns`).', {
+    pattern: '^(backlog|todo|in_progress|blocked|review|done|col-[a-z0-9]{4,12})$',
+  }),
 
   UserSummary: obj({
     id: int(),
@@ -215,7 +217,7 @@ export const componentSchemas: Record<string, Schema> = {
   Home: obj({
     recent: arr(obj({ kind: str('', { enum: ['note', 'board', 'ticket'] }), id: int(), title: str(), spaceId: int('Espace ou projet.'), spaceName: str(), key: nullable(str('Clé du ticket.')), at: dateTime() })),
     assigned: arr(
-      obj({ id: int(), projectId: int(), projectKey: str(), projectName: str(), key: str(), title: str(), status: str(), startDate: nullable(date()), endDate: nullable(date()), progress: int('Avancement de votre part (0–100).') }),
+      obj({ id: int(), projectId: int(), projectKey: str(), projectName: str(), key: str(), title: str(), status: ref('TicketStatus'), statusLabel: str('Nom de la colonne dans son projet.'), statusColor: str('Couleur de la colonne (#RRGGBB).'), startDate: nullable(date()), endDate: nullable(date()), progress: int('Avancement de votre part (0–100).') }),
     ),
     favorites: arr(ref('FavoriteSpace')),
     bookmarks: arr(obj({ nodeId: int(), spaceId: int(), spaceName: str(), path: str(), kind: str('', { enum: ['markdown', 'image', 'file'] }), createdAt: dateTime() })),

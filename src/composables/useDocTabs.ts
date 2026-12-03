@@ -99,6 +99,16 @@ export function useDocTabs(spaceId: Ref<number>) {
     if (activeId.value === id) activeId.value = (tabs.value[index] ?? tabs.value[index - 1])!.id;
   }
 
+  /** Glisser-déposer d'un onglet : il prend la place `index` (comptée avant qu'il ne quitte la sienne). */
+  function move(id: string, index: number): void {
+    const from = tabs.value.findIndex((tab) => tab.id === id);
+    if (from < 0) return;
+    const target = Math.max(0, Math.min(tabs.value.length, index));
+    if (target === from || target === from + 1) return;
+    const [tab] = tabs.value.splice(from, 1);
+    tabs.value.splice(target > from ? target - 1 : target, 0, tab!);
+  }
+
   function closeOthers(id: string): void {
     tabs.value = tabs.value.filter((tab) => tab.id === id);
     activeId.value = id;
@@ -144,5 +154,5 @@ export function useDocTabs(spaceId: Ref<number>) {
     for (const tab of tabs.value.filter((entry) => !alive(entry.nodeId))) close(tab.id);
   }
 
-  return { tabs, activeId, active, navigate, openInNewTab, activate, close, closeOthers, goBack, goForward, show, prune };
+  return { tabs, activeId, active, navigate, openInNewTab, activate, close, closeOthers, goBack, goForward, show, prune, move };
 }

@@ -109,12 +109,12 @@ function askDelete(): void {
       </div>
       <!-- Rendu de la documentation, comme la description du ticket (titres repliés retenus par commentaire). -->
       <DocPreview v-else class="body" :text="comment.body" :nodes="[]" note-path="" :users="[]" obsidian standalone :fold-key="`comment:${comment.id}`" />
-      <ReactionBar v-if="!comment.deleted && !editing" kind="comment" :target-id="comment.id" :reactions="comment.reactions ?? []" :users="reactionUsers" :can-react="canReply" compact class="comment-reactions" />
-
-      <div v-if="!editing && (canReply || canEdit || canDelete)" class="actions">
+      <!-- Répondre, modifier, supprimer, et sur la même ligne les réactions. -->
+      <div v-if="!editing && (canReply || canEdit || canDelete || !comment.deleted)" class="actions">
         <button v-if="canReply" type="button" class="link" @click="replying = !replying"><i class="pi pi-reply"></i> {{ $t('Répondre') }}</button>
         <button v-if="canEdit" type="button" class="link" @click="startEdit"><i class="pi pi-pencil"></i> {{ $t('Modifier') }}</button>
         <button v-if="canDelete" type="button" class="link danger" @click="askDelete"><i class="pi pi-trash"></i> {{ $t('Supprimer') }}</button>
+        <ReactionBar v-if="!comment.deleted" kind="comment" :target-id="comment.id" :reactions="comment.reactions ?? []" :users="reactionUsers" :can-react="canReply" compact class="comment-reactions" />
       </div>
 
       <CommentComposer
@@ -137,7 +137,7 @@ function askDelete(): void {
 
 <style scoped>
 .comment-reactions {
-  margin-top: 0.35rem;
+  flex-wrap: wrap;
 }
 .comment {
   display: flex;
@@ -160,7 +160,9 @@ function askDelete(): void {
 }
 .actions {
   display: flex;
-  gap: 0.9rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.9rem;
   margin-top: 0.25rem;
 }
 .link {

@@ -20,8 +20,15 @@ interface EmbedState {
   y: number;
 }
 
-/** Rend vivant un cadre d'intégration. `tools` reçoit les boutons de zoom ; `changed` : la hauteur a pu changer. */
-export function mountBoardEmbed(view: HTMLElement, tools: HTMLElement, changed?: () => void): void {
+/** Hauteur d'un aperçu qui suit le dessin (`fit`) : ni trop plat, ni plus haut que ceci. */
+const FIT_MIN = 140;
+const FIT_MAX = 480;
+
+/**
+ * Rend vivant un cadre d'intégration. `tools` reçoit les boutons de zoom ; `changed` : la hauteur a pu changer ; `fit` :
+ * le cadre prend la hauteur du dessin affiché en entier (aperçu en carte), au lieu d'une hauteur fixe.
+ */
+export function mountBoardEmbed(view: HTMLElement, tools: HTMLElement, changed?: () => void, fitHeight = false): void {
   if (mounted.has(view)) return;
   mounted.add(view);
   const images = [...view.querySelectorAll<HTMLImageElement>('img')];
@@ -38,6 +45,13 @@ export function mountBoardEmbed(view: HTMLElement, tools: HTMLElement, changed?:
     const size = natural();
     if (!size || !view.clientWidth) return;
     view.classList.add('ready');
+    if (fitHeight) {
+      const wanted = Math.round(Math.min(Math.max(((view.clientWidth - 24) * size.h) / size.w + 24, FIT_MIN), FIT_MAX));
+      if (Math.abs(view.clientHeight - wanted) > 1) {
+        view.style.height = `${wanted}px`;
+        changed?.();
+      }
+    }
     const fit = fitScale(size);
     const scale = state.scale ?? fit;
     if (state.scale === null) {
@@ -96,6 +110,11 @@ export function mountBoardEmbed(view: HTMLElement, tools: HTMLElement, changed?:
   zoomBox.append(button('pi-minus', t('Dézoomer'), () => zoom(1 / ZOOM_STEP)), button('pi-plus', t('Zoomer'), () => zoom(ZOOM_STEP)), reset);
   tools.append(zoomBox);
   view.title = t('Glissez pour vous déplacer, double-clic ou Ctrl + molette pour zoomer');
+  // Un clic dans le dessin ne l'ouvre pas (seul le bouton d'ouverture le fait).
+  view.addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+  });
 
   const local = (event: MouseEvent): { x: number; y: number } => {
     const box = view.getBoundingClientRect();
@@ -164,6 +183,6 @@ export function mountBoardEmbeds(root: ParentNode): void {
     const tools = document.createElement('span');
     tools.className = 'md-board-tools';
     head.insertBefore(tools, head.querySelector('.md-board-open'));
-    mountBoardEmbed(view, tools);
+    mountBoardEmbed(view, tools, undefined, box.classList.contains('md-board-card'));
   }
 }

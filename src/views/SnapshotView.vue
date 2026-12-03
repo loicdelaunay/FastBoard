@@ -6,7 +6,7 @@ import IconField from 'primevue/iconfield';
 import InputIcon from 'primevue/inputicon';
 import InputText from 'primevue/inputtext';
 import type { BoardElement } from '@shared/boards';
-import { STATUS_META, TICKET_STATUSES } from '@shared/constants';
+import { columnMeta, normalizeSettings } from '@shared/settings';
 import { docBaseName, docNodeIcon, docTitle, type DocNodeDTO } from '@shared/docs';
 import { snapshotFileUrl, type BoardSnapshotContent, type DocSnapshotContent, type ProjectSnapshotContent, type SnapshotContent, type SpaceSnapshotDTO } from '@shared/snapshots';
 import type { AttachmentDTO, CategoryDTO, CommentDTO, DeliveryDTO, PriorityDTO, ProjectDTO, TicketDTO, UserSummaryDTO } from '@shared/types';
@@ -221,14 +221,17 @@ const projectResolver = computed(() => docResolver([...(projectData.value?.users
 const columns = computed(() => {
   const data = projectData.value;
   if (!data) return [];
-  const configured = new Map(data.project.settings.columns.map((column) => [column.status, column]));
+  const configured = normalizeSettings(data.project.settings).columns;
   const visible = data.tickets.filter((ticket) => matchesQuery(ticketFilter.value, [ticket.key, ticket.title]));
-  return TICKET_STATUSES.map((status) => ({
-    status,
-    label: configured.get(status)?.label ?? t(STATUS_META[status].label),
-    color: configured.get(status)?.color ?? STATUS_META[status].color,
-    tickets: visible.filter((ticket) => ticket.status === status).sort((a, b) => a.position - b.position),
-  })).filter((column) => column.tickets.length || !configured.get(column.status)?.hidden);
+  return configured
+    .map((column) => ({
+      status: column.status,
+      label: t(columnMeta(configured, column.status).label),
+      color: column.color,
+      hidden: column.hidden,
+      tickets: visible.filter((ticket) => ticket.status === column.status).sort((a, b) => a.position - b.position),
+    }))
+    .filter((column) => column.tickets.length || !column.hidden);
 });
 const selectedTicket = computed(() => projectData.value?.tickets.find((ticket) => ticket.id === selectedTicketId.value) ?? null);
 const nameOf = <T extends { id: number; name: string }>(list: T[] | undefined, id: number | null): string | null => (id === null ? null : (list?.find((entry) => entry.id === id)?.name ?? null));

@@ -217,7 +217,7 @@ class BoardWidget extends WidgetType {
     separator.className = 'cm-lp-board-sep';
     tools.append(separator, button('pi pi-pencil', t('Modifier le Markdown'), () => editImageSource(view, card)));
     // Les deux thèmes : la feuille de style montre le bon, même après un changement de thème.
-    const width = this.shown === 'card' ? 960 : 1600;
+    const width = 1600;
     const images = (['light', 'dark'] as const).map((theme) => {
       const image = document.createElement('img');
       image.className = `cm-lp-board-preview ${theme}`;
@@ -240,22 +240,22 @@ class BoardWidget extends WidgetType {
     const title = document.createElement('span');
     title.className = 'cm-lp-board-title';
     title.textContent = this.label;
-    const open = document.createElement('i');
-    open.className = 'pi pi-external-link cm-lp-board-open';
+    // Seul ce bouton ouvre le tableau : le dessin se parcourt (glisser, zoom) sans l'ouvrir.
+    const open = document.createElement('span');
+    open.className = 'cm-lp-board-open';
+    open.setAttribute('role', 'button');
+    open.title = t('Ouvrir le tableau blanc');
+    open.setAttribute('aria-label', open.title);
+    open.innerHTML = '<i class="pi pi-external-link"></i>';
     head.append(icon, title, tools, open);
-    if (this.shown === 'embed') {
-      // L'en-tête ouvre le tableau ; le cadre se parcourt sans l'ouvrir.
-      const frame = document.createElement('span');
-      frame.className = 'fb-board-view';
-      frame.append(...images);
-      const zoom = document.createElement('span');
-      zoom.className = 'cm-lp-board-zoom';
-      head.insertBefore(zoom, tools);
-      card.append(head, frame);
-      mountBoardEmbed(frame, zoom, () => view.requestMeasure());
-      return card;
-    }
-    card.append(head, ...images);
+    const frame = document.createElement('span');
+    frame.className = 'fb-board-view';
+    frame.append(...images);
+    const zoom = document.createElement('span');
+    zoom.className = 'cm-lp-board-zoom';
+    head.insertBefore(zoom, tools);
+    card.append(head, frame);
+    mountBoardEmbed(frame, zoom, () => view.requestMeasure(), this.shown === 'card');
     return card;
   }
 
@@ -663,6 +663,12 @@ export function liveInline(options: LiveInlineOptions): Extension {
       }
       // Outils d'un tableau cité, et vue intégrée (on s'y déplace) : ni suivi du lien, ni curseur déplacé.
       if (target.closest('.cm-lp-board-tools, .cm-lp-board-zoom, .fb-board-view')) return false;
+      // Aperçu en carte ou intégré : seul le bouton d'ouverture ouvre le tableau ; ailleurs, le clic ne fait rien.
+      const board = target.closest<HTMLElement>('.cm-lp-board:not(.image)');
+      if (board && !target.closest('.cm-lp-board-open')) {
+        event.preventDefault();
+        return true;
+      }
       const link = target.closest<HTMLElement>('.cm-lp-link, .cm-lp-mention, .cm-lp-embed, .cm-lp-board');
       if (link && options.follow(link, event)) {
         event.preventDefault();

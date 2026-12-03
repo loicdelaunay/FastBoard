@@ -1,4 +1,4 @@
-import { STATUS_META, type TicketStatus } from '../../shared/constants.ts';
+import { TICKET_STATUSES, isCustomStatus, statusMeta, type TicketStatus } from '../../shared/constants.ts';
 import { normalizeSettings, type ProjectSettingsDTO } from '../../shared/settings.ts';
 import type { Db } from '../db/database.ts';
 import { badRequest } from '../http/errors.ts';
@@ -11,8 +11,9 @@ export function getProjectSettings(db: Db, projectId: number): ProjectSettingsDT
 export type SettingsPatch = Partial<Omit<ProjectSettingsDTO, 'columns' | 'ticketFields'>> & { columns?: ProjectSettingsDTO['columns']; ticketFields?: Partial<ProjectSettingsDTO['ticketFields']> };
 
 /**
- * Fusionne un patch avec les réglages actuels et le valide : les six statuts doivent être présents une fois,
- * « Terminé » ne se masque pas, une colonne qui contient des tickets non plus.
+ * Fusionne un patch avec les réglages actuels et le valide : les six statuts de base doivent être présents une fois,
+ * « Terminé » ne se masque pas, une colonne qui contient des tickets non plus, et une colonne ajoutée ne se
+ * supprime que vide.
  */
 export function mergeSettings(db: Db, projectId: number, patch: SettingsPatch): ProjectSettingsDTO {
   const current = getProjectSettings(db, projectId);
@@ -20,6 +21,16 @@ export function mergeSettings(db: Db, projectId: number, patch: SettingsPatch): 
     const statuses = new Set(patch.columns.map((column) => column.status));
     if (statuses.size !== patch.columns.length) {
       throw badRequest('Chaque statut doit apparaître une seule fois dans les colonnes.');
+    }
+    const missing = TICKET_STATUSES.find((status) => !statuses.has(status));
+    if (missing) {
+      throw badRequest(`La colonne « ${statusMeta(missing).label} » ne peut pas être supprimée : masquez-la plutôt.`);
+    }
+    for (const removed of current.columns.filter((column) => isCustomStatus(column.status) && !statuses.has(column.status))) {
+      const count = db.get<{ n: number }>('SELECT COUNT(*) AS n FROM tickets WHERE project_id = ? AND status = ?', projectId, removed.status)?.n ?? 0;
+      if (count > 0) {
+        throw badRequest(`La colonne « ${removed.label} » contient ${count} ticket${count > 1 ? 's' : ''} : déplacez-les avant de la supprimer.`);
+      }
     }
     const done = patch.columns.find((column) => column.status === 'done');
     if (done?.hidden) {
@@ -35,11 +46,14 @@ export function mergeSettings(db: Db, projectId: number, patch: SettingsPatch): 
   return normalizeSettings({ ...current, ...patch, columns: patch.columns ?? current.columns, ticketFields: { ...current.ticketFields, ...patch.ticketFields } });
 }
 
-/** Refuse un statut dont la colonne est masquée (création, modification ou déplacement d'un ticket). */
+/** Refuse un statut dont la colonne est masquée, ou une colonne ajoutée qui n'existe pas dans ce projet (création, modification ou déplacement d'un ticket). */
 export function assertStatusAvailable(db: Db, projectId: number, status: TicketStatus): void {
   const column = getProjectSettings(db, projectId).columns.find((entry) => entry.status === status);
-  if (column?.hidden) {
-    throw badRequest(`La colonne « ${column.label || STATUS_META[status].label} » est masquée dans ce projet.`);
+  if (!column) {
+    throw badRequest(`La colonne « ${status} » n'existe pas dans ce projet.`);
+  }
+  if (column.hidden) {
+    throw badRequest(`La colonne « ${column.label || statusMeta(status).label} » est masquée dans ce projet.`);
   }
 }
 

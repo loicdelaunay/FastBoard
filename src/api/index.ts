@@ -561,6 +561,7 @@ export const api = {
   adminTestAi: (probe: { providerId?: string; baseUrl: string; timeoutSeconds?: number; model?: string; apiKey?: string; verifyCertificate?: boolean }) => http<{ ok: boolean; message: string }>('POST', '/admin/ai/test', { body: probe }),
   adminDetectAiModels: (probe: { providerId?: string; baseUrl: string; apiKey?: string; verifyCertificate?: boolean }) => http<{ models: DetectedModelDTO[] }>('POST', '/admin/ai/models', { body: probe }),
   aiModels: () => http<{ models: AiModelChoiceDTO[]; defaultModel: string }>('GET', '/ai/models'),
+  aiTheme: (description: string, theme?: CustomThemeDef) => http<{ theme: CustomThemeDef }>('POST', '/ai/theme', { body: { description, ...(theme ? { theme } : {}) } }),
   aiConversations: () => http<{ conversations: AiConversationSummaryDTO[] }>('GET', '/ai/conversations'),
   aiConversation: (id: string) => http<{ conversation: AiConversationDTO }>('GET', `/ai/conversations/${id}`),
   aiSaveConversation: (id: string, input: { title: string; context: AiContext; turns: unknown[] }) => http<{ conversation: AiConversationSummaryDTO }>('PUT', `/ai/conversations/${id}`, { body: input }),

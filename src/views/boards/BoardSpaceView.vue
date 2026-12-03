@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { endBoardDrag, startBoardDrag } from '@/composables/useBoardDrag';
 import { graphMenuItem } from '@/composables/useGraphView';
 import ReactionBar from '@/components/common/ReactionBar.vue';
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
@@ -548,6 +549,9 @@ const presenceUser = (person: { id: number; name: string }) => users.value.find(
             role="button"
             tabindex="0"
             class="card board-card"
+            :draggable="store.canEdit && !connection.offline"
+            @dragstart="startBoardDrag($event, node)"
+            @dragend="endBoardDrag"
             @click="open(node)"
             @keydown.enter="open(node)"
             @contextmenu="openCardMenu($event, node)"

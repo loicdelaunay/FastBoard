@@ -1,4 +1,4 @@
-import { STATUS_META, type TicketStatus } from '../../shared/constants.ts';
+import { statusMeta, type TicketStatus } from '../../shared/constants.ts';
 import { plainText } from '../../shared/docComments.ts';
 import type { ProjectEvent } from '../../shared/realtime.ts';
 import { CUSTOM_FIELD_LIMITS, coerceCustomValue, type CustomFieldValue } from '../../shared/ticketFields.ts';
@@ -215,8 +215,8 @@ export function ticketPreview(db: Db, ticketId: number): TicketPreviewDTO {
     projectId: ticket.projectId,
     projectName: project.name,
     status: ticket.status,
-    statusLabel: column?.label ?? STATUS_META[ticket.status].label,
-    statusColor: column?.color ?? STATUS_META[ticket.status].color,
+    statusLabel: column?.label ?? statusMeta(ticket.status).label,
+    statusColor: column?.color ?? statusMeta(ticket.status).color,
     priority: priority ?? null,
     delivery: delivery?.name ?? null,
     endDate: ticket.endDate,

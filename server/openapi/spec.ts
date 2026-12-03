@@ -219,6 +219,18 @@ const OPERATIONS: Operation[] = [
   },
 
   {
+    method: 'post',
+    path: '/ai/theme',
+    tag: 'Assistant IA',
+    access: 'session',
+    permission: 'ai.use',
+    summary: "Demander un thème à l'IA",
+    description:
+      "Thème personnalisé proposé d'après une description (ou retouche de `theme`, le thème en cours d'édition). Rien n'est enregistré : ajoutez-le aux thèmes de la personne avec `PATCH /me` (`appearance.customThemes`). Le thème est validé comme un thème importé et ses contrastes de texte sont corrigés. Erreur 502 si le fournisseur d'IA échoue ou ne renvoie pas de thème lisible.",
+    body: S.aiThemeSchema,
+    ok: obj({ theme: { type: 'object', description: 'Thème personnalisé : id (`custom-…`), label, mode, preset, primary, surface, colors, fonts.' } }),
+  },
+  {
     method: 'get',
     path: '/ai/models',
     tag: 'Assistant IA',
@@ -866,7 +878,7 @@ const OPERATIONS: Operation[] = [
     tag: 'Tickets',
     permission: 'ticket.edit',
     summary: 'Déplacer un ticket (colonne et rang) — action du Kanban',
-    description: `Équivalent du glisser-déposer. \`status\` est la colonne cible (${TICKET_STATUSES.join(', ')}). \`beforeId\` : id du ticket **de la colonne cible** devant lequel insérer la carte ; \`null\` pour la placer en fin de colonne.`,
+    description: `Équivalent du glisser-déposer. \`status\` est la colonne cible (${TICKET_STATUSES.join(', ')}, ou une colonne ajoutée \`col-…\`). \`beforeId\` : id du ticket **de la colonne cible** devant lequel insérer la carte ; \`null\` pour la placer en fin de colonne.`,
     params: TICKET_ID,
     body: S.moveTicketSchema,
     ok: obj({ ticket: ref('Ticket') }),

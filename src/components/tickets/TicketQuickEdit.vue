@@ -5,7 +5,7 @@ import DatePicker from 'primevue/datepicker';
 import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
-import { STATUS_META, TICKET_STATUSES, type TicketStatus } from '@shared/constants';
+import { TICKET_STATUSES, isBaseStatus, statusMeta, type TicketStatus } from '@shared/constants';
 import { api } from '@/api';
 import { useProjectStore } from '@/stores/project';
 import { useProjectsStore } from '@/stores/projects';
@@ -45,14 +45,15 @@ watch(
     start.value = isoToDate(current.startDate);
     end.value = isoToDate(current.endDate);
     targetProject.value = null;
-    targetStatus.value = current.status;
+    // Les colonnes ajoutées sont propres à chaque projet : vers un autre projet, on choisit une colonne de base.
+    targetStatus.value = isBaseStatus(current.status) ? current.status : 'backlog';
     project.setContext('quick', current.projectId);
     if (request.mode === 'transfer' && !projects.loaded) void projects.fetch().catch(() => undefined);
   },
 );
 
 const otherProjects = computed(() => projects.projects.filter((entry) => entry.id !== (ticket.value?.projectId ?? project.projectId) && !entry.archived));
-const statusOptions = TICKET_STATUSES.map((status) => ({ value: status, label: t(STATUS_META[status].label) }));
+const statusOptions = TICKET_STATUSES.map((status) => ({ value: status, label: t(statusMeta(status).label) }));
 const header = computed(() => {
   const key = ticket.value ? ticketKey(project.project, ticket.value) : '';
   return mode.value === 'title' ? t('Renommer {key}', { key }) : mode.value === 'dates' ? t('Dates de {key}', { key }) : t('Déplacer {key} vers un autre projet', { key });

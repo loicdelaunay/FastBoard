@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.58.0';
+export const APP_VERSION = '2.59.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,24 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.59.0',
+    date: '2026-12-03',
+    changes: [
+      { category: 'Nouveauté', text: 'Kanban : ajoutez vos propres colonnes dans les réglages du projet (jusqu’à 12) ; elles se renomment, se recolorent, se déplacent et se suppriment une fois vides.' },
+      { category: 'Nouveauté', text: 'Thèmes : décrivez l’ambiance voulue et l’IA crée le thème, ou retouche celui en cours d’édition ; vous voyez l’aperçu et ajustez avant d’enregistrer.' },
+      { category: 'Nouveauté', text: 'Pièces jointes dans les commentaires des tickets et des notes : bouton trombone, glisser-déposer ou capture collée ; une image s’affiche, un autre fichier s’ouvre d’un clic.' },
+      { category: 'Nouveauté', text: 'Tableaux blancs : glissez un tableau vers un autre dossier de l’arbre, y compris depuis vos tableaux personnels.' },
+      { category: 'Nouveauté', text: 'Documentation : réordonnez les onglets ouverts en les faisant glisser.' },
+      { category: 'Amélioration', text: 'Aperçus de tableaux blancs dans les notes et les tickets : on s’y déplace en glissant et on zoome à la souris ; seul le petit bouton en haut à droite ouvre le tableau, et la carte prend la hauteur du dessin.' },
+      { category: 'Amélioration', text: 'Commentaires : les réactions emoji se placent sur la ligne de Répondre, Modifier et Supprimer.' },
+      { category: 'Amélioration', text: 'Thèmes : avec une teinte personnalisée des surfaces, les bordures ont leur propre couleur, à côté de celle des fonds.' },
+      { category: 'Amélioration', text: 'Documentation : avec les numéros de ligne affichés, la flèche qui replie une section reste facile à atteindre dans la marge.' },
+      { category: 'Correction', text: 'Thèmes : choisir dans l’onglet Partagés un thème que vous avez déjà ne le recopie plus en double.' },
+      { category: 'Correction', text: 'Thèmes : une « autre police installée » s’applique bien aux titres et au texte des notes.' },
+      { category: 'Correction', text: 'Documentation : en Lecture et écriture, taper dans une cellule d’un long tableau ne fait plus sauter la page.' },
+    ],
+  },
   {
     version: '2.58.0',
     date: '2026-12-03',

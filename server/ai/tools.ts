@@ -1,5 +1,5 @@
 import type { AiChangeDTO, AiTicketFields } from '../../shared/ai.ts';
-import { LIMITS, STATUS_META, TICKET_STATUSES, isTicketStatus, type TicketStatus } from '../../shared/constants.ts';
+import { LIMITS, isTicketStatus, statusMeta, type TicketStatus } from '../../shared/constants.ts';
 import { childrenByParent, ticketProgress } from '../../shared/progress.ts';
 import type { TicketDTO } from '../../shared/types.ts';
 import { HttpError, badRequest, forbidden, notFound } from '../http/errors.ts';
@@ -101,7 +101,7 @@ function ticketLine(ticket: TicketDTO, names: Names) {
     id: ticket.id,
     key: `${names.key}-${ticket.number}`,
     title: ticket.title,
-    status: `${ticket.status} (${names.columns.get(ticket.status) ?? STATUS_META[ticket.status].label})`,
+    status: `${ticket.status} (${names.columns.get(ticket.status) ?? statusMeta(ticket.status).label})`,
     priority: ticket.priorityId ? (names.priorities.get(ticket.priorityId) ?? null) : null,
     assignees: ticket.assignees.map((assignee) => names.users.get(assignee.userId) ?? `#${assignee.userId}`),
     progress: ticketProgress(ticket, names.complete, names.children.get(ticket.id)),
@@ -162,9 +162,14 @@ function pickUsers(names: Names, value: unknown): number[] {
   return value.map((entry) => pickByName(names.users, entry, 'Personne')!).filter((id) => id !== null);
 }
 
-function pickStatus(value: unknown): TicketStatus {
-  if (isTicketStatus(value)) return value;
-  throw badRequest(`Statut inconnu : utilisez ${TICKET_STATUSES.join(', ')}.`);
+/** Statut d'une colonne du projet : sa clé (`todo`, `col-…`) ou son nom affiché. */
+function pickStatus(names: Names, value: unknown): TicketStatus {
+  if (isTicketStatus(value) && names.columns.has(value)) return value;
+  const wanted = foldText(String(value ?? ''));
+  for (const [status, label] of names.columns) {
+    if (foldText(label) === wanted) return status;
+  }
+  throw badRequest(`Statut inconnu : utilisez ${[...names.columns].map(([status, label]) => `${status} (${label})`).join(', ')}.`);
 }
 
 function isoDate(value: unknown, field: string): string | null {
@@ -177,7 +182,7 @@ function ticketFields(tool: ToolContext, names: Names, args: Record<string, unkn
   const input: AiTicketFields = {};
   if (typeof args.title === 'string') input.title = args.title.trim().slice(0, 200);
   if (typeof args.description === 'string') input.description = args.description.slice(0, 20_000);
-  if ('status' in args && args.status !== undefined) input.status = pickStatus(args.status);
+  if ('status' in args && args.status !== undefined) input.status = pickStatus(names, args.status);
   if ('priority' in args) input.priorityId = pickByName(names.priorities, args.priority, 'Priorité');
   if ('category' in args) input.categoryId = pickByName(names.categories, args.category, 'Catégorie');
   if ('delivery' in args) input.deliveryId = pickByName(names.deliveries, args.delivery, 'Livraison');
@@ -190,10 +195,12 @@ function ticketFields(tool: ToolContext, names: Names, args: Record<string, unkn
   return input;
 }
 
+const STATUS_HELP = 'Colonne du Kanban : backlog, todo, in_progress, blocked, review, done, ou une colonne ajoutée au projet (clé col-… ou nom affiché, voir get_project).';
+
 const FIELD_PROPERTIES = {
   title: { type: 'string' },
   description: { type: 'string', description: 'Markdown. Mentions : @[Nom](user:ID) ou @[CLÉ-12](ticket:ID).' },
-  status: { type: 'string', enum: [...TICKET_STATUSES] },
+  status: { type: 'string', description: STATUS_HELP },
   priority: { type: ['string', 'null'], description: 'Nom de la priorité du projet (ou null).' },
   category: { type: ['string', 'null'], description: 'Nom de la catégorie (ou null).' },
   delivery: { type: ['string', 'null'], description: 'Nom de la livraison (ou null).' },
@@ -375,7 +382,7 @@ export const TOOLS: ToolDefinition[] = [
       type: 'object',
       properties: {
         projectId: { type: 'integer' },
-        status: { type: 'array', items: { type: 'string', enum: [...TICKET_STATUSES] } },
+        status: { type: 'array', items: { type: 'string' }, description: STATUS_HELP },
         assignee: { type: 'string', description: 'Nom d’un membre, ou « none » pour les tickets sans assigné.' },
         priority: { type: 'string' },
         text: { type: 'string', description: 'Mots à trouver dans le titre ou la description.' },
@@ -388,7 +395,7 @@ export const TOOLS: ToolDefinition[] = [
     run: (tool, args) => {
       const access = canRead(tool, Number(args.projectId));
       const names = namesOf(tool, access);
-      const statuses = Array.isArray(args.status) ? args.status.filter(isTicketStatus) : [];
+      const statuses = Array.isArray(args.status) ? args.status.map((entry) => pickStatus(names, entry)) : [];
       const assignee = typeof args.assignee === 'string' && args.assignee !== 'none' ? pickByName(names.users, args.assignee, 'Personne') : null;
       const priority = typeof args.priority === 'string' ? pickByName(names.priorities, args.priority, 'Priorité') : null;
       const text = typeof args.text === 'string' ? foldText(args.text) : '';
@@ -466,13 +473,13 @@ export const TOOLS: ToolDefinition[] = [
   {
     name: 'move_ticket',
     description: 'Déplace un ticket dans une autre colonne du Kanban (en fin de colonne).',
-    parameters: { type: 'object', properties: { ticket: TICKET_REF, status: { type: 'string', enum: [...TICKET_STATUSES] } }, required: ['ticket', 'status'] },
+    parameters: { type: 'object', properties: { ticket: TICKET_REF, status: { type: 'string', description: STATUS_HELP } }, required: ['ticket', 'status'] },
     write: true,
     label: (args) => `Déplacement de ${String(args.ticket)}`,
     run: (tool, args) => {
       const row = resolveTicket(tool, args.ticket);
       const access = canWrite(tool, row.project_id, 'ticket.edit');
-      const status = pickStatus(args.status);
+      const status = pickStatus(namesOf(tool, access), args.status);
       return changeTicket(tool, namesOf(tool, access), row.id, { status }, () => moveTicket(tool.ctx, tool.actor, row.id, { status, beforeId: null }));
     },
   },

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { RouteLocationRaw } from 'vue-router';
-import { STATUS_META, TICKET_STATUSES, type TicketStatus } from '@shared/constants';
+import { TICKET_STATUSES, isCustomStatus, type TicketStatus } from '@shared/constants';
+import { columnMeta, type ColumnConfig } from '@shared/settings';
 import type { HomeBlock } from '@shared/homeLayout';
 import { emptyTicketFilters, filtersToQuery } from '@shared/ticketFilters';
 import HomeBlockFrame from '../HomeBlockFrame.vue';
@@ -15,8 +16,23 @@ board.ensure();
 const projectId = computed(() => props.block.options.projectId ?? null);
 const projectName = computed(() => board.data.value?.projects.find((entry) => entry.project.id === projectId.value)?.project.name ?? '');
 const tickets = computed(() => (board.data.value?.tickets ?? []).filter((ticket) => projectId.value === null || ticket.projectId === projectId.value));
+/** Colonnes : celles du projet choisi dans son ordre, sinon les six de base puis les colonnes ajoutées qui ont des tickets. */
+const columns = computed<ColumnConfig[]>(() => {
+  const projects = board.data.value?.projects ?? [];
+  const chosen = projects.find((entry) => entry.project.id === projectId.value)?.project.settings.columns;
+  if (chosen) return chosen.filter((column) => !column.hidden || tickets.value.some((ticket) => ticket.status === column.status));
+  const added = new Map<TicketStatus, ColumnConfig>();
+  for (const entry of projects) {
+    for (const column of entry.project.settings.columns) {
+      if (isCustomStatus(column.status) && !added.has(column.status) && tickets.value.some((ticket) => ticket.status === column.status)) added.set(column.status, column);
+    }
+  }
+  return [...TICKET_STATUSES.map((status) => ({ ...columnMeta(undefined, status), status, hidden: false })), ...added.values()];
+});
 const counts = computed(() =>
-  TICKET_STATUSES.filter((status) => !(props.block.options.hideDone && status === 'done')).map((status) => ({ status, count: tickets.value.filter((ticket) => ticket.status === status).length })),
+  columns.value
+    .filter((column) => !(props.block.options.hideDone && column.status === 'done'))
+    .map((column) => ({ status: column.status, meta: { ...columnMeta([column], column.status) }, count: tickets.value.filter((ticket) => ticket.status === column.status).length })),
 );
 const total = computed(() => counts.value.reduce((sum, entry) => sum + entry.count, 0));
 const max = computed(() => Math.max(1, ...counts.value.map((entry) => entry.count)));
@@ -38,9 +54,9 @@ const statusRoute = (status: TicketStatus): RouteLocationRaw => ({
     <ul v-else class="rows">
       <li v-for="entry in counts" :key="entry.status">
         <router-link :to="statusRoute(entry.status)" class="row status-row" draggable="false">
-          <i :class="STATUS_META[entry.status].icon" class="row-icon" :style="{ color: STATUS_META[entry.status].color }"></i>
-          <span class="label truncate">{{ $t(STATUS_META[entry.status].label) }}</span>
-          <span class="bar"><span :style="{ width: `${(entry.count / max) * 100}%`, '--c': STATUS_META[entry.status].color }"></span></span>
+          <i :class="entry.meta.icon" class="row-icon" :style="{ color: entry.meta.color }"></i>
+          <span class="label truncate">{{ $t(entry.meta.label) }}</span>
+          <span class="bar"><span :style="{ width: `${(entry.count / max) * 100}%`, '--c': entry.meta.color }"></span></span>
           <strong class="number">{{ entry.count }}</strong>
         </router-link>
       </li>

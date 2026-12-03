@@ -1,7 +1,15 @@
 /** Constantes métier partagées entre le serveur et le client. */
 
+/** Les six statuts de base : ils portent les règles d'avancement (« Terminé », « En cours »…). */
 export const TICKET_STATUSES = ['backlog', 'todo', 'in_progress', 'blocked', 'review', 'done'] as const;
-export type TicketStatus = (typeof TICKET_STATUSES)[number];
+export type BaseStatus = (typeof TICKET_STATUSES)[number];
+/** Colonne ajoutée à un projet (« col-» et quelques lettres ou chiffres), en plus des six de base. */
+export type CustomStatus = `col-${string}`;
+export type TicketStatus = BaseStatus | CustomStatus;
+
+/** Colonnes ajoutées au plus, par projet. */
+export const CUSTOM_COLUMNS_MAX = 12;
+const CUSTOM_STATUS = /^col-[a-z0-9]{4,12}$/;
 
 export interface StatusMeta {
   label: string;
@@ -9,7 +17,7 @@ export interface StatusMeta {
   icon: string;
 }
 
-export const STATUS_META: Record<TicketStatus, StatusMeta> = {
+export const STATUS_META: Record<BaseStatus, StatusMeta> = {
   backlog: { label: 'Backlog', color: '#94a3b8', icon: 'pi pi-inbox' },
   todo: { label: 'À faire', color: '#38bdf8', icon: 'pi pi-list' },
   in_progress: { label: 'En cours', color: '#6366f1', icon: 'pi pi-spinner' },
@@ -18,8 +26,27 @@ export const STATUS_META: Record<TicketStatus, StatusMeta> = {
   done: { label: 'Terminé', color: '#22c55e', icon: 'pi pi-check-circle' },
 };
 
-export function isTicketStatus(value: unknown): value is TicketStatus {
+export function isBaseStatus(value: unknown): value is BaseStatus {
   return typeof value === 'string' && (TICKET_STATUSES as readonly string[]).includes(value);
+}
+
+export function isCustomStatus(value: unknown): value is CustomStatus {
+  return typeof value === 'string' && CUSTOM_STATUS.test(value);
+}
+
+/** Statut de base ou colonne ajoutée (son existence dans le projet se vérifie avec ses réglages). */
+export function isTicketStatus(value: unknown): value is TicketStatus {
+  return isBaseStatus(value) || isCustomStatus(value);
+}
+
+/** Libellé, couleur et icône par défaut d'un statut ; une colonne ajoutée prend son libellé dans les réglages du projet. */
+export function statusMeta(status: TicketStatus): StatusMeta {
+  return isBaseStatus(status) ? STATUS_META[status] : { label: 'Autre colonne', color: '#64748b', icon: 'pi pi-circle' };
+}
+
+/** Identifiant d'une nouvelle colonne. */
+export function newCustomStatus(): CustomStatus {
+  return `col-${Math.random().toString(36).slice(2, 10).padEnd(6, '0')}`;
 }
 
 /** Catégories créées par défaut dans un nouveau projet (modifiables ensuite). */

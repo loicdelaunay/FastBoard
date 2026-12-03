@@ -32,8 +32,9 @@ export interface RenderOptions {
 }
 
 /**
- * Tableau blanc cité seul sur sa ligne. `card` : son nom et son aperçu, un clic l'ouvre ; `image` : son image seule ;
- * `embed` : une vue où l'on se déplace et où l'on zoome (rendue vivante par `mountBoardEmbeds`).
+ * Tableau blanc cité seul sur sa ligne. `card` : son nom et son aperçu, à la hauteur du dessin ; `embed` : une vue plus
+ * haute. Dans les deux, on se déplace et on zoome dans le dessin (rendu vivant par `mountBoardEmbeds`), et seul le bouton
+ * en haut à droite ouvre le tableau. `image` : son image seule, un clic l'ouvre.
  */
 export function boardPreviewHtml(id: number, label: string, view: Exclude<BoardMentionView, 'link'> = 'card', version: number | null = null): string {
   const name = escapeHtml(label);
@@ -44,12 +45,11 @@ export function boardPreviewHtml(id: number, label: string, view: Exclude<BoardM
   const image = (theme: 'light' | 'dark', width: number): string =>
     `<img class="md-board-preview ${theme}" src="/api/boards/nodes/${id}/preview?width=${width}${theme === 'dark' ? '&amp;theme=dark' : ''}${versionQuery}" alt="${name}" loading="lazy" draggable="false">`;
   const images = (width: number): string => image('light', width) + image('dark', width);
-  const head = `<i class="pi pi-objects-column"></i><span class="md-board-title">${name}</span>${version ? '<i class="pi pi-tag md-board-tag"></i>' : ''}<i class="pi pi-external-link md-board-open"></i>`;
   if (view === 'image') return `<a class="md-board md-board-image" href="${href}" ${data} title="${name}">${images(1600)}</a>`;
-  if (view === 'embed') {
-    return `<div class="md-board md-board-embed" data-embed="${id}"><a class="md-board-head" href="${href}" ${data}>${head}</a><div class="fb-board-view">${images(1600)}</div></div>`;
-  }
-  return `<a class="md-board" href="${href}" ${data}><span class="md-board-head">${head}</span>${images(960)}</a>`;
+  const openLabel = escapeHtml(t('Ouvrir le tableau blanc'));
+  const open = `<a class="md-board-open" href="${href}" ${data} title="${openLabel}" aria-label="${openLabel}"><i class="pi pi-external-link"></i></a>`;
+  const head = `<i class="pi pi-objects-column"></i><span class="md-board-title">${name}</span>${version ? '<i class="pi pi-tag md-board-tag"></i>' : ''}${open}`;
+  return `<div class="md-board md-board-embed${view === 'card' ? ' md-board-card' : ''}" data-embed="${id}"><div class="md-board-head">${head}</div><div class="fb-board-view">${images(1600)}</div></div>`;
 }
 
 export function escapeHtml(text: string): string {

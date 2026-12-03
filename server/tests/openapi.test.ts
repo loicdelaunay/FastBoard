@@ -97,7 +97,9 @@ describe("documentation de l'API (OpenAPI / Swagger)", () => {
 
   it("génère les corps de requête depuis les schémas de validation réels", () => {
     const move = spec.paths['/tickets/{id}/move'].post.requestBody.content['application/json'].schema;
-    assert.deepEqual(move.properties.status.enum, ['backlog', 'todo', 'in_progress', 'blocked', 'review', 'done']);
+    const status = new RegExp(move.properties.status.pattern);
+    for (const value of ['backlog', 'todo', 'in_progress', 'blocked', 'review', 'done', 'col-recette']) assert.match(value, status);
+    for (const value of ['termine', 'col-', 'col-ABC1']) assert.doesNotMatch(value, status);
     assert.match(move.properties.beforeId.description, /juste avant/);
 
     const createToken = spec.paths['/me/tokens'].post.requestBody.content['application/json'].schema;

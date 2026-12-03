@@ -1,9 +1,9 @@
 import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
-import { STATUS_META, type TicketStatus } from '@shared/constants';
+import { isCustomStatus, type TicketStatus } from '@shared/constants';
 import { todayISO } from '@shared/dates';
 import { progressReminderUsers, withProgressUpdate } from '@shared/progressReminder';
-import { defaultSettings, type ColumnConfig, type ProjectSettingsDTO } from '@shared/settings';
+import { columnMeta, defaultSettings, type ColumnConfig, type ProjectSettingsDTO } from '@shared/settings';
 import type { PresenceUser, ProjectEvent } from '@shared/realtime';
 import type { TicketFieldKey } from '@shared/ticketFields';
 import type { SavedFilterDTO } from '@shared/ticketFilters';
@@ -157,10 +157,23 @@ export const useProjectStore = defineStore('project', () => {
   // --- Réglages : automatisations et colonnes personnalisées ---
   const settings = computed<ProjectSettingsDTO>(() => (personal.value ? (contextEntry.value?.project.settings ?? defaultSettings()) : (project.value?.settings ?? defaultSettings())));
   /**
-   * Les six colonnes dans l'ordre choisi par le projet (masquées comprises) ; les noms par défaut sont traduits. « Mon
-   * tableau » mêle plusieurs projets : il garde les colonnes par défaut.
+   * Les colonnes dans l'ordre choisi par le projet (masquées comprises, colonnes ajoutées incluses) ; les noms par
+   * défaut sont traduits. « Mon tableau » mêle plusieurs projets : il garde les colonnes par défaut, plus, avant
+   * « Terminé », les colonnes ajoutées par ses projets qui contiennent de ses tickets.
    */
-  const columns = computed<ColumnConfig[]>(() => (personal.value ? defaultSettings() : settings.value).columns.map((column) => ({ ...column, label: t(column.label) })));
+  const columns = computed<ColumnConfig[]>(() => {
+    if (!personal.value) return settings.value.columns.map((column) => ({ ...column, label: t(column.label) }));
+    const base = defaultSettings().columns.map((column) => ({ ...column, label: t(column.label) }));
+    const used = new Set<TicketStatus>(tickets.value.map((ticket) => ticket.status).filter(isCustomStatus));
+    const added = new Map<TicketStatus, ColumnConfig>();
+    for (const entry of personalProjects.value) {
+      for (const column of entry.project.settings.columns) {
+        if (used.has(column.status) && !added.has(column.status)) added.set(column.status, { ...column, hidden: false });
+      }
+    }
+    const done = base.findIndex((column) => column.status === 'done');
+    return [...base.slice(0, done), ...added.values(), ...base.slice(done)];
+  });
   const visibleColumns = computed(() => columns.value.filter((column) => !column.hidden));
   const statusOrder = computed(() => new Map(columns.value.map((column, index) => [column.status, index])));
 
@@ -188,9 +201,7 @@ export const useProjectStore = defineStore('project', () => {
 
   /** Libellé, couleur et icône d'un statut dans ce projet (les noms et couleurs sont personnalisables). */
   function statusMeta(statusKey: TicketStatus): { label: string; color: string; icon: string } {
-    const column = columns.value.find((entry) => entry.status === statusKey);
-    const base = STATUS_META[statusKey];
-    return { label: column?.label ?? base.label, color: column?.color ?? base.color, icon: base.icon };
+    return columnMeta(columns.value, statusKey);
   }
 
   /** Confettis quand un ticket arrive dans « Terminé » (si le projet les active). */

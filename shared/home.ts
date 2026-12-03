@@ -53,6 +53,9 @@ export interface HomeTicketDTO {
   key: string;
   title: string;
   status: TicketStatus;
+  /** Nom et couleur de la colonne dans son projet (renommée, ou ajoutée au projet). */
+  statusLabel: string;
+  statusColor: string;
   startDate: string | null;
   endDate: string | null;
   /** Avancement de sa part (0–100). */

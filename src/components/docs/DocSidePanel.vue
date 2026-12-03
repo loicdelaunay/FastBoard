@@ -9,7 +9,8 @@ import type { UserSummaryDTO } from '@shared/types';
 import { api } from '@/api';
 import MarkdownView from '@/components/common/MarkdownView.vue';
 import ReactionBar from '@/components/common/ReactionBar.vue';
-import MentionTextarea from '@/components/common/MentionTextarea.vue';
+import MarkdownEditor from '@/components/common/MarkdownEditor.vue';
+import { useDocCommentFiles } from '@/composables/useDocCommentFiles';
 import UserAvatar from '@/components/common/UserAvatar.vue';
 import { useDocLinks } from '@/composables/useDocLinks';
 import { useAuthStore } from '@/stores/auth';
@@ -32,6 +33,8 @@ const props = defineProps<{
   draft: DocQuote | null;
   focused: number | null;
   isOwner: boolean;
+  /** Joindre des fichiers aux commentaires (ils sont rangés dans l'espace : il faut pouvoir y écrire). */
+  canAttach?: boolean;
 }>();
 const tab = defineModel<'links' | 'comments'>('tab', { required: true });
 const emit = defineEmits<{ close: []; open: [node: DocNodeDTO]; reveal: [comment: DocCommentDTO]; 'cancel-draft': []; 'update:focused': [commentId: number | null] }>();
@@ -82,7 +85,10 @@ const body = ref('');
 const replying = ref<number | null>(null);
 const reply = ref('');
 const busy = ref(false);
-const composer = ref<InstanceType<typeof MentionTextarea> | null>(null);
+const composer = ref<InstanceType<typeof MarkdownEditor> | null>(null);
+const note = () => props.nodes.find((node) => node.id === props.nodeId);
+const draftFiles = useDocCommentFiles(note, () => props.nodes, body, () => Boolean(props.canAttach));
+const replyFiles = useDocCommentFiles(note, () => props.nodes, reply, () => Boolean(props.canAttach));
 
 watch(
   () => props.draft,
@@ -103,7 +109,7 @@ watch(
 );
 
 async function submitDraft(): Promise<void> {
-  if (!props.draft || !body.value.trim() || busy.value) return;
+  if (!props.draft || !body.value.trim() || busy.value || draftFiles.pending.value > 0) return;
   busy.value = true;
   try {
     await api.docAddComment(props.nodeId, { ...props.draft, body: body.value });
@@ -116,7 +122,7 @@ async function submitDraft(): Promise<void> {
 }
 
 async function submitReply(thread: Thread): Promise<void> {
-  if (!reply.value.trim() || busy.value) return;
+  if (!reply.value.trim() || busy.value || replyFiles.pending.value > 0) return;
   busy.value = true;
   try {
     await api.docAddComment(props.nodeId, { body: reply.value, parentId: thread.root.id });
@@ -208,10 +214,10 @@ function choose(thread: Thread): void {
     <div v-else class="content">
       <form v-if="draft" class="composer" @submit.prevent="submitDraft">
         <blockquote class="quote">{{ draft.quote }}</blockquote>
-        <MentionTextarea ref="composer" v-model="body" :people="members" rows="3" fluid auto-resize :placeholder="$t('Votre commentaire… @ pour mentionner')" :aria-label="$t('Votre commentaire')" @keydown="onComposerKey($event, submitDraft)" />
+        <MarkdownEditor ref="composer" v-model="body" :images="draftFiles.files.value" :people="members" rows="3" fluid auto-resize :placeholder="$t('Votre commentaire… @ pour mentionner')" :aria-label="$t('Votre commentaire')" @keydown="onComposerKey($event, submitDraft)" />
         <div class="actions">
           <Button type="button" :label="$t('Annuler')" size="small" severity="secondary" text @click="emit('cancel-draft')" />
-          <Button type="submit" :label="$t('Commenter')" icon="pi pi-send" size="small" :disabled="!body.trim()" :loading="busy" />
+          <Button type="submit" :label="$t('Commenter')" icon="pi pi-send" size="small" :disabled="!body.trim() || draftFiles.pending.value > 0" :loading="busy || draftFiles.pending.value > 0" />
         </div>
       </form>
 
@@ -221,28 +227,31 @@ function choose(thread: Thread): void {
         <article v-for="thread in list" :key="thread.root.id" class="thread" :data-thread="thread.root.id" :class="{ focused: focused === thread.root.id, resolved: thread.root.resolvedAt }">
           <button type="button" class="quote" :disabled="thread.position < 0" @click="choose(thread)">{{ thread.root.quote }}</button>
           <p v-if="thread.position < 0" class="muted small gone"><i class="pi pi-info-circle"></i> {{ $t('Ce passage n’existe plus dans la note.') }}</p>
-          <div v-for="comment in [thread.root, ...thread.replies]" :key="comment.id" class="comment">
+          <div v-for="(comment, index) in [thread.root, ...thread.replies]" :key="comment.id" class="comment">
             <header>
               <UserAvatar :user="userOf(comment.userId)" size="small" />
               <strong class="truncate">{{ userOf(comment.userId)?.name ?? $t('Ancien compte') }}</strong>
               <span class="muted small when">{{ formatRelative(comment.createdAt) }}</span>
-              <Button v-if="canRemove(comment)" icon="pi pi-trash" text rounded size="small" severity="secondary" class="mini" :aria-label="$t('Supprimer')" @click="askRemove(comment)" />
             </header>
             <MarkdownView class="body" :text="comment.body" :resolver="resolver" :open-ticket-with="openTicket" />
-            <ReactionBar kind="docComment" :target-id="comment.id" :reactions="comment.reactions ?? []" :users="users" compact class="comment-reactions" @click.stop />
+            <!-- Sous le dernier message : répondre et résoudre ; sous chacun : supprimer, et sur la même ligne les réactions. -->
+            <footer class="comment-actions" @click.stop>
+              <template v-if="index === thread.replies.length && replying !== thread.root.id">
+                <button type="button" class="link" @click="(replying = thread.root.id), (reply = '')"><i class="pi pi-reply"></i> {{ $t('Répondre') }}</button>
+                <button v-if="thread.root.resolvedAt" type="button" class="link" @click="setResolved(thread, false)"><i class="pi pi-undo"></i> {{ $t('Rouvrir') }}</button>
+                <button v-else type="button" class="link" @click="setResolved(thread, true)"><i class="pi pi-check"></i> {{ $t('Résoudre') }}</button>
+              </template>
+              <button v-if="canRemove(comment)" type="button" class="link danger" @click="askRemove(comment)"><i class="pi pi-trash"></i> {{ $t('Supprimer') }}</button>
+              <ReactionBar kind="docComment" :target-id="comment.id" :reactions="comment.reactions ?? []" :users="users" compact class="comment-reactions" />
+            </footer>
           </div>
           <form v-if="replying === thread.root.id" class="composer" @submit.prevent="submitReply(thread)">
-            <MentionTextarea v-model="reply" :people="members" rows="2" fluid auto-resize autofocus :placeholder="$t('Votre réponse… @ pour mentionner')" :aria-label="$t('Votre réponse')" @keydown="onComposerKey($event, () => submitReply(thread))" />
+            <MarkdownEditor v-model="reply" :images="replyFiles.files.value" :people="members" rows="2" fluid auto-resize autofocus :placeholder="$t('Votre réponse… @ pour mentionner')" :aria-label="$t('Votre réponse')" @keydown="onComposerKey($event, () => submitReply(thread))" />
             <div class="actions">
               <Button type="button" :label="$t('Annuler')" size="small" severity="secondary" text @click="replying = null" />
-              <Button type="submit" :label="$t('Répondre')" size="small" :disabled="!reply.trim()" :loading="busy" />
+              <Button type="submit" :label="$t('Répondre')" size="small" :disabled="!reply.trim() || replyFiles.pending.value > 0" :loading="busy || replyFiles.pending.value > 0" />
             </div>
           </form>
-          <footer v-else class="thread-actions">
-            <Button :label="$t('Répondre')" icon="pi pi-reply" size="small" text severity="secondary" @click="(replying = thread.root.id), (reply = '')" />
-            <Button v-if="thread.root.resolvedAt" :label="$t('Rouvrir')" icon="pi pi-undo" size="small" text severity="secondary" @click="setResolved(thread, false)" />
-            <Button v-else :label="$t('Résoudre')" icon="pi pi-check" size="small" text severity="secondary" @click="setResolved(thread, true)" />
-          </footer>
         </article>
       </template>
 
@@ -403,20 +412,40 @@ button.quote:not(:disabled):hover {
   flex-shrink: 0;
   margin-left: auto;
 }
-.mini {
-  width: 1.5rem;
-  height: 1.5rem;
+.comment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.8rem;
+  margin-top: 0.3rem;
+}
+.comment-actions .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
   padding: 0;
+  border: 0;
+  background: none;
+  color: var(--fb-muted);
+  font: inherit;
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.comment-actions .link .pi {
+  font-size: 0.75rem;
+}
+.comment-actions .link:hover {
+  color: var(--fb-accent);
+}
+.comment-actions .link.danger:hover {
+  color: var(--fb-danger);
 }
 .comment-reactions {
-  margin-top: 0.3rem;
+  flex-wrap: wrap;
 }
 .body {
   font-size: 0.86rem;
-}
-.thread-actions {
-  display: flex;
-  gap: 0.1rem;
 }
 .toggle {
   align-self: center;

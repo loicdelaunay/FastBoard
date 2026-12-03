@@ -32,8 +32,8 @@ watch(() => props.ticketId, () => {
 });
 
 function startEdit(event?: MouseEvent): void {
-  // Un clic sur un lien, une mention, une case à cocher ou une image (agrandie) garde son effet au lieu de passer en édition.
-  if (!props.editable || (event?.target as HTMLElement | null)?.closest('a, button, input, select, textarea, img, summary, .md-mermaid, .md-fold, .mb-field')) return;
+  // Un clic sur un lien, une mention, une case à cocher, une image (agrandie) ou un aperçu de schéma garde son effet au lieu de passer en édition.
+  if (!props.editable || (event?.target as HTMLElement | null)?.closest('a, button, input, select, textarea, img, summary, .md-mermaid, .md-fold, .mb-field, .md-board')) return;
   editing.value = true;
   void nextTick(() => editor.value?.focus());
 }

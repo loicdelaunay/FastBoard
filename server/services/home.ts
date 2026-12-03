@@ -1,7 +1,8 @@
 import { docTitle } from '../../shared/docs.ts';
 import { boardTitle } from '../../shared/boards.ts';
 import { HOME_LIMITS, type FavoriteKind, type FavoriteSpaceDTO, type HomeDTO, type HomeRecentDTO, type HomeTicketDTO } from '../../shared/home.ts';
-import type { TicketStatus } from '../../shared/constants.ts';
+import { statusMeta, type TicketStatus } from '../../shared/constants.ts';
+import type { ColumnConfig } from '../../shared/settings.ts';
 import { defaultHomeLayout, normalizeHomeLayout, type HomeLayout } from '../../shared/homeLayout.ts';
 import { boardsEnabled, listBoardSpaces, requireBoardSpace, requireBoardsEnabled } from '../boards/store.ts';
 import type { AppContext } from '../context.ts';
@@ -10,6 +11,7 @@ import { docsEnabled, listBookmarks, listSpaces, requireDocsEnabled, requireSpac
 import { requireProject, type AuthUser } from './access.ts';
 import { importantNotifications, unreadCount } from './notifications.ts';
 import { listProjectSummaries } from './projects.ts';
+import { getProjectSettings } from './projectSettings.ts';
 
 /**
  * Accueil et espaces favoris. Tout ce qui est montré passe par les listes d'accès de la personne : un espace ou un
@@ -146,10 +148,27 @@ function assignedOf(ctx: AppContext, user: AuthUser, visible: Visible): HomeTick
     user.id,
   );
   const tickets: HomeTicketDTO[] = [];
+  const columns = new Map<number, ColumnConfig[]>();
   for (const row of rows) {
     const project = visible.projects.get(row.project_id);
     if (!project) continue;
-    tickets.push({ id: row.id, projectId: row.project_id, projectKey: project.key, projectName: project.name, key: `${project.key}-${row.number}`, title: row.title, status: row.status, startDate: row.start_date, endDate: row.end_date, progress: row.progress });
+    if (!columns.has(row.project_id)) columns.set(row.project_id, getProjectSettings(ctx.db, row.project_id).columns);
+    const column = columns.get(row.project_id)!.find((entry) => entry.status === row.status);
+    const meta = statusMeta(row.status);
+    tickets.push({
+      id: row.id,
+      projectId: row.project_id,
+      projectKey: project.key,
+      projectName: project.name,
+      key: `${project.key}-${row.number}`,
+      title: row.title,
+      status: row.status,
+      statusLabel: column?.label ?? meta.label,
+      statusColor: column?.color ?? meta.color,
+      startDate: row.start_date,
+      endDate: row.end_date,
+      progress: row.progress,
+    });
     if (tickets.length >= HOME_LIMITS.assigned) break;
   }
   return tickets;

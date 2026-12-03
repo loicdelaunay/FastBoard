@@ -26,8 +26,14 @@ import {
   type ThemeColorKey,
   type ThemeFonts,
 } from '@shared/themes';
+import { AI_LIMITS } from '@shared/ai';
+import { api } from '@/api';
 import MarkdownView from '@/components/common/MarkdownView.vue';
+import { connection } from '@/offline/connection';
+import { useAppStore } from '@/stores/app';
+import { useAuthStore } from '@/stores/auth';
 import { applyTheme, currentThemeId, paintTheme } from '@/theme/themeManager';
+import { notifyError } from '@/utils/notify';
 
 import { t } from '@/i18n';
 /**
@@ -35,7 +41,7 @@ import { t } from '@/i18n';
  * au thème actif) : bases (mode, style, couleur principale, surfaces), couleurs de l'interface et du rendu Markdown
  * réglées une à une, et polices propres au thème.
  */
-const props = defineProps<{ theme: CustomThemeDef | null; isNew: boolean }>();
+const props = defineProps<{ theme: CustomThemeDef | null; isNew: boolean; /** Ouvert depuis « Créer avec l'IA » : le thème part de la description. */ ai?: boolean }>();
 const visible = defineModel<boolean>('visible', { required: true });
 const emit = defineEmits<{ save: [theme: CustomThemeDef] }>();
 
@@ -54,6 +60,9 @@ watch(
     }
     saved.value = false;
     tab.value = 'base';
+    aiPrompt.value = '';
+    aiUndo.value = null;
+    aiFresh.value = Boolean(props.ai);
     const source = props.theme ?? blank();
     Object.assign(draft, { ...source, colors: { ...source.colors }, fonts: { ...EMPTY_THEME_FONTS, ...source.fonts } });
     void nextTick(readDefaults);
@@ -69,6 +78,43 @@ watch(
   },
   { deep: true },
 );
+
+// --- Demander à l'IA : un thème d'après une description, puis des retouches du thème en cours ---
+const app = useAppStore();
+const auth = useAuthStore();
+const aiAllowed = computed(() => app.info.ai && auth.can('ai.use'));
+const aiPrompt = ref('');
+const aiBusy = ref(false);
+/** Le thème avant la dernière proposition, pour y revenir. */
+const aiUndo = ref<CustomThemeDef | null>(null);
+/** Aucune proposition encore : l'IA crée un thème au lieu de retoucher celui-ci. */
+const aiFresh = ref(false);
+const snapshot = (): CustomThemeDef => ({ ...draft, colors: { ...draft.colors }, fonts: { ...draft.fonts } });
+
+async function askAi(): Promise<void> {
+  const description = aiPrompt.value.trim();
+  if (!description || aiBusy.value || connection.offline) return;
+  aiBusy.value = true;
+  const before = snapshot();
+  try {
+    const { theme } = await api.aiTheme(description, aiFresh.value ? undefined : before);
+    aiUndo.value = before;
+    Object.assign(draft, { ...theme, id: before.id, label: before.label.trim() && !aiFresh.value ? before.label : theme.label, colors: { ...theme.colors }, fonts: { ...EMPTY_THEME_FONTS, ...theme.fonts } });
+    aiFresh.value = false;
+    aiPrompt.value = '';
+  } catch (error) {
+    notifyError(error, t('Thème non proposé'));
+  } finally {
+    aiBusy.value = false;
+  }
+}
+
+function undoAi(): void {
+  if (!aiUndo.value) return;
+  const previous = aiUndo.value;
+  Object.assign(draft, { ...previous, colors: { ...previous.colors }, fonts: { ...previous.fonts } });
+  aiUndo.value = null;
+}
 
 const modes = computed(() => [
   { value: 'light', label: t('Clair'), icon: 'pi pi-sun' },
@@ -291,9 +337,25 @@ function save(): void {
   <Dialog v-model:visible="visible" modal :header="isNew ? $t('Créer un thème') : $t('Modifier le thème')" :style="{ width: 'min(46rem, 96vw)' }" :content-style="{ paddingTop: '0' }">
     <form class="editor" @submit.prevent="save">
       <p class="muted small">{{ $t('Les couleurs s’appliquent en direct à toute l’interface pendant que vous les réglez.') }}</p>
+      <div v-if="aiAllowed" class="ai-bar" data-test="theme-ai">
+        <i class="pi pi-sparkles ai-icon" aria-hidden="true"></i>
+        <InputText
+          v-model="aiPrompt"
+          :maxlength="AI_LIMITS.themeDescription"
+          :placeholder="aiFresh ? $t('Décrivez le thème voulu : ambiance, couleurs, clair ou sombre, polices…') : $t('Demandez à l’IA : plus contrasté, accent orange, titres à empattement…')"
+          :aria-label="$t('Demander un thème à l’IA')"
+          :disabled="aiBusy || connection.offline"
+          :autofocus="ai"
+          fluid
+          data-test="theme-ai-prompt"
+          @keydown.enter.prevent="askAi"
+        />
+        <Button type="button" :label="aiFresh ? $t('Créer') : $t('Retoucher')" icon="pi pi-sparkles" :loading="aiBusy" :disabled="!aiPrompt.trim() || connection.offline" data-test="theme-ai-run" @click="askAi" />
+        <Button v-if="aiUndo" v-tooltip.top="$t('Revenir au thème d’avant la proposition')" type="button" icon="pi pi-undo" text rounded severity="secondary" :aria-label="$t('Revenir au thème d’avant la proposition')" :disabled="aiBusy" @click="undoAi" />
+      </div>
       <div class="field">
         <label for="theme-name" class="label">{{ $t('Nom du thème') }}</label>
-        <InputText id="theme-name" v-model="draft.label" :maxlength="APPEARANCE_LIMITS.labelMax" fluid autofocus :placeholder="$t('ex. Bureau, Présentation…')" />
+        <InputText id="theme-name" v-model="draft.label" :maxlength="APPEARANCE_LIMITS.labelMax" fluid :autofocus="!ai" :placeholder="$t('ex. Bureau, Présentation…')" />
       </div>
 
       <Tabs v-model:value="tab" class="tabs">
@@ -435,6 +497,21 @@ function save(): void {
   display: flex;
   flex-direction: column;
   gap: 0.9rem;
+}
+.ai-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid color-mix(in srgb, var(--fb-accent) 35%, var(--fb-border));
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--fb-accent) 6%, var(--fb-panel));
+}
+.ai-bar .ai-icon {
+  color: var(--fb-accent);
+}
+.ai-bar :deep(.p-button) {
+  flex: none;
 }
 .editor > p {
   margin: 0;

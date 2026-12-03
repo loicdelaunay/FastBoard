@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, watchEffect } from 'vue';
 import Button from 'primevue/button';
-import { STATUS_META, type TicketStatus } from '@shared/constants';
+import { type TicketStatus } from '@shared/constants';
+import { columnMeta } from '@shared/settings';
 import { formatDateShort, todayISO } from '@shared/dates';
 import type { HomeBlock } from '@shared/homeLayout';
 import { filtersToQuery } from '@shared/ticketFilters';
@@ -47,7 +48,7 @@ const matches = computed(() => {
     categoriesById: new Map(data.categories.map((category) => [category.id, category])),
     usersById: new Map(data.users.map((user) => [user.id, user])),
     key: (ticket: TicketDTO) => `${data.project.key}-${ticket.number}`,
-    statusLabel: (status: TicketStatus) => t(STATUS_META[status].label),
+    statusLabel: (status: TicketStatus) => t(columnMeta(data.project.settings.columns, status).label),
   };
   return data.tickets
     .filter((ticket) => ticketMatchesFilters(ticket, values, context))
@@ -58,6 +59,7 @@ const matches = computed(() => {
     .sort((a, b) => Number(a.ticket.status === 'done') - Number(b.ticket.status === 'done') || (a.due ?? '9999').localeCompare(b.due ?? '9999') || b.ticket.number - a.ticket.number);
 });
 const shown = computed(() => matches.value.slice(0, props.block.options.limit ?? 10));
+const statusOf = (status: TicketStatus) => columnMeta(snapshot.value?.data.value?.project.settings.columns, status);
 const openRoute = computed(() => (projectId.value === null || !filter.value ? null : { name: 'project', params: { projectId: projectId.value }, query: filtersToQuery(filter.value.filters) }));
 const key = (ticket: TicketDTO): string => `${snapshot.value?.data.value?.project.key ?? '#'}-${ticket.number}`;
 </script>
@@ -82,10 +84,10 @@ const key = (ticket: TicketDTO): string => `${snapshot.value?.data.value?.projec
       <ul v-if="shown.length" class="rows">
         <li v-for="{ ticket, due, late } in shown" :key="ticket.id">
           <router-link :to="{ name: 'project', params: { projectId: ticket.projectId }, query: { ticket: String(ticket.id) } }" class="row" draggable="false">
-            <span class="status" :style="{ '--s': STATUS_META[ticket.status].color }" :title="$t(STATUS_META[ticket.status].label)"></span>
+            <span class="status" :style="{ '--s': statusOf(ticket.status).color }" :title="$t(statusOf(ticket.status).label)"></span>
             <span class="row-text">
               <span class="truncate"><span class="key">{{ key(ticket) }}</span> {{ ticket.title }}</span>
-              <span class="muted small truncate">{{ $t(STATUS_META[ticket.status].label) }}</span>
+              <span class="muted small truncate">{{ $t(statusOf(ticket.status).label) }}</span>
             </span>
             <span v-if="due" class="due small" :class="{ overdue: late }">{{ formatDateShort(due) }}</span>
           </router-link>

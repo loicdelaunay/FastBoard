@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { RouteLocationRaw } from 'vue-router';
-import { STATUS_META } from '@shared/constants';
 import { formatDateShort, todayISO } from '@shared/dates';
 import type { HomeTicketDTO } from '@shared/home';
 import type { HomeBlock } from '@shared/homeLayout';
@@ -27,10 +26,10 @@ const ticketRoute = (ticket: HomeTicketDTO): RouteLocationRaw => ({ name: 'proje
     <ul v-if="shown.length" class="rows">
       <li v-for="ticket in shown" :key="ticket.id">
         <router-link :to="ticketRoute(ticket)" class="row" draggable="false">
-          <span class="status" :style="{ '--s': STATUS_META[ticket.status].color }" :title="$t(STATUS_META[ticket.status].label)"></span>
+          <span class="status" :style="{ '--s': ticket.statusColor }" :title="$t(ticket.statusLabel)"></span>
           <span class="row-text">
             <span class="truncate"><span class="key">{{ ticket.key }}</span> {{ ticket.title }}</span>
-            <span class="muted small truncate">{{ ticket.projectName }} · {{ $t(STATUS_META[ticket.status].label) }}<template v-if="ticket.progress"> · {{ ticket.progress }} %</template></span>
+            <span class="muted small truncate">{{ ticket.projectName }} · {{ $t(ticket.statusLabel) }}<template v-if="ticket.progress"> · {{ ticket.progress }} %</template></span>
           </span>
           <span v-if="ticket.endDate" class="due small" :class="{ overdue: overdue(ticket) }">{{ formatDateShort(ticket.endDate) }}</span>
         </router-link>

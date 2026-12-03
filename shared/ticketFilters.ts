@@ -1,4 +1,4 @@
-import { TICKET_STATUSES, type TicketStatus } from './constants.ts';
+import { isTicketStatus, type TicketStatus } from './constants.ts';
 
 /**
  * Filtres des vues Liste, Kanban et Gantt : leurs valeurs, leur forme dans l'adresse de la page (pour partager une vue
@@ -77,7 +77,7 @@ export function filtersFromQuery(query: Readonly<Record<string, unknown>>): Tick
   const statuses = first(query[TICKET_FILTER_PARAMS.statuses])
     .split(',')
     .map((part) => part.trim())
-    .filter((part): part is TicketStatus => (TICKET_STATUSES as readonly string[]).includes(part));
+    .filter((part): part is TicketStatus => isTicketStatus(part));
   const flag = (value: unknown): boolean => ['1', 'true', 'oui'].includes(first(value).toLowerCase());
   return {
     search: first(query[TICKET_FILTER_PARAMS.search]).slice(0, TICKET_FILTER_LIMITS.searchMax),

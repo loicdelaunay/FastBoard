@@ -83,10 +83,13 @@ export function useAnalysis(scope: Ref<AnalysisScope>) {
 
   const deliveryOf = (ticket: TicketDTO): DeliveryDTO | undefined => (ticket.deliveryId ? project.deliveriesById.get(ticket.deliveryId) : undefined);
 
+  /** Un compteur à zéro par colonne du projet (les six de base et celles ajoutées). */
+  const zeroCounts = (): Record<TicketStatus, number> => Object.fromEntries([...TICKET_STATUSES, ...project.columns.map((column) => column.status)].map((status) => [status, 0])) as Record<TicketStatus, number>;
+
   const byStatus = computed(() => {
-    const counts = Object.fromEntries(TICKET_STATUSES.map((status) => [status, 0])) as Record<TicketStatus, number>;
+    const counts = zeroCounts();
     for (const ticket of tickets.value) {
-      counts[ticket.status]++;
+      counts[ticket.status] = (counts[ticket.status] ?? 0) + 1;
     }
     return counts;
   });
@@ -154,7 +157,7 @@ export function useAnalysis(scope: Ref<AnalysisScope>) {
       let row = rows.get(userId);
       if (!row) {
         const user = userId === 'none' ? null : (project.usersById.get(userId) ?? null);
-        row = { key: String(userId), label: user?.name ?? t('Non assigné'), user, byStatus: Object.fromEntries(TICKET_STATUSES.map((status) => [status, 0])) as Record<TicketStatus, number>, done: 0, active: 0, blocked: 0, waiting: 0 };
+        row = { key: String(userId), label: user?.name ?? t('Non assigné'), user, byStatus: zeroCounts(), done: 0, active: 0, blocked: 0, waiting: 0 };
         rows.set(userId, row);
       }
       return row;
@@ -165,7 +168,7 @@ export function useAnalysis(scope: Ref<AnalysisScope>) {
       if (owners[0] === 'none' && ticket.status === 'done' && project.settings.hideDoneUnassigned) continue;
       for (const owner of owners) {
         const row = rowFor(owner);
-        row.byStatus[ticket.status]++;
+        row.byStatus[ticket.status] = (row.byStatus[ticket.status] ?? 0) + 1;
         if (ticket.status === 'done') row.done++;
         else if (ticket.status === 'blocked') row.blocked++;
         else if (ticket.status === 'in_progress' || ticket.status === 'review') row.active++;

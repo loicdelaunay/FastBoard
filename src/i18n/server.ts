@@ -5,6 +5,9 @@ import { currentLocale } from './index';
  * puis modèles à variables (noms, nombres), puis messages de validation (« champ : message »).
  */
 const EXACT: Record<string, string> = {
+  // 2.59 — Colonnes ajoutées au Kanban, thème par l'IA
+  "L'IA n'a pas renvoyé de thème lisible : reformulez la demande ou réessayez.": "The AI did not return a usable theme: rephrase the request or try again.",
+  'Statut inconnu.': 'Unknown status.',
   // 2.42 — Filtres enregistrés, Mon tableau
   "Filtre introuvable.": "Filter not found.",
   "Seul son auteur, ou qui gère le projet, modifie ce filtre.": "Only its author, or whoever manages the project, can change this filter.",
@@ -404,6 +407,10 @@ const PATTERNS: Array<[RegExp, (match: RegExpExecArray) => string]> = [
   [/^Dossier inaccessible : (.+)$/, (m) => `Folder not accessible: ${m[1]}`],
   [/^Le service utilisera le port (\d+), déjà utilisé par ce serveur : arrêtez cette instance avant de démarrer le service\.$/, (m) => `The service will use port ${m[1]}, already used by this server: stop this instance before starting the service.`],
   [/^Ce fichier dépasse la taille maximale autorisée \((.+) Mo\)\.$/, (m) => `This file exceeds the maximum allowed size (${m[1]} MB).`],
+  [/^La colonne « (.+) » n'existe pas dans ce projet\.$/, (m) => `The “${m[1]}” column does not exist in this project.`],
+  [/^La colonne « (.+) » ne peut pas être supprimée : masquez-la plutôt\.$/, (m) => `The “${m[1]}” column cannot be deleted: hide it instead.`],
+  [/^La colonne « (.+) » contient (\d+) tickets? : déplacez-les avant de la supprimer\.$/, (m) => `The “${m[1]}” column contains ${m[2]} ticket${m[2] === '1' ? '' : 's'}: move them before deleting it.`],
+  [/^Statut inconnu : utilisez (.+)\.$/, (m) => `Unknown status: use ${m[1]}.`],
   [/^La colonne « (.+) » est masquée dans ce projet\.$/, (m) => `The “${m[1]}” column is hidden in this project.`],
   [/^La colonne « (.+) » contient (\d+) tickets? : déplacez-les avant de la masquer\.$/, (m) => `The “${m[1]}” column contains ${m[2]} ticket${m[2] === '1' ? '' : 's'}: move them before hiding it.`],
   [/^Le projet (\d+) est introuvable ou vous n'y avez pas accès\.$/, (m) => `Project ${m[1]} was not found or you do not have access to it.`],

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { RouteLocationRaw } from 'vue-router';
-import { STATUS_META } from '@shared/constants';
+import { columnMeta } from '@shared/settings';
 import { addDays, formatDateShort, todayISO } from '@shared/dates';
 import type { HomeBlock } from '@shared/homeLayout';
 import type { TicketDTO } from '@shared/types';
@@ -21,6 +21,7 @@ const late = computed(() => props.block.type === 'overdue');
 const days = computed(() => props.block.options.days ?? 7);
 const projectId = computed(() => props.block.options.projectId ?? null);
 const projects = computed(() => new Map((board.data.value?.projects ?? []).map((entry) => [entry.project.id, entry.project])));
+const statusOf = (ticket: TicketDTO) => columnMeta(projects.value.get(ticket.projectId)?.settings.columns, ticket.status);
 
 const entries = computed(() => {
   const data = board.data.value;
@@ -56,10 +57,10 @@ const ticketRoute = (ticket: TicketDTO): RouteLocationRaw => ({ name: 'project',
     <ul v-else-if="shown.length" class="rows">
       <li v-for="{ ticket, due } in shown" :key="ticket.id">
         <router-link :to="ticketRoute(ticket)" class="row" draggable="false">
-          <span class="status" :style="{ '--s': STATUS_META[ticket.status].color }" :title="$t(STATUS_META[ticket.status].label)"></span>
+          <span class="status" :style="{ '--s': statusOf(ticket).color }" :title="$t(statusOf(ticket).label)"></span>
           <span class="row-text">
             <span class="truncate"><span class="key">{{ keyOf(ticket) }}</span> {{ ticket.title }}</span>
-            <span class="muted small truncate">{{ projects.get(ticket.projectId)?.name }} · {{ $t(STATUS_META[ticket.status].label) }}<template v-if="!ticket.endDate"> · {{ $t('échéance de la livraison') }}</template></span>
+            <span class="muted small truncate">{{ projects.get(ticket.projectId)?.name }} · {{ $t(statusOf(ticket).label) }}<template v-if="!ticket.endDate"> · {{ $t('échéance de la livraison') }}</template></span>
           </span>
           <span class="due small" :class="{ overdue: late }">{{ formatDateShort(due) }}</span>
         </router-link>
