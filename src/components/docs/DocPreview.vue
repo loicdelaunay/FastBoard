@@ -348,11 +348,19 @@ function onContextMenu(event: MouseEvent): void {
 .doc-preview .md-fold-hidden {
   display: none !important;
 }
-/* Avec les numéros de ligne, la flèche, plus petite, se glisse entre le numéro et le titre. */
+/* Avec les numéros de ligne, toute la marge du titre (son numéro compris) replie la section : la flèche s'affiche entre
+   le numéro et le titre, mais une cible si étroite était difficile à atteindre. */
 .doc-preview .md-numbered .md-fold {
-  left: -0.8rem;
-  width: 0.8rem;
-  font-size: 0.58rem;
+  left: -2.9rem;
+  width: 2.85rem;
+  height: 1.6rem;
+  margin-top: -0.8rem;
+  justify-items: end;
+  padding-right: 0.05rem;
+  font-size: 0.62rem;
+}
+.doc-preview .md-numbered .md-fold:hover {
+  background: color-mix(in srgb, var(--fb-panel-alt) 70%, transparent);
 }
 @media (hover: none) {
   .doc-preview .md-fold {

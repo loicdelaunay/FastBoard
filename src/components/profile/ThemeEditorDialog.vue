@@ -220,6 +220,12 @@ function pickFont(slot: FontSlot, value: string): void {
   }
 }
 
+/** Nom saisi : la police s'applique dès la frappe (aperçu en direct). */
+function typeFont(slot: FontSlot, value: string): void {
+  typed[slot] = value;
+  commitTypedFont(slot);
+}
+
 function commitTypedFont(slot: FontSlot): void {
   const name = typed[slot].trim().replace(/['"]/g, '');
   if (!name) return;
@@ -325,7 +331,7 @@ function save(): void {
                 </div>
               </div>
               <div class="field">
-                <span class="label">{{ $t('Surfaces (fonds et bordures)') }}</span>
+                <span class="label">{{ $t('Surfaces : fonds et bordures') }}</span>
                 <div class="colors">
                   <button
                     v-for="surface in SURFACE_PALETTES"
@@ -339,9 +345,17 @@ function save(): void {
                     @click="draft.surface = surface"
                   ></button>
                   <span class="custom" :class="{ on: surfaceCustom }">
-                    <ColorPicker v-model="surfaceHex" format="hex" :aria-label="$t('Teinte de surface personnalisée')" />
-                    <span class="muted small">{{ $t('Teinte personnalisée') }}</span>
+                    <ColorPicker v-model="surfaceHex" format="hex" :aria-label="$t('Teinte des fonds personnalisée')" />
+                    <span class="muted small">{{ $t('Teinte des fonds') }}</span>
                   </span>
+                </div>
+                <!-- Les bordures ont leur propre couleur : sans réglage, elles suivent la teinte des fonds. -->
+                <div class="colors border-tint" data-test="theme-border-tint">
+                  <span class="custom" :class="{ on: Boolean(draft.colors.border) }">
+                    <ColorPicker :model-value="colorOf('border').replace('#', '')" format="hex" :aria-label="$t('Couleur des bordures')" @update:model-value="(value: string) => setColor('border', value)" />
+                    <span class="muted small">{{ draft.colors.border ? $t('Bordures : couleur choisie') : $t('Bordures : comme les fonds') }}</span>
+                  </span>
+                  <Button v-if="draft.colors.border" :label="$t('Comme les fonds')" icon="pi pi-undo" size="small" text severity="secondary" @click="resetColor('border')" />
                 </div>
               </div>
             </div>
@@ -388,7 +402,19 @@ function save(): void {
                       <span :style="{ fontFamily: option.value !== OTHER && option.value !== DEFAULT ? option.value : undefined }">{{ option.label }}</span>
                     </template>
                   </Select>
-                  <InputText v-if="fontChoice(slot.key) === OTHER" v-model.trim="typed[slot.key]" size="small" :placeholder="$t('Nom de la police')" :aria-label="$t('Nom de la police')" @blur="commitTypedFont(slot.key)" @keydown.enter.prevent="commitTypedFont(slot.key)" />
+                  <!-- Sans « .trim » : sur un composant, il retirait l'espace à chaque frappe (« DejaVu Serif » devenait une autre police). -->
+                  <InputText
+                    v-if="fontChoice(slot.key) === OTHER"
+                    :model-value="typed[slot.key]"
+                    size="small"
+                    :maxlength="APPEARANCE_LIMITS.fontMax - 30"
+                    :placeholder="$t('Nom de la police')"
+                    :aria-label="$t('Nom de la police')"
+                    :data-test="`theme-font-name-${slot.key}`"
+                    @update:model-value="(value: string | undefined) => typeFont(slot.key, value ?? '')"
+                    @blur="commitTypedFont(slot.key)"
+                    @keydown.enter.prevent="commitTypedFont(slot.key)"
+                  />
                 </div>
               </div>
             </div>
@@ -450,6 +476,9 @@ function save(): void {
 .label {
   font-weight: 600;
   font-size: 0.88rem;
+}
+.border-tint {
+  margin-top: 0.45rem;
 }
 .colors {
   display: flex;

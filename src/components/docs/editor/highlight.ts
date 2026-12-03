@@ -9,12 +9,14 @@ import { tags } from '@lezer/highlight';
  * l'emporte, et ce qui est écrit dans une citation garde ainsi sa propre couleur, comme en lecture.
  */
 function styles(live: boolean): TagStyle[] {
+  // En « Lecture et écriture », les titres prennent la police des titres, comme en lecture.
+  const heading = live ? { fontFamily: 'var(--fb-font-heading, inherit)' } : {};
   return [
-    { tag: tags.heading1, fontWeight: '700', color: 'var(--md-h1, var(--md-text, var(--fb-text)))' },
-    { tag: tags.heading2, fontWeight: '700', color: 'var(--md-h2, var(--md-text, var(--fb-text)))' },
-    { tag: tags.heading3, fontWeight: '700', color: 'var(--md-h3, var(--md-text, var(--fb-text)))' },
-    { tag: [tags.heading4, tags.heading5, tags.heading6], fontWeight: '700', color: 'var(--md-h4, var(--md-text, var(--fb-text)))' },
-    { tag: tags.heading, fontWeight: '700', color: 'var(--md-text, var(--fb-text))' },
+    { tag: tags.heading1, fontWeight: '700', color: 'var(--md-h1, var(--md-text, var(--fb-text)))', ...heading },
+    { tag: tags.heading2, fontWeight: '700', color: 'var(--md-h2, var(--md-text, var(--fb-text)))', ...heading },
+    { tag: tags.heading3, fontWeight: '700', color: 'var(--md-h3, var(--md-text, var(--fb-text)))', ...heading },
+    { tag: [tags.heading4, tags.heading5, tags.heading6], fontWeight: '700', color: 'var(--md-h4, var(--md-text, var(--fb-text)))', ...heading },
+    { tag: tags.heading, fontWeight: '700', color: 'var(--md-text, var(--fb-text))', ...heading },
     // En « Lecture et écriture », la citation s'affiche comme en lecture : couleur du thème, sans italique.
     { tag: tags.quote, color: 'var(--md-quote, var(--fb-muted))', ...(live ? {} : { fontStyle: 'italic' }) },
     { tag: tags.emphasis, fontStyle: 'italic', color: 'var(--md-em, currentColor)' },

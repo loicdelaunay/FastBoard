@@ -116,6 +116,28 @@ async function runImport(): Promise<void> {
 }
 
 // --- Bibliothèque du site ---
+/** Réglages d'un thème, sans son identifiant : deux thèmes identiques ont la même empreinte. */
+function fingerprint(theme: Omit<CustomThemeDef, 'id'>): string {
+  const sorted = (record: Record<string, string>) => Object.fromEntries(Object.entries(record).sort(([a], [b]) => a.localeCompare(b)));
+  return JSON.stringify([theme.label.trim(), theme.mode, theme.preset, theme.primary.toLowerCase(), theme.surface.toLowerCase(), sorted(theme.colors as Record<string, string>), sorted({ ...EMPTY_THEME_FONTS, ...theme.fonts })]);
+}
+
+/** Mon thème identique à un thème partagé (le mien, partagé par moi, ou déjà ajouté), s'il existe. */
+function ownCopy(entry: SharedThemeDTO): CustomThemeDef | undefined {
+  const wanted = fingerprint(entry.theme);
+  return customThemes.value.find((theme) => fingerprint(theme) === wanted);
+}
+
+/** Choisir un thème partagé : s'il est déjà dans mes thèmes, on l'utilise ; sinon il y est ajouté. */
+async function useShared(entry: SharedThemeDTO): Promise<void> {
+  const existing = ownCopy(entry);
+  if (existing) {
+    emit('select', existing.id);
+    return;
+  }
+  await adopt({ ...entry.theme, id: newId() });
+}
+
 const shared = ref<SharedThemeDTO[]>([]);
 const sharedLoaded = ref(false);
 
@@ -132,6 +154,10 @@ onMounted(() => void loadShared());
 
 async function publish(theme: CustomThemeDef): Promise<void> {
   const { id: _id, ...rest } = theme;
+  if (shared.value.some((entry) => fingerprint(entry.theme) === fingerprint(theme))) {
+    notify('info', t('Déjà partagé'), t('« {name} » est déjà dans les thèmes partagés du site.', { name: theme.label }));
+    return;
+  }
   try {
     const { theme: published } = await api.publishTheme(rest);
     shared.value = [published, ...shared.value];
@@ -226,17 +252,25 @@ function swatchStyle(theme: ThemeDef): Record<string, string> {
       <p v-if="sharedLoaded && !shared.length" class="muted small empty">{{ $t('Aucun thème partagé pour l’instant : survolez un de vos thèmes, puis « Partager avec tout le site ».') }}</p>
       <div v-else class="grid">
         <div v-for="entry in shared" :key="entry.id" class="custom-wrap">
-          <button type="button" class="theme-card" :disabled="disabled" :title="$t('Ajouter à mes thèmes')" @click="adopt({ ...entry.theme, id: newId() })">
+          <button
+            type="button"
+            class="theme-card"
+            :class="{ selected: ownCopy(entry)?.id === currentThemeId }"
+            :disabled="disabled"
+            :title="ownCopy(entry) ? $t('Déjà dans mes thèmes : l’utiliser') : $t('Ajouter à mes thèmes')"
+            data-test="shared-theme"
+            @click="useShared(entry)"
+          >
             <span class="swatch" :style="customStyle(entry.theme)">
               <span class="bar"></span>
               <span class="lines"><i></i><i></i></span>
               <span class="chip"></span>
             </span>
             <span class="name">{{ entry.theme.label }}</span>
-            <span class="author muted">{{ entry.authorName || $t('Utilisateur supprimé') }}</span>
+            <span class="author muted">{{ entry.authorName || $t('Utilisateur supprimé') }}<template v-if="ownCopy(entry)"> · {{ $t('dans mes thèmes') }}</template></span>
           </button>
           <span class="tools">
-            <button v-tooltip.top="$t('Ajouter à mes thèmes')" type="button" class="tool" :aria-label="$t('Ajouter à mes thèmes')" @click="adopt({ ...entry.theme, id: newId() })"><i class="pi pi-plus"></i></button>
+            <button v-if="!ownCopy(entry)" v-tooltip.top="$t('Ajouter à mes thèmes')" type="button" class="tool" :aria-label="$t('Ajouter à mes thèmes')" @click="useShared(entry)"><i class="pi pi-plus"></i></button>
             <button v-if="canRemoveShared(entry)" v-tooltip.top="$t('Retirer de la bibliothèque')" type="button" class="tool" :aria-label="$t('Retirer de la bibliothèque')" @click="removeShared(entry)"><i class="pi pi-trash"></i></button>
           </span>
         </div>

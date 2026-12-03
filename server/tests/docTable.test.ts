@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { applyTableAction, cellRange, cleanCell, fillRange, gridFromText, gridToMarkdown, gridToTsv, moveColumn, moveRow, parseTable, parseTsv, pasteGrid, rangeCells, serializeTable, splitRow } from '../../shared/docTable.ts';
+import { applyTableAction, cellRange, cleanCell, fillRange, gridFromText, gridToMarkdown, gridToTsv, moveColumn, moveRow, parseTable, parseTsv, pasteGrid, rangeCells, serializeTable, splitRow, updateTableSource } from '../../shared/docTable.ts';
 
 describe('Tableaux Markdown édités cellule par cellule', () => {
   it('lit les cellules, les barres échappées et l’alignement', () => {
@@ -27,6 +27,19 @@ describe('Tableaux Markdown édités cellule par cellule', () => {
     assert.equal(cleanCell('a | b\nc'), 'a \\| b c');
     assert.equal(cleanCell('déjà \\| échappée'), 'déjà \\| échappée');
     assert.equal(cleanCell('||'), '\\|\\|');
+  });
+
+  it('une saisie ne réécrit que la ligne modifiée, le reste du tableau gardant son écriture', () => {
+    const source = ['| Nom | Valeur |', '|---|---|', '| a | 1 |', '|b|2|', '| un nom long | 3 |'].join('\n');
+    const model = parseTable(source)!;
+    model.rows[2]![1] = '22';
+    const next = updateTableSource(source, model);
+    assert.deepEqual(next.split('\n'), ['| Nom | Valeur |', '|---|---|', '| a | 1 |', '| b           | 22     |', '| un nom long | 3 |']);
+    assert.deepEqual(parseTable(next)!.rows, model.rows, 'se relit à l’identique');
+    assert.equal(updateTableSource(source, parseTable(source)!), source, 'rien de changé, rien de réécrit');
+    // La forme change (une colonne en plus) : tout est réécrit, colonnes alignées.
+    const wider = applyTableAction(model, 'col-right', 0, 1)!.model;
+    assert.equal(updateTableSource(source, wider), serializeTable(wider));
   });
 
   it('ajoute, déplace et retire lignes et colonnes', () => {

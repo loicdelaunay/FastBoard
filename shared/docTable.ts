@@ -118,6 +118,35 @@ export function serializeTable(model: TableModel): string {
   ].join('\n');
 }
 
+/**
+ * Source d'un tableau après une saisie dans ses cellules : les lignes inchangées restent telles qu'elles sont écrites, et
+ * seules celles qui ont changé sont réécrites. La modification du document reste ainsi à la mesure de la frappe : réaligner
+ * tout le tableau dès le premier caractère réécrivait des milliers de caractères, et l'éditeur perdait la page de vue.
+ * Si la forme du tableau a changé (lignes, colonnes, alignements), tout est réécrit, colonnes alignées.
+ */
+export function updateTableSource(previous: string, model: TableModel): string {
+  const before = parseTable(previous);
+  const lines = previous.replace(/\r/g, '').split('\n');
+  const sameShape =
+    before !== null &&
+    lines.every((line) => line.trim()) &&
+    lines.length === model.rows.length + 1 &&
+    before.rows.length === model.rows.length &&
+    before.align.length === model.align.length &&
+    before.align.every((align, column) => align === model.align[column]);
+  if (!sameShape) return serializeTable(model);
+  const rows = model.rows.map((row) => row.map(cleanCell));
+  const widths = Array.from({ length: model.align.length }, (_, column) => Math.max(3, ...rows.map((row) => (row[column] ?? '').length)));
+  return lines
+    .map((line, index) => {
+      if (index === 1) return line;
+      const row = index === 0 ? 0 : index - 1;
+      const unchanged = before.rows[row]!.every((cell, column) => cell === model.rows[row]![column]);
+      return unchanged ? line : `| ${rows[row]!.map((cell, column) => pad(cell, widths[column]!, model.align[column] ?? null)).join(' | ')} |`;
+    })
+    .join('\n');
+}
+
 /** Cellule où placer le curseur après une opération. */
 export interface TableFocus {
   row: number;

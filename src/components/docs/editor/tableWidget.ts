@@ -16,6 +16,7 @@ import {
   pasteGrid,
   rangeCells,
   serializeTable,
+  updateTableSource,
   type CellRange,
   type TableAction,
   type TableFocus,
@@ -43,6 +44,12 @@ export interface TableOptions {
   follow: (element: HTMLElement, event: MouseEvent) => boolean;
   undo: (view: EditorView) => void;
   redo: (view: EditorView) => void;
+  /**
+   * Dernière hauteur affichée de chaque tableau de l'éditeur, par début de bloc. Quand une frappe modifie le tableau,
+   * CodeMirror en estime la hauteur avant de la mesurer : sans elle, il la tirait du texte (bien plus court qu'à l'écran),
+   * croyait la note plus courte que le défilement, et la page sautait ailleurs.
+   */
+  heights?: Map<number, number>;
 }
 
 const COMMIT_DELAY = 350;
@@ -233,7 +240,7 @@ class TableEditor {
   commit(): void {
     window.clearTimeout(this.timer);
     this.timer = 0;
-    const text = serializeTable(this.model);
+    const text = updateTableSource(this.source, this.model);
     if (text === this.source) return;
     const range = this.dom.isConnected ? this.range() : null;
     if (!range) return;
@@ -244,7 +251,28 @@ class TableEditor {
     while (end < current.length - start && end < text.length - start && current[current.length - 1 - end] === text[text.length - 1 - end]) end += 1;
     this.source = text;
     this.dom.dataset.source = text;
+    // CodeMirror garde le DOM du tableau (updateDOM) mais le détache et le rattache : la cellule perd le focus et la page,
+    // un instant plus courte, défile ailleurs. On note la cellule, le curseur et le défilement, et on les remet aussitôt
+    // (la mise à jour de l'éditeur est synchrone).
+    const editing = this.editing;
+    const active = editing ? this.cellAt(editing.row, editing.col) : null;
+    const focused = active !== null && document.activeElement === active;
+    const caret = focused ? caretOffset(active) : 0;
+    const scroller = this.view.scrollDOM;
+    const scrollTop = scroller.scrollTop;
+    this.rememberHeight(range.from);
+    const scrollLeft = this.scroller.scrollLeft;
     this.view.dispatch({ changes: { from: range.from + start, to: range.from + current.length - end, insert: text.slice(start, text.length - end) }, userEvent: 'input.table' });
+    if (scroller.scrollTop !== scrollTop) scroller.scrollTop = scrollTop;
+    if (this.scroller.scrollLeft !== scrollLeft) this.scroller.scrollLeft = scrollLeft;
+    if (focused && editing && this.dom.isConnected) {
+      const cell = this.cellAt(editing.row, editing.col);
+      if (cell && document.activeElement !== cell) {
+        this.startEditing(editing.row, editing.col);
+        cell.focus({ preventScroll: true });
+        placeCaret(cell, Math.min(caret, editableLength(cell)));
+      }
+    }
   }
 
   private schedule(): void {
@@ -769,6 +797,14 @@ class TableEditor {
     }
   }
 
+  /** Note la hauteur affichée du tableau (voir `TableOptions.heights`). */
+  rememberHeight(from = this.range()?.from): void {
+    const height = this.dom.offsetHeight;
+    if (from === undefined || !height || !this.dom.isConnected) return;
+    this.options.heights ??= new Map();
+    this.options.heights.set(from, height);
+  }
+
   destroy(): void {
     window.clearTimeout(this.timer);
   }
@@ -915,6 +951,11 @@ export class TableWidget extends WidgetType {
 
   override eq(other: TableWidget): boolean {
     return other.source === this.source && other.version === this.version;
+  }
+
+  /** Hauteur connue du tableau (sinon CodeMirror la déduirait du texte, très différente de l'affichage). */
+  override get estimatedHeight(): number {
+    return this.options.heights?.get(this.block.from) ?? -1;
   }
 
   override toDOM(view: EditorView): HTMLElement {

@@ -1,5 +1,5 @@
 import { codeFolding, ensureSyntaxTree, foldable, foldedRanges, foldEffect, foldKeymap, syntaxTree, unfoldEffect } from '@codemirror/language';
-import type { EditorState, Extension } from '@codemirror/state';
+import type { Compartment, EditorState, Extension } from '@codemirror/state';
 import { Decoration, EditorView, gutter, GutterMarker, keymap, ViewPlugin, WidgetType, type BlockInfo, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { foldKeyOf, sourceHeading } from '@shared/docFolds';
 import { t } from '@/i18n';
@@ -162,9 +162,8 @@ const inlineFolds = ViewPlugin.fromClass(
   { decorations: (plugin) => plugin.decorations },
 );
 
-/** `inline` : flèches à gauche des titres (Lecture et écriture) ; sinon dans la marge (Écriture). */
-export function headingFolds(options: HeadingFoldOptions, inline = false): Extension {
-  const markers = gutter({
+/** Flèches dans la marge, à côté des numéros de ligne s'ils sont affichés (Écriture). */
+const foldGutter = gutter({
     class: 'cm-heading-folds',
     lineMarker(view, block: BlockInfo) {
       const line = view.state.doc.lineAt(block.from);
@@ -177,7 +176,19 @@ export function headingFolds(options: HeadingFoldOptions, inline = false): Exten
     domEventHandlers: {
       mousedown: (view, block) => toggleAt(view, block.from),
     },
-  });
+});
+
+/**
+ * Place des flèches de repli : à gauche des titres (`inline`, Lecture et écriture), ou dans la marge (Écriture, et
+ * Lecture et écriture avec les numéros de ligne : à gauche du titre, la flèche passait sous la marge des numéros et ne
+ * se cliquait plus).
+ */
+export function headingFoldMarkers(inline: boolean): Extension {
+  return inline ? inlineFolds : foldGutter;
+}
+
+/** `inline` : flèches à gauche des titres ; sinon dans la marge. `place` permet d'en changer sans recréer l'éditeur. */
+export function headingFolds(options: HeadingFoldOptions, inline = false, place?: Compartment): Extension {
   const remember = EditorView.updateListener.of((update) => {
     if (foldChanged(update)) options.save(foldedKeys(update.state));
   });
@@ -192,7 +203,7 @@ export function headingFolds(options: HeadingFoldOptions, inline = false): Exten
         return placeholder;
       },
     }),
-    inline ? inlineFolds : markers,
+    place ? place.of(headingFoldMarkers(inline)) : headingFoldMarkers(inline),
     keymap.of(foldKeymap),
     remember,
     EditorView.theme({

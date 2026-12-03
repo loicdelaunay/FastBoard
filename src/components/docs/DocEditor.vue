@@ -47,6 +47,8 @@ import { citedLines, showCitedLines } from './editor/cited';
 
 /** Numéros de ligne (bouton « Numéros de ligne ») : la gouttière, et une classe pour la coller au texte en « Lecture et écriture ». */
 const numbering = new Compartment();
+/** Flèches de repli des titres : à gauche des titres en « Lecture et écriture », dans la marge avec les numéros de ligne. */
+const foldPlace = new Compartment();
 /** Numéro de la première ligne d'un bloc rendu (tableau, code, schéma…) en « Lecture et écriture ». */
 class FirstLineNumber extends GutterMarker {
   constructor(readonly number: number) {
@@ -70,7 +72,7 @@ const numbersOf = (on: boolean) =>
       ]
     : [];
 import { docComments, setDocComments } from './editor/comments';
-import { headingFolds, restoreHeadingFolds } from './editor/folding';
+import { headingFoldMarkers, headingFolds, restoreHeadingFolds } from './editor/folding';
 import { propertiesEditing, propertyCompletions } from './editor/properties';
 import { frontmatterOf } from './editor/metaBindLive';
 import { alignLineNumbers } from './editor/alignNumbers';
@@ -726,7 +728,7 @@ watch(
 );
 watch(
   () => props.lineNumbers,
-  (on) => view?.dispatch({ effects: numbering.reconfigure(numbersOf(on)) }),
+  (on) => view?.dispatch({ effects: [numbering.reconfigure(numbersOf(on)), foldPlace.reconfigure(headingFoldMarkers(props.live && !on))] }),
 );
 watch(
   () => props.nodes,
@@ -1147,7 +1149,7 @@ onMounted(() => {
         ...(props.live ? [live.extension, inline] : [highlightActiveLine()]),
         numbering.of(numbersOf(props.lineNumbers)),
         // Titres repliables, comme dans Obsidian (retenus avec ceux de la lecture).
-        headingFolds({ load: () => readFolds(foldId()), save: (keys) => writeFolds(foldId(), keys) }, props.live),
+        headingFolds({ load: () => readFolds(foldId()), save: (keys) => writeFolds(foldId(), keys) }, props.live && !props.lineNumbers, foldPlace),
         // Propriétés en tête (`---`), comme Obsidian : présentées à part, clés et valeurs complétées.
         propertiesEditing(),
         docComments,
