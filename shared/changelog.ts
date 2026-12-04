@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.59.0';
+export const APP_VERSION = '2.60.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,13 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.60.0',
+    date: '2026-12-04',
+    changes: [
+      { category: 'Amélioration', text: 'Documentation : le filtre de l’arbre garde les dossiers ; un dossier dont le nom correspond s’affiche avec tous ses fichiers, et les résultats restent rangés dans leurs dossiers. Le menu ⋯ à droite du champ règle son fonctionnement (filtrer aussi les dossiers, garder l’arborescence ou une liste à plat).' },
+    ],
+  },
   {
     version: '2.59.0',
     date: '2026-12-03',

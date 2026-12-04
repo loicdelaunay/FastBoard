@@ -6,6 +6,8 @@ import ContextMenu from 'primevue/contextmenu';
 import IconField from 'primevue/iconfield';
 import InputIcon from 'primevue/inputicon';
 import InputText from 'primevue/inputtext';
+import Popover from 'primevue/popover';
+import ToggleSwitch from 'primevue/toggleswitch';
 import type { MenuItem } from 'primevue/menuitem';
 import { docBaseName, docFileIcon, docParent, docTitle, type DocNodeDTO } from '@shared/docs';
 import { useDocsStore } from '@/stores/docs';
@@ -51,9 +53,47 @@ interface Row {
   node: DocNodeDTO;
   depth: number;
   open: boolean;
+  /** Résultat du filtre en liste à plat : son dossier s'affiche à côté du nom. */
+  flat?: boolean;
 }
 
 const search = ref('');
+const query = computed(() => search.value.trim());
+
+// --- Réglages du filtre (menu ⋯ à droite du champ), retenus sur l'appareil ---
+interface FilterOptions {
+  /** Les dossiers se filtrent aussi : un dossier qui correspond s'affiche avec tout son contenu. */
+  folders: boolean;
+  /** Les résultats restent rangés dans leurs dossiers ; sinon, une liste à plat. */
+  tree: boolean;
+}
+const FILTER_KEY = 'fb.docs.filter';
+const FILTER_DEFAULTS: FilterOptions = { folders: true, tree: true };
+function storedFilter(): FilterOptions {
+  try {
+    const stored = JSON.parse(localStorage.getItem(FILTER_KEY) ?? '{}') as Partial<FilterOptions>;
+    return { folders: stored.folders !== false, tree: stored.tree !== false };
+  } catch {
+    return { ...FILTER_DEFAULTS };
+  }
+}
+const filterOptions = ref<FilterOptions>(storedFilter());
+watch(
+  filterOptions,
+  (options) => {
+    try {
+      localStorage.setItem(FILTER_KEY, JSON.stringify(options));
+    } catch {
+      // Stockage indisponible : le réglage vaut pour cette page seulement.
+    }
+  },
+  { deep: true },
+);
+const filterChanged = computed(() => filterOptions.value.folders !== FILTER_DEFAULTS.folders || filterOptions.value.tree !== FILTER_DEFAULTS.tree);
+const filterPanel = ref<InstanceType<typeof Popover> | null>(null);
+/** Pendant un filtre, les dossiers se replient à part (tous ouverts au départ), sans toucher à l'état retenu de l'arbre. */
+const filterClosed = ref(new Set<number>());
+watch(query, () => (filterClosed.value = new Set()));
 const storageKey = computed(() => `fb.docs.closed.${props.spaceId}`);
 const closed = ref(new Set<number>());
 /** Éléments sélectionnés (dossiers et fichiers) : un seul après un clic simple, plusieurs avec Ctrl ou Maj. */
@@ -78,7 +118,15 @@ function saveClosed(): void {
   }
 }
 
-function toggle(node: DocNodeDTO, open = closed.value.has(node.id)): void {
+function toggle(node: DocNodeDTO, open?: boolean): void {
+  if (query.value) {
+    const next = new Set(filterClosed.value);
+    if (open ?? next.has(node.id)) next.delete(node.id);
+    else next.add(node.id);
+    filterClosed.value = next;
+    return;
+  }
+  open ??= closed.value.has(node.id);
   const next = new Set(closed.value);
   if (open) next.delete(node.id);
   else next.add(node.id);
@@ -117,23 +165,52 @@ watch(
   { immediate: true },
 );
 
-/** Dossiers d'abord, puis fichiers, chacun par ordre alphabétique, à chaque niveau. */
+/**
+ * Ce que retient le filtre. Avec « Filtrer aussi les dossiers », tout ce dont le chemin correspond : un dossier trouvé
+ * vient avec tout son contenu (le chemin de ses fichiers le contient). Sinon, les fichiers dont le nom correspond.
+ */
+const matched = computed<DocNodeDTO[] | null>(() => {
+  const text = query.value;
+  if (!text) return null;
+  return filterOptions.value.folders
+    ? props.nodes.filter((node) => matchesQuery(text, [node.path]))
+    : props.nodes.filter((node) => node.kind !== 'folder' && matchesQuery(text, [docBaseName(node.path)]));
+});
+
+const rank = (node: DocNodeDTO) => (node.kind === 'folder' ? 0 : 1);
+const byName = (a: DocNodeDTO, b: DocNodeDTO) => rank(a) - rank(b) || a.path.localeCompare(b.path, undefined, { sensitivity: 'base' });
+
+/**
+ * Dossiers d'abord, puis fichiers, chacun par ordre alphabétique, à chaque niveau. Pendant un filtre, l'arbre ne garde
+ * que les résultats et les dossiers qui y mènent, tous ouverts ; ou, au choix, la liste à plat des résultats.
+ */
 const rows = computed<Row[]>(() => {
-  const query = search.value.trim();
-  if (query) {
-    return props.nodes.filter((node) => node.kind !== 'folder' && matchesQuery(query, [node.path])).map((node) => ({ node, depth: 0, open: false }));
+  const found = matched.value;
+  if (found && !filterOptions.value.tree) return [...found].sort(byName).map((node) => ({ node, depth: 0, open: false, flat: true }));
+  let shown: Set<number> | null = null;
+  if (found) {
+    const byPath = new Map(props.nodes.map((node) => [node.path, node]));
+    shown = new Set(found.map((node) => node.id));
+    for (const node of found) {
+      for (let parent = docParent(node.path); parent; parent = docParent(parent)) {
+        const folder = byPath.get(parent);
+        if (!folder || shown.has(folder.id)) break;
+        shown.add(folder.id);
+      }
+    }
   }
   const children = new Map<string, DocNodeDTO[]>();
   for (const node of props.nodes) {
+    if (shown && !shown.has(node.id)) continue;
     const parent = docParent(node.path);
     children.set(parent, [...(children.get(parent) ?? []), node]);
   }
-  const rank = (node: DocNodeDTO) => (node.kind === 'folder' ? 0 : 1);
+  const folded = shown ? filterClosed.value : closed.value;
   const list: Row[] = [];
   const walk = (folder: string, depth: number): void => {
-    const entries = [...(children.get(folder) ?? [])].sort((a, b) => rank(a) - rank(b) || a.path.localeCompare(b.path, undefined, { sensitivity: 'base' }));
+    const entries = [...(children.get(folder) ?? [])].sort(byName);
     for (const node of entries) {
-      const open = !closed.value.has(node.id);
+      const open = !folded.has(node.id);
       list.push({ node, depth, open });
       if (node.kind === 'folder' && open) walk(node.path, depth + 1);
     }
@@ -170,7 +247,7 @@ function ancestorsOf(index: number): Row[] {
 function updateStuck(): void {
   stickFrame = 0;
   const element = list.value;
-  if (!element || search.value.trim()) {
+  if (!element || (query.value && !filterOptions.value.tree)) {
     stuck.value = [];
     return;
   }
@@ -277,7 +354,7 @@ watch(templatesOpen, (open) => {
     // Stockage indisponible : le choix vaut pour cette page seulement.
   }
 });
-const shownTemplates = computed(() => props.templates.filter((node) => !search.value.trim() || matchesQuery(search.value.trim(), [node.path])));
+const shownTemplates = computed(() => props.templates.filter((node) => !query.value || matchesQuery(query.value, [node.path])));
 
 /** Où créer une note : le dossier choisi (ou celui du fichier choisi), sinon celui du fichier ouvert. */
 const currentFolder = computed(() => {
@@ -519,10 +596,43 @@ function dropOn(folder: string): void {
       />
       <Button v-tooltip.bottom="$t('Masquer les fichiers')" icon="pi pi-angle-double-left" text rounded size="small" severity="secondary" class="collapse" :aria-label="$t('Masquer les fichiers')" @click="emit('collapse')" />
     </div>
-    <IconField class="filter">
-      <InputIcon class="pi pi-search" />
-      <InputText v-model="search" size="small" :placeholder="$t('Filtrer…')" :aria-label="$t('Filtrer les fichiers')" fluid />
-    </IconField>
+    <div class="filter">
+      <IconField class="filter-field">
+        <InputIcon class="pi pi-search" />
+        <InputText v-model="search" size="small" :placeholder="$t('Filtrer…')" :aria-label="$t('Filtrer les fichiers')" fluid />
+      </IconField>
+      <Button
+        v-tooltip.bottom="$t('Réglages du filtre')"
+        icon="pi pi-ellipsis-v"
+        text
+        rounded
+        size="small"
+        :severity="filterChanged ? undefined : 'secondary'"
+        class="filter-more"
+        :aria-label="$t('Réglages du filtre')"
+        aria-haspopup="dialog"
+        data-test="doc-filter-options"
+        @click="filterPanel?.toggle($event)"
+      />
+      <Popover ref="filterPanel">
+        <div class="filter-options" :aria-label="$t('Réglages du filtre')" role="group">
+          <label class="filter-option">
+            <ToggleSwitch v-model="filterOptions.folders" data-test="doc-filter-folders" />
+            <span>
+              <strong>{{ $t('Filtrer aussi les dossiers') }}</strong>
+              <small class="muted">{{ $t('Un dossier dont le nom correspond s’affiche avec tous ses fichiers. Sinon, seul le nom des fichiers compte.') }}</small>
+            </span>
+          </label>
+          <label class="filter-option">
+            <ToggleSwitch v-model="filterOptions.tree" data-test="doc-filter-tree" />
+            <span>
+              <strong>{{ $t('Garder l’arborescence') }}</strong>
+              <small class="muted">{{ $t('Les résultats restent rangés dans leurs dossiers. Sinon, une liste à plat avec le dossier de chacun.') }}</small>
+            </span>
+          </label>
+        </div>
+      </Popover>
+    </div>
 
     <ul ref="list" class="list" role="tree" aria-multiselectable="true" :aria-label="$t('Fichiers de l’espace')" @scroll.passive="onListScroll">
       <li v-if="stuck.length" class="sticky" role="presentation">
@@ -571,16 +681,17 @@ function dropOn(folder: string): void {
         @dragover.prevent.stop="row.node.kind === 'folder' && canDrop(row.node.path) && (over = row.node.path)"
         @drop.prevent.stop="row.node.kind === 'folder' ? canDrop(row.node.path) && dropOn(row.node.path) : undefined"
       >
-        <button v-if="row.node.kind === 'folder'" type="button" class="chevron" tabindex="-1" :aria-label="row.open ? $t('Replier') : $t('Déplier')" @click.stop="toggle(row.node)">
+        <button v-if="row.node.kind === 'folder' && !row.flat" type="button" class="chevron" tabindex="-1" :aria-label="row.open ? $t('Replier') : $t('Déplier')" @click.stop="toggle(row.node)">
           <i class="pi" :class="row.open ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
         </button>
         <i :class="[row.node.kind === 'folder' ? folderIcon(row.node, row.open) : row.node.kind === 'file' ? docFileIcon(row.node.path) : ICONS[row.node.kind], row.node.kind]" :style="row.node.kind === 'folder' ? folderIconStyle(row.node) : undefined" class="kind"></i>
         <span class="name truncate">{{ row.node.kind === 'markdown' ? docTitle(row.node.path) : docBaseName(row.node.path) }}</span>
+        <span v-if="row.flat && docParent(row.node.path)" class="where truncate">{{ docParent(row.node.path) }}</span>
         <i v-if="row.node.memo" class="pi pi-comment mark" aria-hidden="true"></i>
         <i v-if="store.bookmarked.has(row.node.id)" class="pi pi-star-fill mark star" :aria-label="$t('Favori')"></i>
       </li>
     </ul>
-    <p v-if="!rows.length" class="muted small empty">{{ search ? $t('Aucun fichier ne correspond.') : editable ? $t('Espace vide : créez une première note.') : $t('Espace vide.') }}</p>
+    <p v-if="!rows.length" class="muted small empty">{{ query ? (filterOptions.folders ? $t('Aucun fichier ni dossier ne correspond.') : $t('Aucun fichier ne correspond.')) : editable ? $t('Espace vide : créez une première note.') : $t('Espace vide.') }}</p>
 
     <section v-if="templates.length || editable" class="templates" :aria-label="$t('Modèles')" @contextmenu.stop.prevent>
       <header class="templates-head">
@@ -734,7 +845,45 @@ function dropOn(folder: string): void {
   margin-left: auto;
 }
 .filter {
+  display: flex;
   flex: none;
+  align-items: center;
+  gap: 0.15rem;
+}
+.filter-field {
+  flex: 1;
+  min-width: 0;
+}
+.filter-more {
+  flex: none;
+}
+.filter-options {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  max-width: 19rem;
+}
+.filter-option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  cursor: pointer;
+}
+.filter-option > span {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.85rem;
+}
+.filter-option small {
+  font-size: 0.76rem;
+  line-height: 1.35;
+}
+.where {
+  flex: 0 1 auto;
+  max-width: 45%;
+  color: var(--fb-muted);
+  font-size: 0.72rem;
 }
 .list {
   position: relative;
