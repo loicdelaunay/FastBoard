@@ -9,6 +9,7 @@ import Select from 'primevue/select';
 import SelectButton from 'primevue/selectbutton';
 import ToggleSwitch from 'primevue/toggleswitch';
 import { LDAP_DEFAULTS, LDAP_LIMITS, LDAP_PROFILE_DEFAULTS, type LdapFields, type LdapProfile, type LdapSecurity, type LdapSettingsDTO, type LdapTestResultDTO } from '@shared/ldap';
+import { SIGNUP_DEFAULTS, type SignupFields, type SignupMode, type SignupSettingsDTO } from '@shared/signup';
 import type { RoleDTO } from '@shared/types';
 import { api } from '@/api';
 import { errorMessage } from '@/api/http';
@@ -60,9 +61,47 @@ function apply(next: LdapSettingsDTO): void {
   replacingPassword.value = false;
 }
 
+// --- Création des comptes : personne (par défaut), les personnes de l'annuaire, ou inscription ouverte ---
+const signup = ref<SignupSettingsDTO | null>(null);
+const signupForm = reactive<SignupFields>({ ...SIGNUP_DEFAULTS });
+/** Domaines tapés librement (virgules, espaces ou retours à la ligne). */
+const domainsText = ref('');
+const savingSignup = ref(false);
+const signupModes = computed<Array<{ value: SignupMode; label: string; icon: string; hint: string }>>(() => [
+  { value: 'none', label: t('Non'), icon: 'pi pi-lock', hint: t('Un administrateur crée les comptes (Administration → Utilisateurs). Avec l’annuaire, seules les personnes qui ont déjà un compte se connectent.') },
+  { value: 'ldap', label: t('LDAP seulement'), icon: 'pi pi-sitemap', hint: t('Une personne reconnue par l’annuaire LDAP reçoit un compte à sa première connexion. Pas d’inscription sur la page de connexion.') },
+  { value: 'open', label: t('Inscription ouverte'), icon: 'pi pi-user-plus', hint: t('Chacun peut créer son compte depuis la page de connexion, et les personnes de l’annuaire en reçoivent un à leur première connexion.') },
+]);
+const parsedDomains = computed(() => [...new Set(domainsText.value.split(/[\s,;]+/).map((entry) => entry.trim().toLowerCase().replace(/^@/, '')).filter(Boolean))]);
+const signupDirty = computed(
+  () => !!signup.value && (signupForm.mode !== signup.value.mode || signupForm.roleId !== signup.value.roleId || parsedDomains.value.join(',') !== signup.value.domains.join(',')),
+);
+
+function applySignup(next: SignupSettingsDTO): void {
+  signup.value = next;
+  Object.assign(signupForm, { mode: next.mode, roleId: next.roleId, domains: [...next.domains] });
+  domainsText.value = next.domains.join(', ');
+}
+
+async function saveSignup(): Promise<void> {
+  savingSignup.value = true;
+  try {
+    const result = await api.adminSaveSignup({ mode: signupForm.mode, roleId: signupForm.roleId, domains: parsedDomains.value });
+    applySignup(result.signup);
+    app.set(result.app);
+    notify('success', t('Réglages enregistrés'));
+  } catch (error) {
+    notifyError(error, t('Enregistrement impossible'));
+  } finally {
+    savingSignup.value = false;
+  }
+}
+
 onMounted(async () => {
   try {
-    apply((await api.adminAuth()).ldap);
+    const loaded = await api.adminAuth();
+    apply(loaded.ldap);
+    applySignup(loaded.signup);
   } catch (error) {
     notifyError(error, t('Réglages d’authentification indisponibles'));
   }
@@ -117,6 +156,38 @@ async function runTest(): Promise<void> {
       <h1 class="page-title">{{ $t('Authentification') }}</h1>
       <p class="muted">{{ $t('Laissez vos équipes se connecter avec leur compte d’entreprise. Les comptes locaux gardent leur mot de passe, même si l’annuaire ne répond plus.') }}</p>
     </header>
+
+    <form v-if="signup" class="card block" data-test="signup-settings" @submit.prevent="saveSignup">
+      <h2 class="block-title first"><i class="pi pi-user-plus"></i> {{ $t('Création des comptes') }}</h2>
+      <p class="muted small intro">{{ $t('Les nouvelles personnes peuvent-elles créer leur compte elles-mêmes ?') }}</p>
+      <div class="modes" role="radiogroup" :aria-label="$t('Création des comptes')">
+        <label v-for="option in signupModes" :key="option.value" class="mode" :class="{ chosen: signupForm.mode === option.value }" :data-test="`signup-mode-${option.value}`">
+          <input v-model="signupForm.mode" type="radio" name="signup-mode" :value="option.value" class="sr-only" />
+          <span class="mode-head"><i :class="option.icon"></i> {{ option.label }}<i v-if="signupForm.mode === option.value" class="pi pi-check-circle mode-check"></i></span>
+          <small class="muted">{{ option.hint }}</small>
+        </label>
+      </div>
+      <Message v-if="signupForm.mode === 'ldap' && !form.enabled" severity="warn" :closable="false" size="small">{{ $t('La connexion LDAP n’est pas activée : personne ne recevra de compte tant qu’elle ne l’est pas.') }}</Message>
+      <template v-if="signupForm.mode === 'open'">
+        <div class="grid">
+          <div class="field">
+            <label for="signup-role" class="label">{{ $t('Rôle des comptes créés par inscription') }}</label>
+            <Select v-model="signupForm.roleId" :options="roleOptions" option-label="name" option-value="id" input-id="signup-role" show-clear :placeholder="$t('Membre')" />
+            <small class="muted">{{ $t('Jamais un rôle qui donne tous les droits.') }}</small>
+          </div>
+          <div class="field">
+            <label for="signup-domains" class="label">{{ $t('Domaines d’adresse e-mail acceptés') }}</label>
+            <InputText id="signup-domains" v-model="domainsText" :placeholder="$t('exemple.fr, filiale.exemple.fr')" autocomplete="off" data-test="signup-domains" />
+            <small class="muted">{{ $t('Séparés par des virgules ; leurs sous-domaines sont acceptés. Vide : toutes les adresses.') }}</small>
+          </div>
+        </div>
+        <Message v-if="!parsedDomains.length" severity="warn" :closable="false" size="small">{{ $t('Sans domaine, toute personne qui peut ouvrir la page de connexion peut se créer un compte.') }}</Message>
+      </template>
+      <div class="row actions">
+        <Button type="submit" :label="$t('Enregistrer')" icon="pi pi-check" :loading="savingSignup" :disabled="!signupDirty" data-test="signup-save" />
+        <span v-if="signup.updatedAt" class="muted small">{{ $t('modifié le {date}', { date: formatDateTime(signup.updatedAt) }) }}</span>
+      </div>
+    </form>
 
     <form v-if="settings" class="card block" @submit.prevent="save">
       <label class="row master">
@@ -207,13 +278,14 @@ async function runTest(): Promise<void> {
         <div class="field">
           <label for="ldap-role" class="label">{{ $t('Rôle des nouveaux comptes') }}</label>
           <Select v-model="form.defaultRoleId" :options="roleOptions" option-label="name" option-value="id" input-id="ldap-role" show-clear :placeholder="$t('Membre')" />
-          <small class="muted">{{ $t('Un compte est créé à la première connexion. Le mot de passe reste dans l’annuaire : FastBoard ne l’enregistre jamais.') }}</small>
+          <small class="muted">{{ $t('Pour les comptes créés à la première connexion, selon la création des comptes (plus haut). Le mot de passe reste dans l’annuaire : FastBoard ne l’enregistre jamais.') }}</small>
         </div>
         <div class="field">
           <label for="ldap-label" class="label">{{ $t('Libellé sur la page de connexion') }}</label>
           <InputText id="ldap-label" v-model="form.loginLabel" :maxlength="LDAP_LIMITS.labelMax" :placeholder="$t('Identifiant')" autocomplete="off" />
         </div>
       </div>
+      <Message v-if="form.enabled && signup?.mode === 'none'" severity="info" :closable="false" size="small">{{ $t('Création des comptes sur « Non » : seules les personnes qui ont déjà un compte FastBoard se connectent avec l’annuaire.') }}</Message>
       <label class="row master">
         <ToggleSwitch v-model="form.linkExisting" :aria-label="$t('Rattacher les comptes locaux de même adresse e-mail')" />
         <span>{{ $t('Rattacher les comptes locaux de même adresse e-mail') }}</span>
@@ -275,6 +347,54 @@ header p {
   gap: 0.5rem;
   margin: 0.4rem 0 0;
   font-size: 1rem;
+}
+.block-title.first {
+  margin: 0;
+}
+.intro {
+  margin: -0.6rem 0 0;
+}
+.modes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.75rem;
+}
+.mode {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--fb-border);
+  border-radius: 10px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.mode:hover {
+  border-color: var(--fb-accent);
+}
+.mode.chosen {
+  border-color: var(--fb-accent);
+  background: var(--fb-accent-soft);
+}
+.mode:has(input:focus-visible) {
+  outline: 2px solid var(--fb-accent);
+  outline-offset: 2px;
+}
+.mode-head {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-weight: 600;
+}
+.mode-check {
+  margin-left: auto;
+  color: var(--fb-accent);
+}
+.mode small {
+  line-height: 1.4;
+}
+.actions {
+  gap: 0.75rem;
 }
 .master {
   gap: 0.6rem;

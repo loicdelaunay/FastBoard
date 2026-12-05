@@ -171,7 +171,7 @@ describe('réactions emoji', () => {
     db.run("INSERT INTO reactions (target_kind, target_id, user_id, emoji, created_at) VALUES ('ticket', 3, 1, '🎉', '2026-12-01T00:00:00.000Z')");
     assert.throws(() => db.run("INSERT INTO reactions (target_kind, target_id, user_id, emoji, created_at) VALUES ('comment', 1, 1, '👍', '2026-12-01T00:00:00.000Z')"), 'refusé avant la 40');
     migrate(db);
-    assert.equal(db.get<{ user_version: number }>('PRAGMA user_version')!.user_version, 40);
+    assert.equal(db.get<{ user_version: number }>('PRAGMA user_version')!.user_version, 41);
     db.run("INSERT INTO reactions (target_kind, target_id, user_id, emoji, created_at) VALUES ('comment', 1, 1, '👍', '2026-12-01T00:00:01.000Z')");
     db.run("INSERT INTO reactions (target_kind, target_id, user_id, emoji, created_at) VALUES ('docComment', 2, 1, '👀', '2026-12-01T00:00:02.000Z')");
     assert.deepEqual(db.all<{ target_kind: string }>('SELECT target_kind FROM reactions ORDER BY created_at').map((row) => row.target_kind), ['ticket', 'comment', 'docComment']);

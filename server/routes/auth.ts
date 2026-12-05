@@ -3,6 +3,7 @@ import { DEFAULT_NOTIFICATION_LEVEL, LIMITS } from '../../shared/constants.ts';
 import { LdapUnavailable } from '../auth/ldap.ts';
 import { signInWithLdap } from '../auth/ldapAccounts.ts';
 import { ldapConfig } from '../auth/ldapSettings.ts';
+import { createSelfAccount } from '../auth/signup.ts';
 import { hashPassword, verifyDummyPassword, verifyPassword } from '../auth/password.ts';
 import { createSession, destroySession, destroyUserSessions, sessionSecondsLeft } from '../auth/sessions.ts';
 import { createApiToken, listApiTokens, revealApiToken, revokeApiToken, updateApiToken } from '../auth/tokens.ts';
@@ -11,7 +12,7 @@ import { nowIso } from '../db/database.ts';
 import { serializeSessionCookie } from '../http/cookies.ts';
 import { badRequest, HttpError, notFound, unauthorized } from '../http/errors.ts';
 import { currentUser, sessionOnly, sessionToken } from '../http/middleware.ts';
-import { createTokenSchema, loginSchema, markReadSchema, notificationDeleteSchema, notificationQuerySchema, notificationSettingSchema, passwordSchema, profileSchema, revealTokenSchema, sharedThemeSchema, searchQuerySchema, updateTokenSchema } from '../http/schemas.ts';
+import { createTokenSchema, loginSchema, signupSchema, markReadSchema, notificationDeleteSchema, notificationQuerySchema, notificationSettingSchema, passwordSchema, profileSchema, revealTokenSchema, sharedThemeSchema, searchQuerySchema, updateTokenSchema } from '../http/schemas.ts';
 import { globalSearch, userSummary } from '../services/search.ts';
 import { APP_ICON_SIZES, appIcon, appInfo, getBranding, type AppIconName } from '../services/appSettings.ts';
 import { manifestLanguage, webManifest } from '../services/webManifest.ts';
@@ -81,7 +82,7 @@ export function publicAuthRouter(ctx: AppContext): Router {
   });
   const attempts = new Map<string, { count: number; resetAt: number }>();
 
-  function throttle(key: string): void {
+  function throttle(key: string, message = 'Trop de tentatives de connexion. Réessayez dans quelques minutes.'): void {
     const limit = ctx.config.loginRateLimit;
     if (!limit) {
       return;
@@ -89,7 +90,7 @@ export function publicAuthRouter(ctx: AppContext): Router {
     const now = Date.now();
     const entry = attempts.get(key);
     if (entry && entry.resetAt > now && entry.count >= limit.max) {
-      throw new HttpError(429, 'Trop de tentatives de connexion. Réessayez dans quelques minutes.', 'rate_limited');
+      throw new HttpError(429, message, 'rate_limited');
     }
   }
 
@@ -160,6 +161,24 @@ export function publicAuthRouter(ctx: AppContext): Router {
     const user = getAuthUser(ctx.db, row.id);
     ctx.logger.info('auth', `Connexion de ${email}`, { ip: req.ip ?? null, userAgent: (req.get('user-agent') ?? '').slice(0, 160) }, row.id, res.locals.requestId as string);
     res.json({ user: user ? toMeDTO(user) : null });
+  });
+
+  /**
+   * Inscription, quand l'administrateur l'a ouverte (Administration → Authentification) : un compte local avec le rôle
+   * prévu pour les inscriptions, et la session ouverte aussitôt. Chaque essai compte dans la limite par adresse IP.
+   */
+  router.post('/auth/signup', async (req, res) => {
+    const key = `signup|${req.ip ?? ''}`;
+    throttle(key, 'Trop d’inscriptions depuis cette adresse. Réessayez dans quelques minutes.');
+    recordFailure(key);
+    const input = parse(signupSchema, req.body);
+    const userId = await createSelfAccount(ctx, input);
+    const { token, maxAgeSeconds } = createSession(ctx, userId, req.get('user-agent'));
+    ctx.db.run('UPDATE users SET last_login_at = ?, last_seen_at = ? WHERE id = ?', nowIso(), nowIso(), userId);
+    res.setHeader('Set-Cookie', serializeSessionCookie(ctx.config.cookieName, token, { maxAgeSeconds, secure: isSecure(req) }));
+    ctx.logger.info('auth', `Inscription de ${input.email}`, { ip: req.ip ?? null }, userId, res.locals.requestId as string);
+    const user = getAuthUser(ctx.db, userId);
+    res.status(201).json({ user: user ? toMeDTO(user) : null });
   });
 
   router.post('/auth/logout', (req, res) => {

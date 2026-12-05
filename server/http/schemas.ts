@@ -11,6 +11,7 @@ import { isISODate } from '../../shared/dates.ts';
 import { DOC_COMMENT_LIMITS } from '../../shared/docComments.ts';
 import { DOC_FOLDER_ICONS, DOC_LIMITS, DOC_ROLES, DOC_SITE_VISIBILITIES, normalizeImageFolder } from '../../shared/docs.ts';
 import { LDAP_LIMITS, LDAP_PROFILES, LDAP_SECURITY, LDAP_USER_TOKEN } from '../../shared/ldap.ts';
+import { DOMAIN_PATTERN, SIGNUP_LIMITS, SIGNUP_MODES } from '../../shared/signup.ts';
 import { RAG_FORMATS, RAG_LIMITS } from '../../shared/rag.ts';
 import { VERSION_TAG_LIMITS } from '../../shared/versionTags.ts';
 import { SNAPSHOT_KINDS, SNAPSHOT_LIMITS } from '../../shared/snapshots.ts';
@@ -55,6 +56,13 @@ const projectKey = z
 export const loginSchema = z.object({
   email: z.string().trim().min(1).max(200).describe('Adresse e-mail, ou identifiant de l’annuaire quand la connexion LDAP est activée.'),
   password: z.string().min(1).max(200),
+});
+
+/** Inscription depuis la page de connexion (quand l'administrateur l'a ouverte). */
+export const signupSchema = z.object({
+  name: z.string().trim().min(1, 'Indiquez votre nom.').max(LIMITS.nameMax),
+  email: z.email().max(200),
+  password: passwordField,
 });
 
 const fontFamily = z.string().max(APPEARANCE_LIMITS.fontMax).refine(isFontFamily, 'Police invalide.');
@@ -689,6 +697,25 @@ export const ldapSettingsSchema = z
     if (!value.searchBase) issue.addIssue({ code: 'custom', path: ['searchBase'], message: 'Indiquez la base de recherche.' });
     if (value.profile === 'specific' && !value.bindDn) issue.addIssue({ code: 'custom', path: ['bindDn'], message: 'Le profil spécifique demande un compte de service.' });
   });
+
+/** Création des comptes : personne, les personnes de l'annuaire à leur première connexion, ou inscription ouverte. */
+export const signupSettingsSchema = z.object({
+  mode: z.enum(SIGNUP_MODES).describe('`none` : un administrateur crée les comptes ; `ldap` : création à la première connexion par l’annuaire ; `open` : inscription ouverte sur la page de connexion (et création par l’annuaire).'),
+  roleId: id.nullable().default(null).describe('Rôle global des comptes créés par inscription (`null` : Membre ; jamais un rôle qui donne tous les droits).'),
+  domains: z
+    .array(
+      z
+        .string()
+        .trim()
+        .toLowerCase()
+        .transform((value) => value.replace(/^@/, ''))
+        .pipe(z.string().max(SIGNUP_LIMITS.domainMax).regex(DOMAIN_PATTERN, 'Domaine invalide (exemple.fr).')),
+    )
+    .max(SIGNUP_LIMITS.domainsMax)
+    .default([])
+    .transform((domains) => [...new Set(domains)])
+    .describe('Domaines d’adresse e-mail acceptés à l’inscription (`exemple.fr`, ses sous-domaines compris) ; vide : toutes les adresses.'),
+});
 
 /** Essai avec les valeurs du formulaire (pas encore enregistrées), éventuellement sur un compte. */
 export const ldapTestSchema = z.object({

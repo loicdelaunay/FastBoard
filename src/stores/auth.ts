@@ -57,7 +57,15 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function login(email: string, password: string): Promise<void> {
-    const next = (await api.login(email, password)).user;
+    await signedIn((await api.login(email, password)).user);
+  }
+
+  /** Inscription (ouverte par l'administrateur) : le compte créé, la session est ouverte comme après une connexion. */
+  async function signup(input: { name: string; email: string; password: string }): Promise<void> {
+    await signedIn((await api.signup(input)).user);
+  }
+
+  async function signedIn(next: MeDTO): Promise<void> {
     // Ce qu'un autre compte avait gardé sur cet appareil pour la lecture hors ligne ne doit pas lui rester ; le même
     // compte qui revient (session expirée) retrouve ses espaces gardés hors ligne.
     const previous = (await readOffline<{ user: { id: number } }>(offlineKey(0, 'api:/me')))?.payload.user.id;
@@ -159,5 +167,5 @@ export const useAuthStore = defineStore('auth', () => {
     }
   });
 
-  return { user, ready, offline, isAuthenticated, canAdmin, can, init, login, logout, expire, refresh, updateProfile, uploadAvatar, removeAvatar };
+  return { user, ready, offline, isAuthenticated, canAdmin, can, init, login, signup, logout, expire, refresh, updateProfile, uploadAvatar, removeAvatar };
 });

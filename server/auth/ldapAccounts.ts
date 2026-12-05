@@ -4,6 +4,8 @@ import { parsePermissions } from '../services/rows.ts';
 import { ldapCheckPassword, LdapUnavailable, ldapSignIn, type LdapIdentity } from './ldap.ts';
 import { ldapConfig, type LdapConfig } from './ldapSettings.ts';
 import { verifyPassword } from './password.ts';
+import { ldapCreatesAccounts } from './signup.ts';
+import { HttpError } from '../http/errors.ts';
 
 /** Empreinte des comptes de l'annuaire : jamais acceptée, car le mot de passe reste dans l'annuaire. */
 const NO_LOCAL_PASSWORD = 'ldap';
@@ -22,15 +24,16 @@ function defaultRole(ctx: AppContext, config: LdapConfig): number | null {
 
 /**
  * Compte FastBoard de la personne reconnue par l'annuaire : retrouvé par son DN puis par son adresse e-mail, créé à la
- * première connexion. `null` si un compte local ne peut pas être rattaché : jamais un super administrateur, pour que
- * l'annuaire ne puisse pas prendre la main sur le compte de secours.
+ * première connexion si la création des comptes le permet (sinon `'closed'`). `null` si un compte local ne peut pas être
+ * rattaché : jamais un super administrateur, pour que l'annuaire ne puisse pas prendre la main sur le compte de secours.
  */
-function accountFor(ctx: AppContext, config: LdapConfig, identity: LdapIdentity): number | null {
+function accountFor(ctx: AppContext, config: LdapConfig, identity: LdapIdentity): number | null | 'closed' {
   const { db } = ctx;
   const select = 'SELECT u.id, u.email, u.auth_source, r.permissions FROM users u JOIN roles r ON r.id = u.role_id';
   const account = db.get<AccountRow>(`${select} WHERE u.ldap_dn = ? COLLATE NOCASE`, identity.dn) ?? db.get<AccountRow>(`${select} WHERE u.email = ? COLLATE NOCASE`, identity.email);
   const now = nowIso();
   if (!account) {
+    if (!ldapCreatesAccounts(db)) return 'closed';
     const roleId = defaultRole(ctx, config);
     if (roleId === null) return null;
     const { lastInsertRowid } = db.run(
@@ -71,6 +74,11 @@ export async function signInWithLdap(ctx: AppContext, config: LdapConfig, login:
     return null;
   }
   const userId = accountFor(ctx, config, outcome.identity);
+  if (userId === 'closed') {
+    // Le mot de passe vient d'être vérifié par l'annuaire : le dire n'apprend rien à un inconnu.
+    ctx.logger.warn('auth', `Connexion LDAP refusée pour ${login} : pas de compte, et la création des comptes est fermée`, { email: outcome.identity.email }, null, requestId);
+    throw new HttpError(403, "Vous n'avez pas encore de compte : demandez à un administrateur de le créer.", 'signup_closed');
+  }
   if (userId === null) ctx.logger.warn('auth', `Connexion LDAP refusée pour ${login} : le compte local ne peut pas être rattaché`, { email: outcome.identity.email }, null, requestId);
   return userId;
 }

@@ -85,6 +85,11 @@ function ragOn(db: Db): boolean {
   return rag?.enabled === true && Boolean(rag.model?.trim()) && readSetting<{ enabled?: boolean }>(db, 'ai')?.enabled === true;
 }
 
+/** Inscription ouverte (Administration → Authentification) : la page de connexion propose « Créer un compte ». */
+function signupOpen(db: Db): boolean {
+  return readSetting<{ mode?: string }>(db, 'signup')?.mode === 'open';
+}
+
 export function appInfo(db: Db): AppInfoDTO {
   const branding = getBranding(db);
   const maintenance = getMaintenance(db);
@@ -104,6 +109,7 @@ export function appInfo(db: Db): AppInfoDTO {
     // Activés d'office : l'administrateur peut les couper.
     boards: readSetting<{ enabled?: boolean }>(db, 'boards')?.enabled !== false,
     rag: ragOn(db),
+    signup: signupOpen(db),
   };
 }
 

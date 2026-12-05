@@ -7,6 +7,7 @@ import type { DocBookmarkDTO, DocImportAction, DocImportCompareDTO, DocImportPre
 import type { DocCommentDTO, DocQuote } from '@shared/docComments';
 import type { BoardAssetDTO, BoardElement, BoardIconDTO, BoardLinksDTO, BoardMemberDTO, BoardNodeDTO, BoardNodeKind, BoardRole, BoardSearchHitDTO, BoardShareAudience, BoardShareDTO, BoardShareInfoDTO, BoardShareRole, BoardSpaceDTO, BoardVersionDTO } from '@shared/boards';
 import type { LdapFields, LdapSettingsDTO, LdapTestResultDTO } from '@shared/ldap';
+import type { SignupFields, SignupSettingsDTO } from '@shared/signup';
 import type { Locale } from '@shared/locales';
 import type { ProjectSettingsDTO } from '@shared/settings';
 import type {
@@ -259,6 +260,8 @@ export const api = {
   // --- Authentification et profil ---
   login: (email: string, password: string) =>
     http<{ user: MeDTO }>('POST', '/auth/login', { body: { email, password }, silent401: true }),
+  /** Inscription, quand l'administrateur l'a ouverte : le compte est créé et la session ouverte. */
+  signup: (input: { name: string; email: string; password: string }) => http<{ user: MeDTO }>('POST', '/auth/signup', { body: input, silent401: true }),
   logout: () => http<{ ok: true }>('POST', '/auth/logout', { silent401: true }),
   me: () => http<{ user: MeDTO; token: TokenInfoDTO | null }>('GET', '/me', { silent401: true }),
   myTokens: () => http<{ tokens: ApiTokenDTO[] }>('GET', '/me/tokens'),
@@ -548,7 +551,8 @@ export const api = {
   docUploadAttachment: (spaceId: number, folder: string, file: File) => uploadDocFile<{ node: DocNodeDTO }>(`/documentation/spaces/${spaceId}/attachments?folder=${encodeURIComponent(folder)}`, file),
   docUploadImage: async (spaceId: number, folder: string, file: File) => uploadDocFile<{ node: DocNodeDTO }>(`/documentation/spaces/${spaceId}/images?folder=${encodeURIComponent(folder)}`, await compressImage(file)),
 
-  adminAuth: () => http<{ ldap: LdapSettingsDTO }>('GET', '/admin/auth'),
+  adminAuth: () => http<{ ldap: LdapSettingsDTO; signup: SignupSettingsDTO }>('GET', '/admin/auth'),
+  adminSaveSignup: (input: SignupFields) => http<{ signup: SignupSettingsDTO; app: AppInfoDTO }>('PUT', '/admin/auth/signup', { body: input }),
   adminSaveAuth: (input: LdapFields & { bindPassword?: string }) => http<{ ldap: LdapSettingsDTO; app: AppInfoDTO }>('PUT', '/admin/auth', { body: input }),
   adminTestLdap: (input: LdapFields & { bindPassword?: string; login: string; password: string }) => http<LdapTestResultDTO>('POST', '/admin/auth/ldap/test', { body: input }),
   adminAi: () => http<{ settings: AiSettingsDTO }>('GET', '/admin/ai'),

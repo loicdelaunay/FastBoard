@@ -306,6 +306,14 @@ const EXACT: Record<string, string> = {
   "Trop de requêtes avec ce jeton d'API. Réessayez dans quelques instants.": 'Too many requests with this API token. Try again in a moment.',
   'Trop de tentatives de connexion. Réessayez dans quelques minutes.': 'Too many login attempts. Try again in a few minutes.',
   'Un compte utilise déjà cette adresse e-mail.': 'An account already uses this email address.',
+  // Création des comptes (2.61.0).
+  'Les inscriptions sont fermées : demandez un compte à un administrateur.': 'Sign-up is closed: ask an administrator for an account.',
+  "Vous n'avez pas encore de compte : demandez à un administrateur de le créer.": 'You do not have an account yet: ask an administrator to create it.',
+  'Un rôle qui donne tous les droits ne s’attribue pas à l’inscription.': 'A role that grants every permission cannot be given at sign-up.',
+  'Aucun rôle n’est prévu pour les nouveaux comptes : prévenez un administrateur.': 'No role is set for new accounts: let an administrator know.',
+  'Trop d’inscriptions depuis cette adresse. Réessayez dans quelques minutes.': 'Too many sign-ups from this address. Try again in a few minutes.',
+  'Domaine invalide (exemple.fr).': 'Invalid domain (example.com).',
+  'Indiquez votre nom.': 'Enter your name.',
   'Un rôle porte déjà ce nom.': 'A role already has this name.',
   'Un rôle système ne peut pas être renommé.': 'A system role cannot be renamed.',
   'Un rôle système ne peut pas être supprimé.': 'A system role cannot be deleted.',
@@ -365,6 +373,7 @@ const FILE_KINDS: Record<string, string> = {
 };
 
 const PATTERNS: Array<[RegExp, (match: RegExpExecArray) => string]> = [
+  [/^Inscription réservée aux adresses (.+)\.$/, (m) => `Sign-up is limited to ${m[1]} addresses.`],
   [/^Vous ne pouvez pas garder plus de (\d+) filtres dans un projet\.$/, (m) => `You cannot keep more than ${m[1]} filters in a project.`],
   [/^Un espace ne peut pas contenir plus de (\d+) éléments\.$/, (m) => `A space cannot contain more than ${m[1]} items.`],
   [/^Un espace ne peut pas contenir plus de (\d+) tableaux et dossiers\.$/, (m) => `A space cannot contain more than ${m[1]} boards and folders.`],

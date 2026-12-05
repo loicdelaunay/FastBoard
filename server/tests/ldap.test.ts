@@ -65,6 +65,8 @@ describe('authentification LDAP', () => {
       admin = app.client();
       await admin.login('admin@admin.com', 'admin1234');
       await configure({ bindPassword: directory.service.password });
+      // Création des comptes par l'annuaire (« Non » par défaut sur un site neuf).
+      assert.equal((await admin.request('PUT', '/api/admin/auth/signup', { mode: 'ldap' })).status, 200);
     });
 
     beforeEach(async () => {
@@ -112,6 +114,26 @@ describe('authentification LDAP', () => {
 
       const second = await signIn(JEAN.attributes.mail.toUpperCase(), JEAN.password);
       assert.equal(second.response.body.user.id, user.id);
+    });
+
+    it('création des comptes fermée : refus clair pour une personne sans compte, un compte créé par un administrateur se connecte', async () => {
+      assert.equal((await admin.request('PUT', '/api/admin/auth/signup', { mode: 'none' })).status, 200);
+      try {
+        const refused = await signIn(JEAN.attributes.mail, JEAN.password);
+        assert.equal(refused.response.status, 403);
+        assert.equal(refused.response.body.error.code, 'signup_closed');
+        assert.equal(app.running.ctx.db.get('SELECT id FROM users WHERE email = ? COLLATE NOCASE', JEAN.attributes.mail), undefined, 'aucun compte créé');
+        assert.equal((await signIn(JEAN.attributes.mail, 'mauvais')).response.status, 401, 'un mauvais mot de passe reste refusé comme tel');
+
+        const member = ((await admin.get('/api/roles?scope=global')).body.roles as Array<{ id: number; key: string }>).find((role) => role.key === 'member')!;
+        const created = await admin.post('/api/admin/users', { email: JEAN.attributes.mail, name: 'Jean', password: 'provisoire-1234', roleId: member.id });
+        assert.equal(created.status, 201, JSON.stringify(created.body));
+        const linked = await signIn(JEAN.attributes.mail, JEAN.password);
+        assert.equal(linked.response.status, 200, JSON.stringify(linked.response.body));
+        assert.equal(linked.response.body.user.authSource, 'ldap', 'rattaché à l’annuaire');
+      } finally {
+        await admin.request('PUT', '/api/admin/auth/signup', { mode: 'ldap' });
+      }
     });
 
     it('applique le rôle choisi et refuse les mauvais mots de passe', async () => {

@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.60.0';
+export const APP_VERSION = '2.61.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,14 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.61.0',
+    date: '2026-12-05',
+    changes: [
+      { category: 'Nouveauté', text: 'Administration → Authentification : nouveau réglage « Création des comptes ». « Non » (par défaut) : un administrateur crée les comptes ; « LDAP seulement » : les personnes de l’annuaire reçoivent un compte à leur première connexion ; « Inscription ouverte » : chacun crée son compte depuis la page de connexion, avec le rôle choisi et, au besoin, des domaines d’adresse e-mail imposés.' },
+      { category: 'Amélioration', text: 'Un site qui utilisait déjà la connexion LDAP garde la création des comptes à la première connexion (« LDAP seulement »).' },
+    ],
+  },
   {
     version: '2.60.0',
     date: '2026-12-04',

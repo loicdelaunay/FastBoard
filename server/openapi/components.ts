@@ -640,6 +640,8 @@ export const componentSchemas: Record<string, Schema> = {
     ldap: nullable(obj({ loginLabel: str('Libellé du champ d’identifiant (vide : « Identifiant »).') })),
     docs: bool('La documentation est activée sur le site.'),
     boards: bool('Les tableaux blancs sont activés sur le site.'),
+    rag: bool('Recherche sémantique (RAG) en service.'),
+    signup: bool('Inscription ouverte : la page de connexion propose de créer son compte (`POST /auth/signup`).'),
   }),
   NotificationCounts: obj(
     { mention: obj({ total: int(), unread: int() }), assigned: obj({ total: int(), unread: int() }), comment: obj({ total: int(), unread: int() }), change: obj({ total: int(), unread: int() }) },

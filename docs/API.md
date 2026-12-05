@@ -29,6 +29,8 @@ La permission « Créer des jetons d'API » (`tokens.create`) est requise ; les 
 
 > **Conseil sécurité.** Créez un compte dédié à l'agent (ex. « Agent IA », rôle global *Invité*), invitez-le uniquement sur les projets utiles avec un rôle limité (*Contributeur* ou *Éditeur*), et créez le jeton depuis ce compte. Ses droits sont alors strictement ceux que vous avez décidés.
 
+**Créer le compte.** Un administrateur le crée (*Administration → Utilisateurs*), sauf si *Administration → Authentification → Création des comptes* est sur « Inscription ouverte » : `GET /app` rend alors `"signup": true`, et `POST /auth/signup` avec `{ "name", "email", "password" }` (route publique, limitée par adresse IP) crée un compte local avec le rôle prévu pour les inscriptions et ouvre la session (`201`). Les inscriptions fermées répondent `403 signup_closed`, une adresse hors des domaines acceptés `403 signup_domain`. Le réglage se lit dans `GET /admin/auth` (`signup`) et s'écrit par `PUT /admin/auth/signup` avec `{ "mode": "none" | "ldap" | "open", "roleId": null, "domains": ["exemple.fr"] }` (session d'un compte qui a `auth.manage`).
+
 ### Ce qu'un jeton peut et ne peut pas faire
 
 - Il agit **avec les droits de son propriétaire** (rôle global + rôle dans chaque projet), jamais davantage.

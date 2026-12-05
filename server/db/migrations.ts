@@ -1081,6 +1081,24 @@ const MIGRATIONS: ReadonlyArray<(db: Db) => void> = [
         END;
     `);
   },
+  // 41 — Création des comptes (Administration → Authentification), « Non » par défaut. Un site qui se connectait déjà
+  // par l'annuaire LDAP garde la création du compte à la première connexion (`ldap`). Rien d'autre à changer.
+  (db) => {
+    const raw = db.get<{ value: string }>("SELECT value FROM app_settings WHERE key = 'ldap'")?.value;
+    let ldapOn = false;
+    try {
+      ldapOn = raw ? (JSON.parse(raw) as { enabled?: unknown }).enabled === true : false;
+    } catch {
+      ldapOn = false;
+    }
+    if (ldapOn) {
+      db.run(
+        "INSERT OR IGNORE INTO app_settings (key, value, updated_at) VALUES ('signup', ?, ?)",
+        JSON.stringify({ mode: 'ldap', roleId: null, domains: [], updatedAt: null }),
+        new Date().toISOString(),
+      );
+    }
+  },
 ];
 
 /** Ajoute des permissions aux rôles système existants (une seule fois : l'administrateur peut ensuite les retirer). */

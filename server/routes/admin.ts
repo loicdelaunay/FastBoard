@@ -16,6 +16,7 @@ import {
   httpsSettingsSchema,
   httpsTestSchema,
   ldapSettingsSchema,
+  signupSettingsSchema,
   ldapTestSchema,
   selfSignedSchema,
   logQuerySchema,
@@ -34,6 +35,7 @@ import { serviceAction, serviceStatus } from '../system/service.ts';
 import { httpsSettingsDTO, loadTls, passphraseFor, saveHttpsSettings, writeSelfSigned } from '../system/https.ts';
 import { ldapTest } from '../auth/ldap.ts';
 import { bindPasswordForTest, ldapSettingsDTO, saveLdapSettings } from '../auth/ldapSettings.ts';
+import { saveSignupSettings, signupSettings } from '../auth/signup.ts';
 import { AI_LIMITS, parseModelRef } from '../../shared/ai.ts';
 import { aiSettingsDTO, detectModels, keyForTest, saveAiSettings } from '../ai/settings.ts';
 import { testAiConnection } from '../ai/agent.ts';
@@ -214,7 +216,18 @@ export function adminRouter(ctx: AppContext): Router {
 
   router.get('/admin/auth', sessionOnly(), (_req, res) => {
     requireGlobal(currentUser(res), 'auth.manage');
-    res.json({ ldap: ldapSettingsDTO(ctx) });
+    res.json({ ldap: ldapSettingsDTO(ctx), signup: signupSettings(ctx.db) });
+  });
+
+  router.put('/admin/auth/signup', sessionOnly(), (req, res) => {
+    const user = currentUser(res);
+    requireGlobal(user, 'auth.manage');
+    const signup = saveSignupSettings(ctx, user, parse(signupSettingsSchema, req.body));
+    const labels = { none: 'non', ldap: 'annuaire LDAP seulement', open: 'inscription ouverte' } as const;
+    audit(res, `Création des comptes : ${labels[signup.mode]}`, { roleId: signup.roleId, domains: signup.domains });
+    const app = appInfo(ctx.db);
+    ctx.hub.broadcast({ t: 'app', app });
+    res.json({ signup, app });
   });
 
   router.put('/admin/auth', sessionOnly(), (req, res) => {

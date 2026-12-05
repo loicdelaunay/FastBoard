@@ -141,6 +141,18 @@ const OPERATIONS: Operation[] = [
     body: S.loginSchema,
     ok: obj({ user: ref('Me') }),
   },
+  {
+    method: 'post',
+    path: '/auth/signup',
+    tag: 'Authentification',
+    access: 'public',
+    summary: 'Créer son compte (inscription ouverte)',
+    description:
+      "Seulement si l'administrateur a ouvert les inscriptions (`signup` vrai dans `GET /app`), et pour une adresse d'un domaine accepté s'il en a fixé. Crée un compte local avec le rôle prévu pour les inscriptions et ouvre la session (cookie). Réservé à l'interface : chaque essai compte dans une limite par adresse IP.",
+    body: S.signupSchema,
+    status: 201,
+    ok: obj({ user: ref('Me') }),
+  },
   { method: 'post', path: '/auth/logout', tag: 'Authentification', access: 'public', summary: 'Fermer la session', ok: ref('Ok') },
   {
     method: 'get',
@@ -1414,7 +1426,19 @@ const OPERATIONS: Operation[] = [
     query: S.logQuerySchema,
     okRaw: { contentType: 'application/x-ndjson', description: 'Fichier NDJSON.' },
   },
-  { method: 'get', path: '/admin/auth', tag: 'Administration', access: 'session', permission: 'auth.manage', summary: 'Réglages de la connexion LDAP (le mot de passe du compte de service n’est jamais renvoyé)', ok: obj({ ldap: { type: 'object', description: 'enabled, profile, host, port, security, verifyCertificate, caPath, timeoutSeconds, bindDn, hasBindPassword, searchBase, userFilter, emailAttribute, nameAttribute, loginLabel, defaultRoleId, linkExisting, updatedAt' } }) },
+  { method: 'get', path: '/admin/auth', tag: 'Administration', access: 'session', permission: 'auth.manage', summary: 'Réglages de la connexion LDAP (le mot de passe du compte de service n’est jamais renvoyé) et de la création des comptes', ok: obj({ ldap: { type: 'object', description: 'enabled, profile, host, port, security, verifyCertificate, caPath, timeoutSeconds, bindDn, hasBindPassword, searchBase, userFilter, emailAttribute, nameAttribute, loginLabel, defaultRoleId, linkExisting, updatedAt' }, signup: { type: 'object', description: 'mode (`none`, `ldap`, `open`), roleId, domains, updatedAt' } }) },
+  {
+    method: 'put',
+    path: '/admin/auth/signup',
+    tag: 'Administration',
+    access: 'session',
+    permission: 'auth.manage',
+    summary: 'Régler la création des comptes',
+    description:
+      "`none` (par défaut) : un administrateur crée les comptes, et une personne de l'annuaire sans compte ne peut pas se connecter. `ldap` : une personne reconnue par l'annuaire reçoit un compte à sa première connexion. `open` : en plus, chacun peut créer son compte depuis la page de connexion (`POST /auth/signup`), avec le rôle `roleId` (Membre par défaut ; jamais un rôle qui donne tous les droits) et, si `domains` n'est pas vide, une adresse de l'un de ces domaines.",
+    body: S.signupSettingsSchema,
+    ok: obj({ signup: { type: 'object' }, app: ref('AppInfo') }),
+  },
   {
     method: 'put',
     path: '/admin/auth',
@@ -1422,7 +1446,7 @@ const OPERATIONS: Operation[] = [
     access: 'session',
     permission: 'auth.manage',
     summary: 'Configurer la connexion par annuaire LDAP',
-    description: "`bindPassword` absent garde le mot de passe enregistré, chaîne vide l'efface ; il est stocké chiffré. À la connexion, un compte local garde son mot de passe ; sinon la personne est cherchée dans l'annuaire, son mot de passe y est vérifié, et son compte est créé à la première connexion. Les mots de passe des personnes ne sont jamais enregistrés.",
+    description: "`bindPassword` absent garde le mot de passe enregistré, chaîne vide l'efface ; il est stocké chiffré. À la connexion, un compte local garde son mot de passe ; sinon la personne est cherchée dans l'annuaire, son mot de passe y est vérifié, et son compte est créé à la première connexion si la création des comptes le permet (`PUT /admin/auth/signup`). Les mots de passe des personnes ne sont jamais enregistrés.",
     body: S.ldapSettingsSchema,
     ok: obj({ ldap: { type: 'object' }, app: ref('AppInfo') }),
   },

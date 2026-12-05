@@ -565,6 +565,8 @@ export interface AppInfoDTO {
   boards: boolean;
   /** Recherche sémantique (RAG) en service : les projets et espaces peuvent l'activer pour l'assistant IA. */
   rag: boolean;
+  /** Inscription ouverte : la page de connexion propose de créer son compte. */
+  signup: boolean;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
