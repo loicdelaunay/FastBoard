@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 import { DEFAULT_PRIORITIES } from '../../shared/constants.ts';
 import type { Db } from './database.ts';
 
@@ -1097,6 +1098,24 @@ const MIGRATIONS: ReadonlyArray<(db: Db) => void> = [
         JSON.stringify({ mode: 'ldap', roleId: null, domains: [], updatedAt: null }),
         new Date().toISOString(),
       );
+    }
+  },
+  // 42 — Modèles des tableaux : la version exacte remise à chaque copie (`tpl.v`), base de la fusion qui reprend les
+  // changements du modèle en gardant ceux de la copie. L'état actuel de chaque modèle y entre tout de suite.
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS board_template_versions (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        template_id INTEGER NOT NULL REFERENCES board_nodes(id) ON DELETE CASCADE,
+        version     TEXT NOT NULL,
+        elements    BLOB NOT NULL,
+        created_at  TEXT NOT NULL,
+        UNIQUE (template_id, version)
+      );
+    `);
+    const now = new Date().toISOString();
+    for (const template of db.all<{ id: number; elements: string | null; updated_at: string }>("SELECT id, elements, updated_at FROM board_nodes WHERE kind = 'template'")) {
+      db.run('INSERT OR IGNORE INTO board_template_versions (template_id, version, elements, created_at) VALUES (?, ?, ?, ?)', template.id, template.updated_at, gzipSync(template.elements || '[]'), now);
     }
   },
 ];

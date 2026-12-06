@@ -23,6 +23,7 @@ export type SelectionAction =
   | 'chart-data'
   | 'edit-table'
   | 'make-template'
+  | 'template-merge'
   | 'template-update'
   | 'template-apply'
   | 'template-open'

@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.61.0';
+export const APP_VERSION = '2.62.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,11 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.62.0',
+    date: '2026-12-06',
+    changes: [{ category: 'Nouveauté', text: 'Tableaux blancs : sur une copie de modèle, « Appliquer les changements du modèle » (à gauche de « Revenir au modèle à jour ») reprend ce qui a changé dans le modèle en gardant les retouches faites à la main sur la copie. Quand le modèle et la copie ont changé la même chose, une fenêtre montre chaque différence et vous choisissez laquelle garder.' }],
+  },
   {
     version: '2.61.0',
     date: '2026-12-05',

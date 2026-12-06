@@ -280,6 +280,12 @@ export class BoardRooms {
     return room ? elementsOf(room.doc) : null;
   }
 
+  /** Enregistre tout de suite ce qui est en cours d'édition (s'il y en a) : la base et la salle disent la même chose. */
+  save(boardId: number): void {
+    const room = this.#rooms.get(boardId);
+    if (room) this.#flush(room);
+  }
+
   /** Remplace les éléments d'un tableau ouvert (API) ; `false` s'il n'est pas ouvert. */
   replaceElements(boardId: number, elements: readonly BoardElement[], userId: number | null): boolean {
     const room = this.#rooms.get(boardId);

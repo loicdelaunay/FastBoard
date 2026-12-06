@@ -306,6 +306,10 @@ const EXACT: Record<string, string> = {
   "Trop de requêtes avec ce jeton d'API. Réessayez dans quelques instants.": 'Too many requests with this API token. Try again in a moment.',
   'Trop de tentatives de connexion. Réessayez dans quelques minutes.': 'Too many login attempts. Try again in a few minutes.',
   'Un compte utilise déjà cette adresse e-mail.': 'An account already uses this email address.',
+  // Modèles des tableaux blancs (2.62.0).
+  'Ce tableau n’est pas un modèle.': 'This board is not a template.',
+  'Cette version du modèle n’est plus connue.': 'This template version is no longer known.',
+  'Indiquez la version du modèle (v).': 'Give the template version (v).',
   // Création des comptes (2.61.0).
   'Les inscriptions sont fermées : demandez un compte à un administrateur.': 'Sign-up is closed: ask an administrator for an account.',
   "Vous n'avez pas encore de compte : demandez à un administrateur de le créer.": 'You do not have an account yet: ask an administrator to create it.',

@@ -21,7 +21,7 @@ describe('création des comptes', () => {
     migrate(withLdap, 40);
     withLdap.run("INSERT INTO app_settings (key, value, updated_at) VALUES ('ldap', ?, '2026-12-01T00:00:00.000Z')", JSON.stringify({ enabled: true, host: 'ldap.test' }));
     migrate(withLdap);
-    assert.equal(withLdap.get<{ user_version: number }>('PRAGMA user_version')!.user_version, 41);
+    assert.equal(withLdap.get<{ user_version: number }>('PRAGMA user_version')!.user_version, 42);
     assert.equal(JSON.parse(withLdap.get<{ value: string }>("SELECT value FROM app_settings WHERE key = 'signup'")!.value).mode, 'ldap');
     migrate(withLdap);
     assert.equal(withLdap.get<{ n: number }>("SELECT COUNT(*) AS n FROM app_settings WHERE key = 'signup'")!.n, 1, 'rien de plus au démarrage suivant');

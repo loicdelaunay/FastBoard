@@ -478,6 +478,8 @@ export const api = {
   sharedBoardUnlock: (slug: string, password: string) => http<{ token: string }>('POST', `/board-shares/${encodeURIComponent(slug)}/unlock`, { body: { password }, silent401: true }),
   boardPatchElements: (nodeId: number, upsert: BoardElement[], remove: string[]) => http<{ count: number }>('PATCH', `/boards/nodes/${nodeId}/elements`, { body: { upsert, remove } }),
   boardSaveElements: (nodeId: number, elements: BoardElement[]) => http<{ count: number }>('PUT', `/boards/nodes/${nodeId}/elements`, { body: { elements } }),
+  /** Le modèle à la version retenue par une copie (`tpl.v`) : la base de la fusion. 404 si elle n'est plus connue. */
+  boardTemplateBase: (templateId: number, version: string) => http<{ elements: BoardElement[]; exact: boolean }>('GET', `/boards/nodes/${templateId}/template-base?v=${encodeURIComponent(version)}`),
   boardAssets: (spaceId: number) => http<{ assets: BoardAssetDTO[] }>('GET', `/boards/spaces/${spaceId}/assets`),
   boardUploadAsset: async (spaceId: number, file: File) => uploadDocFile<{ asset: BoardAssetDTO }>(`/boards/spaces/${spaceId}/assets`, await compressImage(file)),
   boardDeleteAsset: (assetId: number) => http<{ ok: true }>('DELETE', `/boards/assets/${assetId}`),

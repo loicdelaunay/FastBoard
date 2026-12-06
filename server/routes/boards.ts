@@ -38,7 +38,8 @@ import {
 import { addIcon, deleteAsset, deleteIcon, listAssets, listIcons, previewResources, requireAsset } from '../boards/assets.ts';
 import { boardLinks } from '../boards/links.ts';
 import { getBoardShare, removeBoardShare, saveBoardShare } from '../boards/shares.ts';
-import { badRequest } from '../http/errors.ts';
+import { badRequest, notFound } from '../http/errors.ts';
+import { recordTemplateVersion, templateVersion } from '../boards/templateVersions.ts';
 import { actorOf, currentUser, sessionOnly } from '../http/middleware.ts';
 import {
   boardElementsPatchSchema,
@@ -57,6 +58,7 @@ import {
   spaceGroupSchema,
   spaceMoveSchema,
   tagSearchSchema,
+  templateVersionQuerySchema,
   versionTagSchema,
   versionTagUpdateSchema,
   reactionSchema,
@@ -273,9 +275,26 @@ export function boardsRouter(ctx: AppContext): Router {
   });
 
   router.get('/boards/nodes/:id', (req, res) => {
-    const { node, role } = requireBoard(ctx, currentUser(res), idParam(req.params.id));
+    const found = requireBoard(ctx, currentUser(res), idParam(req.params.id));
+    let { node } = found;
+    // Un modèle se lit pour en poser des copies, qui retiennent sa version : ce qui est en cours d'édition s'enregistre
+    // d'abord (la version dit alors exactement ce contenu), et le contenu remis sous cette version est noté.
+    if (node.kind === 'template') {
+      ctx.boardRooms.save(node.id);
+      node = requireBoardNode(ctx.db, node.id);
+    }
+    const elements = readBoardElements(ctx, node);
+    if (node.kind === 'template') recordTemplateVersion(ctx.db, node.id, node.updated_at, elements);
     const space = getBoardSpace(ctx, currentUser(res), node.space_id);
-    res.json({ node: boardNodeDTO(node), space: { id: space.id, name: space.name }, role, elements: readBoardElements(ctx, node) });
+    res.json({ node: boardNodeDTO(node), space: { id: space.id, name: space.name }, role: found.role, elements });
+  });
+
+  router.get('/boards/nodes/:id/template-base', (req, res) => {
+    const { node } = requireBoard(ctx, currentUser(res), idParam(req.params.id));
+    if (node.kind !== 'template') throw badRequest('Ce tableau n’est pas un modèle.');
+    const found = templateVersion(ctx.db, node.id, parse(templateVersionQuerySchema, req.query).v);
+    if (!found) throw notFound('Cette version du modèle n’est plus connue.');
+    res.json(found);
   });
 
   router.put('/boards/nodes/:id/elements', (req, res) => {

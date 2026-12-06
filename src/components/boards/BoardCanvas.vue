@@ -44,6 +44,8 @@ import {
 } from '@shared/boards';
 import type { UserSummaryDTO } from '@shared/types';
 import { api } from '@/api';
+import { ApiError } from '@/api/http';
+import { planTemplateMerge, type MergeSide, type TemplateMergePlan } from '@shared/boardTemplateMerge';
 import { t } from '@/i18n';
 import type { BoardSessionLike } from '@/realtime/boardSession';
 import { useAuthStore } from '@/stores/auth';
@@ -53,6 +55,7 @@ import { pickImage } from '@/utils/image';
 import BoardChart from './BoardChart.vue';
 import BoardChartDialog from './BoardChartDialog.vue';
 import BoardDrawioDialog from './BoardDrawioDialog.vue';
+import BoardTemplateMergeDialog from './BoardTemplateMergeDialog.vue';
 import BoardExactText from './BoardExactText.vue';
 import BoardFindBar from './BoardFindBar.vue';
 import { bodyStyle, connectorHeadStyle, connectorLineStyle, exactBox, flipTransform, imageFit, imageTransform, localRotation, lookColor, worldRotation } from './editor/look';
@@ -1970,6 +1973,9 @@ function runAction(action: SelectionAction): void {
     case 'make-template':
       askTemplate();
       return;
+    case 'template-merge':
+      if (selectedInstance.value) void mergeInstance(selectedInstance.value.inst);
+      return;
     case 'template-update':
       if (selectedInstance.value) void updateInstance(selectedInstance.value.inst);
       return;
@@ -2077,6 +2083,7 @@ function onContextMenu(event: MouseEvent): void {
               { label: t('Créer un modèle…'), icon: 'pi pi-clone', command: askTemplate },
               ...(selectedInstance.value
                 ? [
+                    ...(selectedInstance.value.state === 'outdated' ? [{ label: t('Appliquer les changements du modèle'), icon: 'pi pi-sparkles', command: () => runAction('template-merge') }] : []),
                     { label: t('Revenir au modèle à jour'), icon: 'pi pi-replay', command: () => runAction('template-update') },
                     { label: t('Ouvrir le modèle'), icon: 'pi pi-external-link', disabled: selectedInstance.value.state === 'missing', command: () => runAction('template-open') },
                     { label: t('Détacher du modèle'), icon: 'pi pi-link', command: () => runAction('template-detach') },
@@ -2556,6 +2563,88 @@ async function updateInstance(inst: string): Promise<void> {
     notifyError(error, t('Modèle inaccessible'));
   }
 }
+
+// Fusion : reprendre les changements du modèle en gardant ceux faits sur la copie ; en cas de doute, on choisit.
+interface MergeSources {
+  inst: string;
+  templateId: number;
+  version: string;
+  template: BoardElement[];
+  base: BoardElement[] | null;
+}
+const merging = ref<{ sources: MergeSources; plan: TemplateMergePlan; name: string } | null>(null);
+const mergeOpen = ref(false);
+
+/** La version du modèle d'où vient la copie (celle de la plupart de ses éléments). */
+function instanceVersion(group: readonly BoardElement[]): string {
+  const counts = new Map<string, number>();
+  for (const element of group) if (element.tpl) counts.set(element.tpl.v, (counts.get(element.tpl.v) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+}
+
+async function mergeInstance(inst: string): Promise<void> {
+  const group = instances.value.get(inst);
+  const link = group?.[0]?.tpl;
+  if (!group || !link || !editable.value) return;
+  try {
+    templateCache.delete(link.id);
+    const { version, elements: template } = await templateElements(link.id);
+    const base = await api
+      .boardTemplateBase(link.id, instanceVersion(group))
+      .then((found) => found.elements)
+      .catch((error: unknown) => {
+        // Version oubliée (copie très ancienne) : sans base, chaque différence se choisit.
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      });
+    const sources: MergeSources = { inst, templateId: link.id, version, template, base };
+    const plan = planTemplateMerge({ base, template, instance: group });
+    if (!plan.conflicts.length) {
+      applyMerge(sources, new Map());
+      return;
+    }
+    merging.value = { sources, plan, name: templatesById.value.get(link.id)?.path ?? t('Modèle supprimé') };
+    mergeOpen.value = true;
+  } catch (error) {
+    notifyError(error, t('Modèle inaccessible'));
+  }
+}
+
+function applyMerge(sources: MergeSources, choices: ReadonlyMap<string, MergeSide>): void {
+  const group = instances.value.get(sources.inst);
+  if (!group) {
+    notify('warn', t('Copie introuvable'), t('Elle a été supprimée ou détachée du modèle entre-temps.'));
+    return;
+  }
+  // Le tableau a pu changer pendant le choix : la fusion se refait sur la copie telle qu'elle est maintenant.
+  const plan = planTemplateMerge({ base: sources.base, template: sources.template, instance: group });
+  const { elements: merged, removed } = plan.build(choices, { templateId: sources.templateId, version: sources.version, inst: sources.inst });
+  model.stopCapturing();
+  model.transact(() => {
+    model.remove(removed);
+    model.add(merged);
+  });
+  select(merged.map((element) => element.id));
+  const kept = plan.summary.keptFromInstance > 0 || [...choices.values()].includes('instance');
+  notify('success', t('Changements du modèle appliqués'), kept ? t('Les retouches faites sur cette copie sont gardées.') : t('La copie reprend la dernière version du modèle.'));
+}
+
+function confirmMerge(choices: Map<string, MergeSide>): void {
+  if (!merging.value) return;
+  applyMerge(merging.value.sources, choices);
+  mergeOpen.value = false;
+}
+
+/** « Voir » : sélectionne et cadre l'élément de la copie dont parle un choix. */
+function locateMerge(key: string): void {
+  const group = merging.value ? instances.value.get(merging.value.sources.inst) : undefined;
+  const element = group?.find((candidate) => candidate.tpl?.key === key);
+  if (element) focusOn([element.id]);
+}
+
+watch(mergeOpen, (open) => {
+  if (!open) merging.value = null;
+});
 
 /** Enregistre la copie (avec ses changements) comme nouvelle version du modèle. */
 async function applyInstance(inst: string): Promise<void> {
@@ -3395,6 +3484,16 @@ defineExpose({ fit, openImport, openDrawio, openExportImage });
     </div>
 
     <ContextMenu ref="menu" :model="menuItems" />
+    <BoardTemplateMergeDialog
+      v-if="merging"
+      v-model:visible="mergeOpen"
+      :conflicts="merging.plan.conflicts"
+      :summary="merging.plan.summary"
+      :name="merging.name"
+      :base-known="merging.sources.base !== null"
+      @apply="confirmMerge"
+      @locate="locateMerge"
+    />
     <BoardDrawioDialog v-model:visible="drawioOpen" :text="drawioText" :z-start="model.nextZ()" :busy="drawioBusy" :can-upload="Boolean(spaceId)" @import="importDrawio" />
     <BoardExportDialog
       v-model:visible="imageExportOpen"

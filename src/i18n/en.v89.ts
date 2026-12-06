@@ -1,0 +1,100 @@
+/** Textes ajoutés en 2.62.0 : appliquer les changements d'un modèle à une copie retouchée (tableaux blancs). */
+export const enV89: Record<string, string> = {
+  "Appliquer les changements du modèle": "Apply the template changes",
+  "Appliquer les changements du modèle, en gardant ceux faits sur cette copie":
+    "Apply the template changes, keeping the ones made on this copy",
+  "Copie introuvable": "Copy not found",
+  "Elle a été supprimée ou détachée du modèle entre-temps.":
+    "It was deleted or detached from the template in the meantime.",
+  "Changements du modèle appliqués": "Template changes applied",
+  "Les retouches faites sur cette copie sont gardées.":
+    "The edits made on this copy are kept.",
+  "La copie reprend la dernière version du modèle.":
+    "The copy now matches the latest version of the template.",
+  "Le modèle « {name} » et cette copie ont changé les mêmes choses. Pour chaque différence, choisissez la version à garder.":
+    "The template “{name}” and this copy changed the same things. For each difference, choose the version to keep.",
+  "{n} changement repris du modèle|{n} changements repris du modèle":
+    "{n} change taken from the template|{n} changes taken from the template",
+  "{n} retouche de la copie gardée|{n} retouches de la copie gardées":
+    "{n} edit of the copy kept|{n} edits of the copy kept",
+  "La version du modèle d’où vient cette copie n’est plus connue : toutes les différences sont listées.":
+    "The template version this copy came from is no longer known: every difference is listed.",
+  "Tout prendre du modèle": "Take everything from the template",
+  "Tout garder de la copie": "Keep everything from the copy",
+  "Voir sur le tableau": "Show on the board",
+  "Cette copie": "This copy",
+  "{done} sur {total} choisis": "{done} of {total} chosen",
+  "Supprimé de cette copie, modifié dans le modèle":
+    "Deleted from this copy, changed in the template",
+  "Dans le modèle, absent de cette copie":
+    "In the template, missing from this copy",
+  "Retiré du modèle, retouché sur cette copie":
+    "Removed from the template, edited on this copy",
+  "Sur cette copie, absent du modèle":
+    "On this copy, missing from the template",
+  "Changé dans le modèle et sur cette copie":
+    "Changed in the template and on this copy",
+  "Différent dans le modèle et sur cette copie":
+    "Different in the template and on this copy",
+  "Le remettre, avec les changements du modèle":
+    "Bring it back, with the template changes",
+  "L’ajouter à la copie": "Add it to the copy",
+  "Le laisser supprimé": "Leave it deleted",
+  "Ne pas l’ajouter": "Do not add it",
+  "Le retirer, comme dans le modèle": "Remove it, as in the template",
+  "Le garder sur la copie": "Keep it on the copy",
+  "(aucun)": "(none)",
+  "Accroché à un élément": "Attached to an element",
+  "Libre ({x}, {y})": "Free ({x}, {y})",
+  "{n} point|{n} points": "{n} point|{n} points",
+  "{n} point de passage|{n} points de passage": "{n} waypoint|{n} waypoints",
+  "Style : {name}": "Style: {name}",
+  "Nœud de carte mentale": "Mind map node",
+  Dessin: "Drawing",
+  "Objet FastBoard": "FastBoard item",
+  Position: "Position",
+  Dimensions: "Dimensions",
+  "Élément entier": "Whole element",
+  Présence: "Presence",
+  Remplissage: "Fill",
+  Rattachement: "Parent",
+  "Tracé à main levée": "Freehand stroke",
+  Épaisseur: "Thickness",
+  "Objet lié": "Linked item",
+  Variante: "Variant",
+  Données: "Data",
+  Départ: "Start",
+  Arrivée: "End",
+  Tracé: "Routing",
+  "Flèche au départ": "Arrow at start",
+  "Flèche à l’arrivée": "Arrow at end",
+  "Points de passage": "Waypoints",
+  Croisements: "Crossings",
+  Animation: "Animation",
+  "Animation inversée": "Reversed animation",
+  "Vitesse de l’animation": "Animation speed",
+  "Style : fond": "Style: background",
+  "Style : contour": "Style: outline",
+  "Style : couleur du texte": "Style: text color",
+  "Style : épaisseur": "Style: thickness",
+  "Style : pointillés": "Style: dashes",
+  "Style : rotation": "Style: rotation",
+  "Style : miroir horizontal": "Style: horizontal mirror",
+  "Style : miroir vertical": "Style: vertical mirror",
+  "Style : opacité": "Style: opacity",
+  "Style : coins arrondis": "Style: rounded corners",
+  "Style : bulle": "Style: callout",
+  "Style : taille du texte": "Style: text size",
+  "Style : police": "Style: font",
+  "Style : gras": "Style: bold",
+  "Style : italique": "Style: italic",
+  "Style : souligné": "Style: underline",
+  "Style : alignement": "Style: alignment",
+  "Style : alignement vertical": "Style: vertical alignment",
+  "Style : marges": "Style: padding",
+  "Style : sans retour à la ligne": "Style: no wrapping",
+  "Style : mise en forme du texte": "Style: text formatting",
+  "Style : étirement": "Style: stretch",
+  "Tableaux blancs : sur une copie de modèle, « Appliquer les changements du modèle » (à gauche de « Revenir au modèle à jour ») reprend ce qui a changé dans le modèle en gardant les retouches faites à la main sur la copie. Quand le modèle et la copie ont changé la même chose, une fenêtre montre chaque différence et vous choisissez laquelle garder.":
+    "Whiteboards: on a template copy, “Apply the template changes” (to the left of “Revert to the latest template”) takes what changed in the template while keeping the edits made by hand on the copy. When the template and the copy changed the same thing, a window shows each difference and you choose which one to keep.",
+};

@@ -300,6 +300,7 @@ function toggle(menu: Menu): void {
     <div v-if="template" class="group template" :class="template.state">
       <span v-tooltip.top="$t(TEMPLATE_STATES[template.state].hint)" class="template-name"><i class="pi pi-clone"></i> <span class="truncate">{{ template.name }}</span> · {{ $t(TEMPLATE_STATES[template.state].label) }}</span>
       <template v-if="editable">
+        <button v-if="template.state === 'outdated'" v-tooltip.top="$t('Appliquer les changements du modèle, en gardant ceux faits sur cette copie')" type="button" class="item" :aria-label="$t('Appliquer les changements du modèle')" data-test="template-merge" @click="emit('action', 'template-merge')"><i class="pi pi-sparkles"></i></button>
         <button v-if="template.state === 'outdated' || template.state === 'modified'" v-tooltip.top="$t('Revenir au modèle à jour')" type="button" class="item" :aria-label="$t('Revenir au modèle à jour')" @click="emit('action', 'template-update')"><i class="pi pi-replay"></i></button>
         <button v-if="template.state === 'modified'" v-tooltip.top="$t('Enregistrer ces changements dans le modèle')" type="button" class="item" :aria-label="$t('Enregistrer ces changements dans le modèle')" @click="emit('action', 'template-apply')"><i class="pi pi-upload"></i></button>
         <button v-tooltip.top="$t('Détacher du modèle')" type="button" class="item" :aria-label="$t('Détacher du modèle')" @click="emit('action', 'template-detach')"><i class="pi pi-link"></i></button>

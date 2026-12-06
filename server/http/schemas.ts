@@ -796,6 +796,11 @@ export const versionTagSchema = z.object({
 export const versionTagUpdateSchema = z.object({ name: tagName.nullable().describe('Nouveau nom ; `null` retire l’étiquette (la version suit alors la durée de conservation de l’historique).') });
 export const tagSearchSchema = z.object({ q: z.string().trim().max(100).default('').describe('Mots à trouver dans le nom de l’étiquette ou celui de l’élément.') });
 
+/** Version d'un modèle de tableau (`tpl.v` d'une copie : la date d'enregistrement du modèle). */
+export const templateVersionQuerySchema = z.object({
+  v: z.string().trim().min(1, 'Indiquez la version du modèle (v).').max(40).describe('Version du modèle retenue par la copie (`tpl.v`).'),
+});
+
 // --- Accueil : espaces favoris ------------------------------------------------------------------------------------------
 
 export const favoriteKindSchema = z.enum(FAVORITE_KINDS as [string, ...string[]]);
