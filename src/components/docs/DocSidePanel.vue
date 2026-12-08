@@ -17,6 +17,7 @@ import { useAuthStore } from '@/stores/auth';
 import { docResolver } from '@/utils/docRender';
 import { formatRelative } from '@/utils/format';
 import { notifyError } from '@/utils/notify';
+import { boardRoute, ticketRoute, vOpenRoute } from '@/utils/openRoute';
 
 import { t } from '@/i18n';
 /** Panneau d'une note : ses liens, ce qui la cite, et les commentaires posés sur ses passages. */
@@ -199,11 +200,11 @@ function choose(thread: Thread): void {
           <i class="pi pi-file"></i>
           <span class="names"><strong class="truncate">{{ note.title }}</strong><small class="muted truncate">{{ noteHint(note) }}</small></span>
         </button>
-        <button v-for="ticket in group.tickets" :key="`t${ticket.id}`" type="button" class="entry" :data-ticket="ticket.id" @click="openTicketLink(ticket)">
+        <button v-for="ticket in group.tickets" :key="`t${ticket.id}`" type="button" v-open-route="ticketRoute(ticket)" class="entry" :data-ticket="ticket.id" @click="openTicketLink(ticket)">
           <i class="pi pi-ticket"></i>
           <span class="names"><strong class="truncate">{{ ticket.key }}</strong><small class="muted truncate">{{ ticket.title }}</small></span>
         </button>
-        <button v-for="board in group.boards" :key="`b${board.id}`" type="button" class="entry" :data-board="board.id" @click="openBoard(board.id)">
+        <button v-for="board in group.boards" :key="`b${board.id}`" type="button" v-open-route="boardRoute(board.id)" class="entry" :data-board="board.id" @click="openBoard(board.id)">
           <i class="pi pi-objects-column board-icon"></i>
           <span class="names"><strong class="truncate">{{ board.title }}</strong><small class="muted truncate">{{ board.spaceName }} · {{ board.path }}</small></span>
         </button>

@@ -20,6 +20,7 @@ import {
   elementGroup,
   isPlaced,
   newElementId,
+  richForText,
   shiftConnector,
   withGroup,
   BOARD_VERSION_IMAGE,
@@ -39,11 +40,13 @@ import {
   type MockupKind,
   type PathElement,
   type PlacedElement,
+  type RichRun,
   type ShapeElement,
   type ShapeKind,
   type Side,
   type StickyElement,
   type TableElement,
+  type TextElement,
 } from '@shared/boards';
 import type { UserSummaryDTO } from '@shared/types';
 import { api } from '@/api';
@@ -61,7 +64,7 @@ import BoardDrawioDialog from './BoardDrawioDialog.vue';
 import BoardTemplateMergeDialog from './BoardTemplateMergeDialog.vue';
 import BoardExactText from './BoardExactText.vue';
 import BoardFindBar from './BoardFindBar.vue';
-import { bodyStyle, connectorHeadStyle, connectorLineStyle, exactBox, flipTransform, imageFit, imageTransform, localRotation, lookColor, worldRotation } from './editor/look';
+import { bodyStyle, connectorHeadStyle, connectorLineStyle, exactBox, flipTransform, imageFit, imageTransform, localRotation, lookColor, runStyle, textStyle, worldRotation } from './editor/look';
 import BoardExportDialog from './BoardExportDialog.vue';
 import BoardFastCard from './BoardFastCard.vue';
 import BoardFastPicker from './BoardFastPicker.vue';
@@ -1478,11 +1481,55 @@ const editRect = computed<Rect | null>(() => {
     return { x: mid.x - 90, y: mid.y - 14, w: 180, h: 28 };
   }
   if (element.type === 'frame') return { x: element.x, y: element.y - 32 / view.zoom, w: Math.max(160, element.w * view.zoom), h: 30 };
+  // Apparence exacte (diagramme importé) : on écrit à la place même du texte affiché.
+  const exact = exactElement(element);
+  if (exact) {
+    const inner = exactBox(exact);
+    return { x: exact.x + inner.x, y: exact.y + inner.y, w: inner.w, h: inner.h };
+  }
   if (element.type === 'shape') {
     const inner = box(element);
     return { x: element.x + inner.x, y: element.y + inner.y, w: inner.w, h: inner.h };
   }
   return isPlaced(element) ? { x: element.x, y: element.y, w: element.w, h: element.h } : null;
+});
+
+/** Forme ou texte à l'apparence exacte (diagramme importé de draw.io), dont le texte s'écrit tel qu'il s'affiche. */
+function exactElement(element: BoardElement | undefined): ShapeElement | TextElement | null {
+  return element && (element.type === 'shape' || element.type === 'text') && element.look ? element : null;
+}
+
+/** Mise en forme commune aux morceaux écrits de la première ligne d'un texte enrichi (gras, couleur, taille…). */
+function commonRun(element: ShapeElement | TextElement): RichRun | undefined {
+  const runs = element.look?.rich?.[0]?.r.filter((run) => run.t.trim()) ?? [];
+  if (!runs.length) return undefined;
+  const run: RichRun = { t: '' };
+  for (const key of ['b', 'i', 'u', 's', 'c', 'z', 'f'] as const) {
+    const first = runs[0]![key];
+    if (first !== undefined && runs.every((other) => other[key] === first)) Object.assign(run, { [key]: first });
+  }
+  return run;
+}
+
+/** Police d'un texte à l'apparence exacte, pour l'écrire et le mesurer comme il s'affiche. */
+function exactTextStyle(element: ShapeElement | TextElement): Record<string, string | number | undefined> {
+  const run = commonRun(element);
+  const style = { ...textStyle(element), lineHeight: 1.2, minHeight: '1.2em', padding: 0, overflowWrap: 'normal' };
+  if (!run) return style;
+  const extra = Object.fromEntries(Object.entries(runStyle(run)).filter(([, value]) => value !== undefined));
+  return { ...style, ...extra };
+}
+
+/** Style de la zone d'écriture d'un texte à l'apparence exacte ; vide pour les autres. */
+const editTextStyle = computed(() => {
+  const exact = editing.value?.field === 'text' ? exactElement(editingElement.value) : null;
+  return exact ? exactTextStyle(exact) : undefined;
+});
+const editAlign = computed(() => {
+  const exact = editing.value?.field === 'text' ? exactElement(editingElement.value) : null;
+  if (!exact) return undefined;
+  const valign = exact.look?.valign ?? 'middle';
+  return valign === 'top' ? 'flex-start' : valign === 'bottom' ? 'flex-end' : 'center';
 });
 
 const editClass = computed(() => {
@@ -1521,6 +1568,7 @@ async function startEdit(id: string, field: 'text' | 'title' | 'label', fresh = 
  * grandit avec la forme : on la recalcule pour chaque hauteur essayée, sans quoi chaque édition l'agrandissait encore.
  */
 function grownHeight(element: ShapeElement | StickyElement, text: string): number | null {
+  if (element.type === 'shape' && element.look) return exactGrownHeight(element, text);
   const fontSize = element.type === 'shape' ? textPx(element.size) : 15;
   const area = (h: number) => (element.type === 'shape' ? textBox(element.shape, element.w, h) : { w: element.w, h });
   const needed = measureText(text, area(element.h).w, fontSize, element.type === 'sticky' ? 14 : 10).height;
@@ -1528,6 +1576,20 @@ function grownHeight(element: ShapeElement | StickyElement, text: string): numbe
   let h = Math.ceil(element.h / GRID) * GRID;
   while (area(h).h < needed && h < 10_000) h += GRID;
   return h;
+}
+
+/**
+ * Hauteur d'un élément à l'apparence exacte dont le texte déborde de sa zone, ou `null` s'il y tient : mesuré dans sa
+ * police et sa zone réelles (marges comprises), il ne grandit que de ce qui manque et ne rapetisse jamais.
+ */
+function exactGrownHeight(element: ShapeElement | TextElement, text: string): number | null {
+  const style = exactTextStyle(element);
+  const inner = exactBox(element);
+  const nowrap = element.look?.nowrap;
+  const fontSize = Number.parseFloat(String(style.fontSize)) || textPx(element.size);
+  const needed = measureText(text, nowrap ? 0 : inner.w, fontSize, 0, { weight: style.fontWeight, style: style.fontStyle as string | undefined, family: style.fontFamily as string | undefined, lineHeight: 1.2 }).height;
+  if (needed <= inner.h + 0.5) return null;
+  return Math.ceil(element.h + needed - inner.h);
 }
 
 /** Enregistre le texte écrit ; une forme ou un post-it qui déborde s'agrandit. */
@@ -1539,6 +1601,12 @@ function commitEdit(): void {
   const element = index.value.get(current.id);
   const text = (editBox.value?.innerText ?? '').replace(/\n$/, '').replace(/\r/g, '');
   if (!element) return;
+  const before = current.field === 'title' && element.type === 'frame' ? element.title : current.field === 'label' && element.type === 'connector' ? element.label : 'text' in element ? element.text : undefined;
+  // Texte inchangé : rien à enregistrer (ni taille ni mise en forme qui bougent) ; un texte vide reste à retirer.
+  if (text === before && !(element.type === 'text' && !text.trim())) {
+    root.value?.focus({ preventScroll: true });
+    return;
+  }
   const patch: Record<string, unknown> = {};
   if (current.field === 'title' && element.type === 'frame') patch.title = text;
   else if (current.field === 'label' && element.type === 'connector') patch.label = text;
@@ -1549,11 +1617,21 @@ function commitEdit(): void {
       if (grown !== null) patch.h = grown;
     }
     if (element.type === 'text') {
-      patch.h = Math.max(32, Math.round(measureText(text, element.w, textPx(element.size), 4).height));
       if (!text.trim()) {
         model.remove([element.id]);
         return;
       }
+      if (element.look) {
+        const grown = exactGrownHeight(element, text);
+        if (grown !== null) patch.h = grown;
+      } else patch.h = Math.max(32, Math.round(measureText(text, element.w, textPx(element.size), 4).height));
+    }
+    // Un texte importé garde sa mise en forme (gras, couleurs, tailles) ligne par ligne.
+    const look = exactElement(element)?.look;
+    if (look?.rich) {
+      const { rich, ...rest } = look;
+      const kept = richForText(rich, text);
+      patch.look = kept ? { ...rest, rich: kept } : rest;
     }
     if (element.type === 'mind') Object.assign(patch, mindSize({ text, parent: element.parent }));
   }
@@ -2863,7 +2941,7 @@ const editStyle = computed(() => {
   if (!rect) return null;
   // Le titre d'une section s'écrit à sa taille d'écran, comme il s'affiche.
   const scale = editing.value?.field === 'title' ? 1 : view.zoom;
-  return { width: `${rect.w}px`, minHeight: `${rect.h}px`, transform: `translate(${view.x + rect.x * view.zoom}px, ${view.y + rect.y * view.zoom}px) scale(${scale})` };
+  return { width: `${rect.w}px`, minHeight: `${rect.h}px`, transform: `translate(${view.x + rect.x * view.zoom}px, ${view.y + rect.y * view.zoom}px) scale(${scale})`, alignItems: editAlign.value };
 });
 const cursorClass = computed(() => {
   if (spaceDown.value || tool.value === 'hand') return 'cursor-grab';
@@ -3443,7 +3521,7 @@ defineExpose({ fit, openImport, openDrawio, openExportImage, renderImage });
     </svg>
 
     <div v-if="editStyle" class="edit-overlay" :class="editClass" :style="editStyle">
-      <div ref="editBox" class="edit-text" contenteditable="plaintext-only" :spellcheck="spellcheck" @keydown="onEditKey" @blur="commitEdit" @pointerdown.stop></div>
+      <div ref="editBox" class="edit-text" :style="editTextStyle" contenteditable="plaintext-only" :spellcheck="spellcheck" @keydown="onEditKey" @blur="commitEdit" @pointerdown.stop></div>
     </div>
 
     <BoardToolbar v-model:mode="mode" v-model:tool="tool" v-model:snapping="snapping" v-model:shape="shapeKind" v-model:mockup="mockupKind" v-model:sticky-color="stickyColor" v-model:pen-color="penColor" class="board-ui" :editable="editable" @import="openImport" @fast="pickerOpen = true" @quick="(tab) => openQuick(null, tab)" @pick="addQuick" />

@@ -1,7 +1,7 @@
 import { mockupSvg } from './boardMockup.ts';
 import { boundsOf, connectorGeometry, connectorStroke, crossingsOf, exactTextBox, mindLink, shapePath, textBox, type Rect } from './boardGeometry.ts';
 import { iconMarkup, libraryIcon } from './boardIcons.ts';
-import { TEXT_SIZE_PX, type BoardColor, type BoardElement, type ElementLook, type MindElement, type RichLine } from './boards.ts';
+import { richLineFormat, richPlainText, TEXT_SIZE_PX, type BoardColor, type BoardElement, type ElementLook, type MindElement, type RichLine, type RichRun } from './boards.ts';
 
 /**
  * Aperçu d'un tableau en SVG, fait d'éléments simples (formes, textes, traits) : montré au survol d'une mention et en
@@ -44,8 +44,11 @@ const PAD = 24;
 const escape = (value: string): string => value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 const n = (value: number): string => String(Math.round(value * 10) / 10);
 
-/** Découpe un texte en lignes qui tiennent dans une largeur (approximation : largeur moyenne d'un caractère). */
-export function wrapText(text: string, width: number, fontSize: number, maxLines: number): string[] {
+/**
+ * Découpe un texte en lignes qui tiennent dans une largeur (approximation : largeur moyenne d'un caractère). Un mot trop
+ * long est coupé, sauf avec `breakWords` à `false` (il dépasse, comme dans un diagramme importé).
+ */
+export function wrapText(text: string, width: number, fontSize: number, maxLines: number, breakWords = true): string[] {
   const perLine = Math.max(1, Math.floor(width / (fontSize * 0.56)));
   const lines: string[] = [];
   for (const paragraph of text.split('\n')) {
@@ -57,7 +60,7 @@ export function wrapText(text: string, width: number, fontSize: number, maxLines
         lines.push(line);
         line = word;
       }
-      while (line.length > perLine) {
+      while (breakWords && line.length > perLine) {
         lines.push(line.slice(0, perLine));
         line = line.slice(perLine);
       }
@@ -82,6 +85,74 @@ function exactColor(value: string | undefined, theme: string, fallback: string):
 
 /** Couleur du texte d'un élément à l'apparence exacte : celle de sa première ligne colorée, sinon la sienne. */
 const richColor = (rich: readonly RichLine[] | undefined): string | undefined => rich?.flatMap((line) => line.r).find((run) => run.c)?.c;
+
+/** Encre lisible sur un fond imposé (`#rrggbb`), comme sur le tableau : foncée sur un fond clair, claire sur un foncé. */
+function inkOn(fill: string | undefined): string | undefined {
+  if (!fill || !/^#[0-9a-f]{6}$/i.test(fill)) return undefined;
+  const [r, g, b] = [1, 3, 5].map((at) => Number.parseInt(fill.slice(at, at + 2), 16) / 255);
+  return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! > 0.5 ? '#0f172a' : '#f8fafc';
+}
+
+/** Encre d'un texte à l'apparence exacte, sans ses morceaux colorés (ils gardent la leur). */
+const exactInk = (look: ElementLook, theme: string, fallback: string): string => (look.text === 'default' ? inkOn(look.fill) : undefined) ?? exactColor(look.text, theme, fallback);
+
+/** Police de draw.io par défaut, celle des diagrammes importés. */
+const EXACT_FAMILY = 'Helvetica, Arial, sans-serif';
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** Attributs SVG d'une mise en forme de texte enrichi (gras, italique, soulignés, couleur, taille, police). */
+function formatAttributes(format: Omit<RichRun, 't' | 'href'>): string {
+  const decoration = [format.u ? 'underline' : '', format.s ? 'line-through' : ''].filter(Boolean).join(' ');
+  return [
+    format.b ? ' font-weight="700"' : '',
+    format.i ? ' font-style="italic"' : '',
+    decoration ? ` text-decoration="${decoration}"` : '',
+    format.c && HEX.test(format.c) ? ` fill="${format.c}"` : '',
+    format.z ? ` font-size="${n(format.z)}"` : '',
+    format.f ? ` font-family="${escape(`${format.f}, ${EXACT_FAMILY}`)}"` : '',
+  ].join('');
+}
+
+/**
+ * Texte d'un élément à l'apparence exacte (diagramme importé), placé comme sur le tableau : dans sa zone sans autre
+ * marge, interligne 1,2, débordement visible et mots jamais coupés ; chaque ligne garde sa mise en forme (gras,
+ * couleurs, tailles). Une ligne trop longue revient à la ligne avec la mise en forme commune de ses morceaux.
+ */
+function exactTextBlock(text: string, look: ElementLook, box: Rect, fontSize: number, fill: string, align: 'left' | 'center' | 'right', valign: 'top' | 'middle' | 'bottom'): string {
+  if (!text.trim()) return '';
+  const kept = look.rich && richPlainText(look.rich) === text;
+  const source: readonly RichLine[] = kept ? look.rich! : text.split('\n').map((t) => ({ r: t ? [{ t }] : [] }));
+  // Sans ses morceaux, le texte prend la couleur de son premier morceau coloré.
+  const ink = kept ? fill : (richColor(look.rich) ?? fill);
+  const rows: { align: 'left' | 'center' | 'right'; size: number; runs: readonly RichRun[] }[] = [];
+  for (const line of source) {
+    const size = Math.max(...line.r.map((run) => run.z ?? fontSize), line.r.length ? 0 : fontSize);
+    const plain = line.r.map((run) => run.t).join('');
+    const pieces = look.nowrap ? [plain] : wrapText(plain, box.w, size, 400, false);
+    if (pieces.length <= 1) rows.push({ align: line.a ?? align, size, runs: line.r });
+    else {
+      const format = richLineFormat(line);
+      for (const piece of pieces) rows.push({ align: line.a ?? align, size, runs: [{ t: piece, ...format }] });
+    }
+  }
+  const total = rows.reduce((sum, row) => sum + row.size * 1.2, 0);
+  let top = valign === 'middle' ? box.y + (box.h - total) / 2 : valign === 'bottom' ? box.y + box.h - total : box.y;
+  const tspans = rows.map((row) => {
+    const x = row.align === 'center' ? box.x + box.w / 2 : row.align === 'left' ? box.x : box.x + box.w;
+    const anchor = row.align === 'center' ? 'middle' : row.align === 'left' ? 'start' : 'end';
+    // Ligne de base d'une ligne de hauteur 1,2 em en Helvetica / Arial.
+    const baseline = top + row.size * 0.95;
+    top += row.size * 1.2;
+    const runs = row.runs.filter((run) => run.t).map((run) => {
+      const attributes = formatAttributes(run);
+      return attributes ? `<tspan${attributes}>${escape(run.t)}</tspan>` : escape(run.t);
+    });
+    return runs.length ? `<tspan x="${n(x)}" y="${n(baseline)}" text-anchor="${anchor}">${runs.join('')}</tspan>` : '';
+  });
+  const family = look.font ? `${look.font}, ${EXACT_FAMILY}` : EXACT_FAMILY;
+  const base = formatAttributes({ b: look.bold || undefined, i: look.italic || undefined, u: look.underline || undefined });
+  return `<text font-size="${n(fontSize)}" fill="${ink}" font-family="${escape(family)}"${base} xml:space="preserve">${tspans.join('')}</text>`;
+}
 
 /** Rotation et miroirs d'une apparence exacte, autour du centre de l'élément (coordonnées du tableau). */
 function lookTransform(element: { x: number; y: number; w: number; h: number }, look: ElementLook | undefined): string {
@@ -145,8 +216,8 @@ export function boardPreviewSvg(elements: readonly BoardElement[], options: Prev
         parts.push(`<g${lookTransform(element, look)}><path transform="translate(${n(element.x)},${n(element.y)})${flip}" d="${shapePath(element.shape, element.w, element.h, look)}" fill="${fill}" stroke="${stroke}" stroke-width="${n(look?.width ?? 1.6)}"${dash}/>`);
         if (look) {
           const box = exactTextBox(element.shape, element.w, element.h, look);
-          const ink = exactColor(richColor(look.rich) ?? look.text, s.ink, color.text);
-          parts.push(textBlock(element.text, { x: element.x + box.x, y: element.y + box.y, w: box.w, h: box.h }, look.fontSize ?? TEXT_SIZE_PX[element.size], ink, look.align ?? 'center', look.valign ?? 'middle'));
+          const ink = exactInk(look, s.ink, color.text);
+          parts.push(exactTextBlock(element.text, look, { x: element.x + box.x, y: element.y + box.y, w: box.w, h: box.h }, look.fontSize ?? TEXT_SIZE_PX[element.size], ink, look.align ?? 'center', look.valign ?? 'middle'));
         } else {
           const box = textBox(element.shape, element.w, element.h);
           parts.push(textBlock(element.text, { x: element.x + box.x, y: element.y + box.y, w: box.w, h: box.h }, TEXT_SIZE_PX[element.size], color.text));
@@ -162,9 +233,11 @@ export function boardPreviewSvg(elements: readonly BoardElement[], options: Prev
       }
       case 'text': {
         const look = element.look;
-        const ink = exactColor(richColor(look?.rich) ?? look?.text, s.ink, palette[element.color].text);
-        const box = look ? exactTextBox(null, element.w, element.h, look) : { x: 0, y: 0, w: element.w, h: element.h };
-        parts.push(`<g${lookTransform(element, look)}>${textBlock(element.text, { x: element.x + box.x, y: element.y + box.y, w: box.w, h: box.h }, look?.fontSize ?? TEXT_SIZE_PX[element.size], ink, look?.align ?? element.align, look?.valign ?? 'top')}</g>`);
+        const ink = look ? exactInk(look, s.ink, palette[element.color].text) : palette[element.color].text;
+        if (look) {
+          const box = exactTextBox(null, element.w, element.h, look);
+          parts.push(`<g${lookTransform(element, look)}>${exactTextBlock(element.text, look, { x: element.x + box.x, y: element.y + box.y, w: box.w, h: box.h }, look.fontSize ?? TEXT_SIZE_PX[element.size], ink, look.align ?? element.align, look.valign ?? 'top')}</g>`);
+        } else parts.push(textBlock(element.text, { x: element.x, y: element.y, w: element.w, h: element.h }, TEXT_SIZE_PX[element.size], ink, element.align, 'top'));
         break;
       }
       case 'mind': {

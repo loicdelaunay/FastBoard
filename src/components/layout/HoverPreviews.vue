@@ -12,6 +12,7 @@ import UserAvatar from '@/components/common/UserAvatar.vue';
 import UserAvatarGroup from '@/components/common/UserAvatarGroup.vue';
 import { useProjectStore } from '@/stores/project';
 import { formatRelative } from '@/utils/format';
+import { boardRoute, ticketRoute, vOpenRoute } from '@/utils/openRoute';
 
 /**
  * Aperçus au survol, pour toute l'application : un élément porte `data-ticket` (mention d'un ticket), `data-board`
@@ -157,7 +158,7 @@ function openTicket(): void {
   <Teleport to="body">
     <div v-if="content" ref="panel" class="hover-preview" role="tooltip" :style="{ left: `${position.left}px`, top: `${position.top}px` }">
       <template v-if="ticket">
-        <button type="button" class="ticket-head" @click="openTicket">
+        <button v-open-route="ticket ? ticketRoute(ticket) : null" type="button" class="ticket-head" @click="openTicket">
           <span class="key">{{ ticket.key }}</span>
           <span class="status" :style="{ '--status': ticket.statusColor }">{{ ticket.statusLabel }}</span>
           <span class="muted small truncate project">{{ ticket.projectName }}</span>
@@ -178,7 +179,7 @@ function openTicket(): void {
       </template>
 
       <template v-else-if="board">
-        <button type="button" class="board-head" @click="openBoard">
+        <button v-open-route="board ? boardRoute(board.id) : null" type="button" class="board-head" @click="openBoard">
           <i class="pi pi-objects-column"></i>
           <strong class="truncate">{{ board.title }}</strong>
           <span class="muted small truncate">{{ board.spaceName }}</span>

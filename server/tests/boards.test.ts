@@ -179,6 +179,25 @@ describe('géométrie des tableaux blancs', () => {
     // Deux pointes, chacune dessinée deux fois (contour puis remplissage).
     assert.equal(svg.match(/<polygon/g)?.length, 4);
   });
+
+  it('dessine le texte d’un diagramme importé comme sur le tableau, même dans une petite bulle', () => {
+    const bubble: ShapeElement = {
+      ...shape('p', 0, 0, '0a'),
+      shape: 'ellipse',
+      w: 20,
+      h: 20,
+      color: 'red',
+      look: { fill: '#ff0000', stroke: 'none', text: 'default', fontSize: 12, align: 'center', valign: 'middle', pad: [2, 2, 2, 2], rich: [{ r: [{ t: '0a', b: true, c: '#ffffff' }] }] },
+    };
+    const svg = boardPreviewSvg([bubble]);
+    assert.match(svg, /<tspan x="10" y="[\d.]+" text-anchor="middle"><tspan font-weight="700" fill="#ffffff">0a<\/tspan><\/tspan>/, 'le mot entier, en gras et en blanc');
+    // Une ligne trop longue revient à la ligne entre les mots, sans couper un mot, avec la mise en forme de sa ligne.
+    const long = boardPreviewSvg([{ ...bubble, w: 40, text: 'un deux trois', look: { ...bubble.look!, rich: [{ r: [{ t: 'un deux trois', b: true }] }] } }]);
+    assert.deepEqual([...long.matchAll(/<tspan font-weight="700">([^<]+)</g)].map((match) => match[1]), ['un', 'deux', 'trois']);
+    // Le texte par défaut sur un fond imposé reste lisible, comme sur le tableau.
+    const plain = boardPreviewSvg([{ ...bubble, look: { ...bubble.look!, rich: undefined } }]);
+    assert.match(plain, /<text font-size="12" fill="#f8fafc"/);
+  });
 });
 
 describe('tableaux blancs', () => {

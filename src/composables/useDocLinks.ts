@@ -6,6 +6,7 @@ import { api } from '@/api';
 import { boardCitationRoute, docCitationRoute } from '@/utils/citations';
 import { pendingAnchor, scrollToHeading } from '@/utils/docRender';
 import { notifyError } from '@/utils/notify';
+import { openRoute, opensNewTab, ticketRoute } from '@/utils/openRoute';
 
 /** Ctrl, Cmd, Maj ou le bouton du milieu : le lien s'ouvre à part (nouvel onglet, nouvelle page). */
 export function wantsNewTab(event: Event): boolean {
@@ -21,11 +22,14 @@ export function wantsNewTab(event: Event): boolean {
 export function useDocLinks(nodes: () => readonly DocNodeDTO[], open: (node: DocNodeDTO, newTab?: boolean) => void) {
   const router = useRouter();
 
-  /** Un ticket se trouve par son identifiant, quel que soit son projet. */
-  async function openTicket(ticketId: number): Promise<void> {
+  /**
+   * Un ticket se trouve par son identifiant, quel que soit son projet. Avec l'évènement d'un Ctrl clic ou d'un clic
+   * molette, il s'ouvre dans un autre onglet du navigateur.
+   */
+  async function openTicket(ticketId: number, event?: Event | null): Promise<void> {
     try {
       const { ticket } = await api.ticket(ticketId);
-      await router.push({ name: 'project', params: { projectId: ticket.projectId }, query: { ticket: String(ticket.id) } });
+      openRoute(ticketRoute(ticket), event);
     } catch (error) {
       notifyError(error, t('Ticket inaccessible'));
     }
@@ -53,14 +57,15 @@ export function useDocLinks(nodes: () => readonly DocNodeDTO[], open: (node: Doc
       event.preventDefault();
       scrollToHeading(root, decodeURIComponent(href.slice(1)));
     } else if (link.dataset.user) {
+      // Personne, tableau blanc, projet, ticket : Ctrl clic ou clic molette les ouvrent dans un autre onglet du navigateur.
       event.preventDefault();
-      void router.push({ name: 'user', params: { id: link.dataset.user } });
+      openRoute({ name: 'user', params: { id: link.dataset.user } }, event);
     } else if (link.dataset.board) {
       event.preventDefault();
-      void router.push(boardCitationRoute(Number(link.dataset.board), citedElementsOf(link.dataset.elements ? `el:${link.dataset.elements}` : null), link.dataset.version ? Number(link.dataset.version) : null));
+      openRoute(boardCitationRoute(Number(link.dataset.board), citedElementsOf(link.dataset.elements ? `el:${link.dataset.elements}` : null), link.dataset.version ? Number(link.dataset.version) : null), event);
     } else if (link.dataset.project) {
       event.preventDefault();
-      void router.push({ name: 'project', params: { projectId: link.dataset.project } });
+      openRoute({ name: 'project', params: { projectId: link.dataset.project } }, event);
     } else if (link.dataset.doc && (link.dataset.lines || link.dataset.version) && !wantsNewTab(event)) {
       // Lignes citées : la note s'ouvre, ces lignes surlignées ; version étiquetée : cette version, en lecture seule.
       event.preventDefault();
@@ -70,7 +75,7 @@ export function useDocLinks(nodes: () => readonly DocNodeDTO[], open: (node: Doc
       openNode(Number(link.dataset.doc), wantsNewTab(event));
     } else if (link.dataset.ticket) {
       event.preventDefault();
-      void openTicket(Number(link.dataset.ticket));
+      void openTicket(Number(link.dataset.ticket), opensNewTab(event) ? event : null);
     } else if (link.dataset.node) {
       event.preventDefault();
       const heading = href.includes('#') ? decodeURIComponent(href.slice(href.indexOf('#') + 1)) : '';

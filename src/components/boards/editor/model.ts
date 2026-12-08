@@ -101,7 +101,8 @@ export class BoardModel {
         // Une valeur `undefined` retire un réglage facultatif (épaisseur, animation…).
         const next: Record<string, unknown> = { ...current, ...patch };
         // Ce qu'on vient de choisir (couleur, taille, texte…) l'emporte sur l'apparence exacte d'un diagramme importé.
-        if (current.look) next.look = lookAfterPatch(current.look, patch as Record<string, unknown>);
+        // Une apparence donnée dans le correctif (texte réécrit qui garde sa mise en forme) le remplace telle quelle.
+        if (current.look && !('look' in patch)) next.look = lookAfterPatch(current.look, patch as Record<string, unknown>);
         for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
         this.session.elements.set(id, next as unknown as BoardElement);
       }
@@ -253,13 +254,25 @@ export class BoardModel {
 let measurer: HTMLDivElement | null = null;
 
 /** Hauteur qu'occupe un texte dans une largeur donnée (pour agrandir une forme qui déborde). */
-export function measureText(text: string, width: number, fontSize: number, padding = 16): { width: number; height: number } {
+/** Police d'un texte à mesurer, quand ce n'est pas celle de l'interface (apparence exacte d'un diagramme importé). */
+export interface MeasureFont {
+  weight?: number | string;
+  style?: string;
+  family?: string;
+  lineHeight?: number;
+}
+
+export function measureText(text: string, width: number, fontSize: number, padding = 16, font: MeasureFont = {}): { width: number; height: number } {
   if (!measurer) {
     measurer = document.createElement('div');
     measurer.className = 'board-measure';
     document.body.append(measurer);
   }
   measurer.style.fontSize = `${fontSize}px`;
+  measurer.style.fontWeight = font.weight === undefined ? '' : String(font.weight);
+  measurer.style.fontStyle = font.style ?? '';
+  measurer.style.fontFamily = font.family ?? '';
+  measurer.style.lineHeight = font.lineHeight === undefined ? '' : String(font.lineHeight);
   measurer.style.width = width > 0 ? `${Math.max(1, width - padding * 2)}px` : 'auto';
   measurer.textContent = text || ' ';
   const rect = measurer.getBoundingClientRect();

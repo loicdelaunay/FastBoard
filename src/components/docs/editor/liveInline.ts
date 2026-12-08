@@ -655,6 +655,15 @@ export function liveInline(options: LiveInlineOptions): Extension {
   const events = EditorView.domEventHandlers({
     mousedown(event, view) {
       const target = event.target as HTMLElement;
+      // Clic molette sur un lien, une mention ou le bouton d'ouverture d'un tableau cité : il s'ouvre à part (autre
+      // onglet), sans coller la sélection ni lancer le défilement automatique du navigateur.
+      if (event.button === 1) {
+        const opener = target.closest<HTMLElement>('.cm-lp-board-open') ? target.closest<HTMLElement>('.cm-lp-board') : target.closest<HTMLElement>('.cm-lp-link, .cm-lp-mention, .cm-lp-embed, .cm-lp-board.image');
+        if (!opener) return false;
+        event.preventDefault();
+        options.follow(opener, event);
+        return true;
+      }
       if (event.button !== 0) return false;
       if (target instanceof HTMLInputElement && target.classList.contains('cm-lp-task')) {
         event.preventDefault();

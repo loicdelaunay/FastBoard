@@ -39,6 +39,7 @@ import CodeLanguagePicker from '@/components/docs/CodeLanguagePicker.vue';
 import { fenceLanguageChange, matchingFences } from '@shared/codeFences';
 import { notify, notifyError } from '@/utils/notify';
 import { pickImage } from '@/utils/image';
+import { openRoute, opensNewTab } from '@/utils/openRoute';
 import { docImageIdOf, docImageUrl, replaceDocImage } from '@/utils/replaceImage';
 import { matchesQuery, normalizeText } from '@/utils/search';
 import { boardChoice, boardMentionAt, showBoardChoice } from './editor/boardMention';
@@ -660,10 +661,11 @@ function followRendered(element: HTMLElement, event: MouseEvent): boolean {
   if (kind && id) {
     const lines = citedLinesOf(suffix);
     const version = citedVersionOf(suffix);
-    if (kind === 'user') void router.push({ name: 'user', params: { id } });
-    else if (kind === 'ticket') void openTicket(Number(id));
-    else if (kind === 'board') void router.push(boardCitationRoute(Number(id), citedElementsOf(suffix), version));
-    else if (kind === 'project') void router.push({ name: 'project', params: { projectId: id } });
+    // Personne, ticket, tableau blanc, projet : Ctrl clic ou clic molette les ouvrent dans un autre onglet du navigateur.
+    if (kind === 'user') openRoute({ name: 'user', params: { id } }, event);
+    else if (kind === 'ticket') void openTicket(Number(id), opensNewTab(event) ? event : null);
+    else if (kind === 'board') openRoute(boardCitationRoute(Number(id), citedElementsOf(suffix), version), event);
+    else if (kind === 'project') openRoute({ name: 'project', params: { projectId: id } }, event);
     else if ((lines || version) && !wantsNewTab(event)) void router.push(docCitationRoute(Number(id), lines, version));
     else openNode(Number(id), wantsNewTab(event));
     return true;

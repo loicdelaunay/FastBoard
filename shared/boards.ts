@@ -279,6 +279,40 @@ export interface ConnectorLook {
 /** Le texte brut d'un texte enrichi. */
 export const richPlainText = (lines: readonly RichLine[]): string => lines.map((line) => line.r.map((run) => run.t).join('')).join('\n');
 
+const RUN_FORMATS = ['b', 'i', 'u', 's', 'c', 'z', 'f'] as const;
+
+/** Mise en forme commune aux morceaux écrits d'une ligne (gras, couleur, taille…), sans le texte ni le lien. */
+export function richLineFormat(line: RichLine): Omit<RichRun, 't' | 'href'> {
+  const written = line.r.filter((run) => run.t.trim());
+  const runs = written.length ? written : line.r;
+  const format: Record<string, unknown> = {};
+  for (const key of RUN_FORMATS) {
+    const first = runs[0]?.[key];
+    if (first !== undefined && runs.every((run) => run[key] === first)) format[key] = first;
+  }
+  return format as Omit<RichRun, 't' | 'href'>;
+}
+
+/**
+ * Texte enrichi d'un texte réécrit sur le tableau, pour qu'il garde sa mise en forme : une ligne inchangée garde ses
+ * morceaux tels quels ; une ligne réécrite prend la mise en forme commune de la ligne d'avant à la même place (la
+ * dernière pour une ligne ajoutée) et son alignement. `undefined` : plus aucune mise en forme à garder.
+ */
+export function richForText(rich: readonly RichLine[], text: string): RichLine[] | undefined {
+  if (!rich.length) return undefined;
+  const written = (line: RichLine) => line.r.some((run) => run.t.trim());
+  const lines = text.split('\n').map((t, index): RichLine => {
+    const at = Math.min(index, rich.length - 1);
+    const before = rich[at]!;
+    if (index < rich.length && before.r.map((run) => run.t).join('') === t) return before;
+    // Une ligne vide d'avant n'a pas de mise en forme : on prend celle de la dernière ligne écrite au-dessus.
+    const source = written(before) ? before : (rich.slice(0, at).reverse().find(written) ?? rich.find(written) ?? before);
+    return { ...(before.a ? { a: before.a } : {}), r: t ? [{ t, ...richLineFormat(source) }] : [] };
+  });
+  const formatted = lines.some((line) => line.a || line.r.some((run) => Object.keys(run).length > 1));
+  return formatted ? lines : undefined;
+}
+
 interface Placed {
   id: string;
   /** Ordre d'empilement : le plus grand est devant. */

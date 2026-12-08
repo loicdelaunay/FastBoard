@@ -9,6 +9,7 @@ import { highlightCodeBlocks } from '@/utils/codeHighlight';
 import { renderMarkdown, renderMermaid, type MentionResolver } from '@/utils/markdown';
 import { ticketKey } from '@/utils/tickets';
 import { zoomImageOnClick } from '@/utils/lightbox';
+import { openInNewTab, openTicketInNewTab, opensNewTab } from '@/utils/openRoute';
 
 /** Affichage d'un texte Markdown (mentions, formules, diagrammes Mermaid), assaini. */
 const props = defineProps<{
@@ -53,10 +54,13 @@ async function drawDiagrams(): Promise<void> {
 onMounted(drawDiagrams);
 watch(html, drawDiagrams);
 
-/** Les mentions naviguent dans l'application au lieu de recharger la page. */
+/**
+ * Les mentions naviguent dans l'application au lieu de recharger la page ; Ctrl clic ou clic molette les ouvrent dans
+ * un autre onglet du navigateur.
+ */
 function onClick(event: MouseEvent): void {
   // Une image (jointe à la description d'un ticket…) s'agrandit.
-  if (zoomImageOnClick(event)) {
+  if (event.button === 0 && zoomImageOnClick(event)) {
     event.stopPropagation();
     return;
   }
@@ -64,9 +68,11 @@ function onClick(event: MouseEvent): void {
   if (!target) return;
   event.preventDefault();
   event.stopPropagation();
-  const go = props.navigate ?? ((location: RouteLocationRaw) => void router.push(location));
+  const elsewhere = opensNewTab(event);
+  const go = elsewhere ? openInNewTab : (props.navigate ?? ((location: RouteLocationRaw) => void router.push(location)));
   if (target.dataset.ticket) {
-    (props.openTicketWith ?? openTicket)(Number(target.dataset.ticket));
+    if (elsewhere) void openTicketInNewTab(Number(target.dataset.ticket));
+    else (props.openTicketWith ?? openTicket)(Number(target.dataset.ticket));
     return;
   }
   // Personne, note (sur ses lignes citées), tableau blanc (sur ses éléments cités), projet.
@@ -77,7 +83,7 @@ function onClick(event: MouseEvent): void {
 
 <template>
   <!-- eslint-disable-next-line vue/no-v-html -- HTML assaini par DOMPurify dans renderMarkdown. -->
-  <div ref="root" class="markdown" @click="onClick" v-html="html"></div>
+  <div ref="root" class="markdown" @click="onClick" @auxclick="$event.button === 1 && onClick($event)" v-html="html"></div>
 </template>
 
 <style>

@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { deflateRawSync } from 'node:zlib';
 import { cssColor, drawioImageData, drawioImageName, drawioPages, drawioRich, drawioText, drawioToElements, looksLikeDrawio, nearestColor } from '../../shared/boardDrawio.ts';
 import { boundsOf, connectorGeometry, exactTextBox, shapePath } from '../../shared/boardGeometry.ts';
-import { lookAfterPatch, type ConnectorElement, type FrameElement, type ImageElement, type ShapeElement, type TextElement } from '../../shared/boards.ts';
+import { lookAfterPatch, richForText, type ConnectorElement, type FrameElement, type ImageElement, type ShapeElement, type TextElement } from '../../shared/boards.ts';
 import { sanitizeElement } from '../boards/elements.ts';
 
 const MODEL = `<mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/>
@@ -208,5 +208,26 @@ describe('import draw.io', () => {
     assert.deepEqual(lookAfterPatch(look, { text: 'b' }), { fill: '#e1d5e7', stroke: '#9673a6', text: 'default', fontSize: 12 });
     assert.equal(lookAfterPatch({ width: 2 }, { weight: 'l' }), undefined);
     assert.deepEqual(lookAfterPatch(look, { x: 4 }), look, 'déplacer ne change rien');
+  });
+
+  it('garde la mise en forme d’un texte importé réécrit sur le tableau', () => {
+    const bubble = [{ r: [{ t: '1', b: true as const, c: '#ffffff' }] }];
+    assert.deepEqual(richForText(bubble, '0a'), [{ r: [{ t: '0a', b: true, c: '#ffffff' }] }], 'le gras et la couleur restent');
+    assert.deepEqual(richForText(bubble, '1'), bubble, 'texte inchangé : morceaux inchangés');
+
+    const mixed = [
+      { a: 'left' as const, r: [{ t: 'Titre ', b: true as const, z: 14 }, { t: 'lien', b: true as const, z: 14, href: 'https://exemple.fr', u: true as const }] },
+      { r: [] },
+      { r: [{ t: 'Détail', i: true as const }] },
+    ];
+    const next = richForText(mixed, 'Titre lien\nAjout\nAutre\nEncore');
+    assert.deepEqual(next?.[0], mixed[0], 'une ligne inchangée garde ses morceaux et son lien');
+    assert.deepEqual(next?.[1], { r: [{ t: 'Ajout', b: true, z: 14 }] }, 'ligne vide d’avant : mise en forme de la ligne écrite au-dessus');
+    assert.deepEqual(next?.[2], { r: [{ t: 'Autre', i: true }] }, 'ligne réécrite : sa mise en forme, sans le lien');
+    assert.deepEqual(next?.[3], { r: [{ t: 'Encore', i: true }] }, 'ligne ajoutée : celle de la dernière ligne');
+    assert.deepEqual(richForText(mixed, 'Titre\n\nx')?.slice(0, 2), [{ a: 'left', r: [{ t: 'Titre', b: true, z: 14 }] }, { r: [] }]);
+
+    assert.equal(richForText([{ r: [{ t: 'a' }] }], 'b'), undefined, 'sans mise en forme, plus rien à garder');
+    assert.equal(richForText([], 'b'), undefined);
   });
 });

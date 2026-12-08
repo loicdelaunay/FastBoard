@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.64.0';
+export const APP_VERSION = '2.65.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,15 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.65.0',
+    date: '2026-12-08',
+    changes: [
+      { category: 'Nouveauté', text: 'Clic molette ou Ctrl clic ouvrent dans un autre onglet du navigateur les liens et rétroliens d’un tableau blanc, le bouton d’ouverture d’un tableau cité dans une note et les mentions de tableaux, tickets, personnes et projets.' },
+      { category: 'Correction', text: 'Tableaux blancs : écrire dans un élément importé (une bulle draw.io, par exemple) garde sa police, sa taille et son gras, et l’élément ne change plus de taille quand le texte y tient.' },
+      { category: 'Correction', text: 'Aperçu d’un tableau cité dans une note : le texte des éléments importés s’affiche en entier, avec son gras et ses couleurs, même dans une petite bulle.' },
+    ],
+  },
   {
     version: '2.64.0',
     date: '2026-12-08',

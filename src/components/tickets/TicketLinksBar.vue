@@ -5,6 +5,7 @@ import Popover from 'primevue/popover';
 import type { BoardLinksDTO } from '@shared/boards';
 import { api } from '@/api';
 import { useDocLinks } from '@/composables/useDocLinks';
+import { boardRoute, noteRoute, ticketRoute, vOpenRoute } from '@/utils/openRoute';
 import { useProjectStore } from '@/stores/project';
 
 /**
@@ -90,15 +91,15 @@ function pickNote(id: number): void {
           <button type="button" :class="{ active: shown === 'out' }" @click="shown = 'out'">{{ $t('Liens') }} <span class="muted">{{ outCount }}</span></button>
         </div>
         <p v-if="!count(group)" class="muted small empty">{{ shown === 'back' ? $t('Rien ne cite ce ticket.') : $t('Ce ticket ne mentionne aucune note, aucun ticket ni aucun tableau.') }}</p>
-        <button v-for="note in group.notes" :key="`n${note.id}`" type="button" class="entry" :title="note.path" @click="pickNote(note.id)">
+        <button v-for="note in group.notes" :key="`n${note.id}`" type="button" v-open-route="noteRoute(note.id)" class="entry" :title="note.path" @click="pickNote(note.id)">
           <i class="pi pi-file"></i>
           <span class="names"><strong class="truncate">{{ note.title }}</strong><small class="muted truncate">{{ note.spaceName }} · {{ note.path }}</small></span>
         </button>
-        <button v-for="entry in group.tickets" :key="`t${entry.id}`" type="button" class="entry" :data-ticket="entry.id" @click="pickTicket(entry.id)">
+        <button v-for="entry in group.tickets" :key="`t${entry.id}`" type="button" v-open-route="ticketRoute(entry)" class="entry" :data-ticket="entry.id" @click="pickTicket(entry.id)">
           <i class="pi pi-ticket"></i>
           <span class="names"><strong class="truncate">{{ entry.key }}</strong><small class="muted truncate">{{ entry.title }}</small></span>
         </button>
-        <button v-for="board in group.boards" :key="`b${board.id}`" type="button" class="entry" :data-board="board.id" @click="openBoard(board.id)">
+        <button v-for="board in group.boards" :key="`b${board.id}`" type="button" v-open-route="boardRoute(board.id)" class="entry" :data-board="board.id" @click="openBoard(board.id)">
           <i class="pi pi-objects-column"></i>
           <span class="names"><strong class="truncate">{{ board.title }}</strong><small class="muted truncate">{{ board.spaceName }} · {{ board.path }}</small></span>
         </button>

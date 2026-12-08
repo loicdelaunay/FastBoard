@@ -251,6 +251,12 @@ function onClick(event: MouseEvent): void {
   if (mark && window.getSelection()?.isCollapsed) emit('focus-comment', Number(mark.dataset.comment));
 }
 
+/** Clic molette sur un lien : il s'ouvre à part (autre onglet de la documentation, ou du navigateur). */
+function onAuxClick(event: MouseEvent): void {
+  const element = event.target as HTMLElement;
+  if (event.button === 1 && element.closest('a')) follow(element, event);
+}
+
 const menu = ref<InstanceType<typeof ContextMenu> | null>(null);
 const menuItems = ref<MenuItem[]>([]);
 
@@ -284,7 +290,7 @@ function onContextMenu(event: MouseEvent): void {
 </script>
 
 <template>
-  <div ref="root" class="doc-preview" :class="{ 'code-lang-editable': writable }" @click="onClick" @contextmenu="onContextMenu" @fb-reveal="revealFolded($event.target as HTMLElement)">
+  <div ref="root" class="doc-preview" :class="{ 'code-lang-editable': writable }" @click="onClick" @auxclick="onAuxClick" @contextmenu="onContextMenu" @fb-reveal="revealFolded($event.target as HTMLElement)">
     <MarkdownView :text="shown" :resolver="mentionResolver ?? (standalone ? undefined : resolver)" :obsidian="obsidian" :prepare="prepare" :finish="finish" :open-ticket-with="standalone ? undefined : openTicket" />
     <ContextMenu ref="menu" :model="menuItems" />
     <CodeLanguagePicker v-if="writable" ref="languagePicker" />
