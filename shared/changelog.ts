@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.63.0';
+export const APP_VERSION = '2.63.1';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,11 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.63.1',
+    date: '2026-12-08',
+    changes: [{ category: 'Amélioration', text: 'Mises à jour : quand le serveur passe à une nouvelle version de FastBoard, le message « Mise à jour requise » ne se refuse plus (le bouton « Plus tard » disparaît) et reste affiché jusqu’à la mise à jour de la page.' }],
+  },
   {
     version: '2.63.0',
     date: '2026-12-08',

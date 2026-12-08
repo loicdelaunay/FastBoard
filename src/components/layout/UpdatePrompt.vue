@@ -15,6 +15,9 @@ import { useAppStore } from '@/stores/app';
  * - `cache` : le serveur sert la bonne interface, mais un rechargement vient d'être fait sans rien changer (cache du
  *   navigateur ou d'un proxy) ;
  * - `restart` : l'interface est plus récente que le serveur, qui n'a pas encore redémarré.
+ *
+ * Une mise à jour possible (`reload`) ne se refuse pas : le message reste jusqu'au rechargement. Seuls les trois autres
+ * cas, qui se corrigent sur le serveur ou dans le cache, s'ignorent pour la session.
  */
 const CHECK_INTERVAL_MS = 5 * 60 * 1000;
 const TRIED_KEY = 'fb.update.tried';
@@ -41,12 +44,11 @@ const write = (key: string, value: string): void => {
 };
 
 const serverVersion = computed(() => app.info.version);
-/** Ce décalage précis (interface → serveur) : sert à se souvenir d'un essai ou d'un « Plus tard ». */
+/** Ce décalage précis (interface → serveur) : sert à se souvenir d'un essai ou d'un « Ignorer ». */
 const gap = computed(() => `${APP_VERSION}>${serverVersion.value}`);
 const dismissed = ref(read(DISMISSED_KEY));
 const tried = ref(read(TRIED_KEY));
 const mismatch = computed(() => serverVersion.value !== '' && serverVersion.value !== APP_VERSION);
-const visible = computed(() => mismatch.value && dismissed.value !== gap.value);
 
 /** Compare deux versions « x.y.z » : positif si `a` est plus récente. */
 function compareVersions(a: string, b: string): number {
@@ -68,6 +70,8 @@ const state = computed<'reload' | 'rebuild' | 'cache' | 'restart'>(() => {
   // Rechargement déjà fait sans effet : un cache s'il sert la bonne interface, sinon (serveur muet) une reconstruction.
   return typeof served === 'string' ? 'cache' : 'rebuild';
 });
+/** Une mise à jour à faire reste affichée ; un souci côté serveur ou cache s'ignore pour la session. */
+const visible = computed(() => mismatch.value && (state.value === 'reload' || dismissed.value !== gap.value));
 
 function onVisibilityChange(): void {
   if (document.visibilityState !== 'visible' || Date.now() - lastCheck < CHECK_INTERVAL_MS) return;
@@ -116,7 +120,7 @@ async function recheck(): Promise<void> {
       <i :class="state === 'reload' ? 'pi pi-sync' : 'pi pi-exclamation-triangle'" aria-hidden="true"></i>
       <div class="text">
         <template v-if="state === 'reload'">
-          <strong>{{ $t('Mise à jour disponible') }}</strong>
+          <strong>{{ $t('Mise à jour requise') }}</strong>
           <span class="muted small">{{ $t('Votre navigateur utilise la version {client}, le serveur la version {server}.', { client: APP_VERSION, server: serverVersion }) }}</span>
         </template>
         <template v-else-if="state === 'rebuild'">
@@ -132,7 +136,7 @@ async function recheck(): Promise<void> {
           <span class="muted small">{{ $t('L’interface est en version {client}, mais le serveur est resté en {server} : redémarrez-le pour terminer la mise à jour.', { client: APP_VERSION, server: serverVersion }) }}</span>
         </template>
       </div>
-      <Button :label="state === 'reload' ? $t('Plus tard') : $t('Ignorer')" size="small" severity="secondary" text :disabled="updating" @click="later" />
+      <Button v-if="state !== 'reload'" :label="$t('Ignorer')" size="small" severity="secondary" text :disabled="updating" @click="later" />
       <Button v-if="state === 'reload'" :label="$t('Mettre à jour')" icon="pi pi-refresh" size="small" :loading="updating" @click="update" />
       <Button v-else :label="$t('Vérifier à nouveau')" icon="pi pi-refresh" size="small" severity="secondary" outlined :loading="updating" @click="recheck" />
     </div>
