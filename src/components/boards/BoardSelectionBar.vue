@@ -1,6 +1,39 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { ANIMATION_SPEEDS, BOARD_COLORS, CHART_KINDS, CONNECTOR_ANIMATIONS, CONNECTOR_JUMPS, CONNECTOR_ROUTES, CONNECTOR_WEIGHTS, MOCKUP_KINDS, MOCKUP_VARIANTS, FILL_STYLES, ICON_STROKES, SHAPE_KINDS, TEXT_SIZES, type BoardColor, type BoardElement, type AnimationSpeed, type ChartKind, type ConnectorAnimation, type ConnectorJump, type ConnectorWeight, type MockupVariant } from '@shared/boards';
+import {
+  ANIMATION_SPEEDS,
+  BOARD_COLORS,
+  CHART_KINDS,
+  CLEAR_FORMAT,
+  CONNECTOR_ANIMATIONS,
+  CONNECTOR_JUMPS,
+  CONNECTOR_ROUTES,
+  CONNECTOR_WEIGHTS,
+  effectiveFormat,
+  FORMAT_SIZE_LIMITS,
+  FORMAT_SIZES,
+  isFormattable,
+  MOCKUP_KINDS,
+  MOCKUP_VARIANTS,
+  FILL_STYLES,
+  ICON_STROKES,
+  SHAPE_KINDS,
+  TEXT_FONT_FAMILIES,
+  TEXT_FONTS,
+  TEXT_SIZES,
+  toggleFormat,
+  type BoardColor,
+  type BoardElement,
+  type AnimationSpeed,
+  type ChartKind,
+  type ConnectorAnimation,
+  type ConnectorJump,
+  type ConnectorWeight,
+  type MockupVariant,
+  type TextFont,
+  type TextFormatChange,
+} from '@shared/boards';
+import { formatColor } from './editor/look';
 import type { InstanceState } from './editor/templates';
 import { MOCKUP_LABELS, MOCKUP_SPECS } from '@shared/boardMockup';
 import { COLOR_LABELS, MOCKUP_ICONS, SHAPE_LABELS, shapeIcon, type SelectionAction } from './editor/tools';
@@ -16,10 +49,22 @@ const props = defineProps<{
   /** La sélection peut former un groupe, ou contient des groupes à défaire. */
   canGroup?: boolean;
   canUngroup?: boolean;
+  /** Barre de mise en forme du texte ouverte (bouton « A »). */
+  formatOpen?: boolean;
+  /** Pas de place au-dessus : la barre de mise en forme s'ouvre en dessous. */
+  formatBelow?: boolean;
 }>();
-const emit = defineEmits<{ patch: [patch: Record<string, unknown>]; action: [action: SelectionAction] }>();
+const emit = defineEmits<{
+  patch: [patch: Record<string, unknown>];
+  action: [action: SelectionAction];
+  'update:formatOpen': [open: boolean];
+  /** Mise en forme du texte des éléments choisis. */
+  format: [change: TextFormatChange];
+  /** Taille du texte suivante (plus grande ou plus petite), pour chaque élément. */
+  step: [up: boolean];
+}>();
 
-type Menu = 'shape' | 'color' | 'chart' | 'weight' | 'mockup' | 'jump' | 'anim';
+type Menu = 'shape' | 'color' | 'chart' | 'weight' | 'mockup' | 'jump' | 'anim' | 'font' | 'size' | 'ink';
 const open = ref<Menu | null>(null);
 const types = computed(() => new Set(props.elements.map((element) => element.type)));
 const has = (...kinds: BoardElement['type'][]) => kinds.some((kind) => types.value.has(kind));
@@ -76,6 +121,49 @@ const TEMPLATE_STATES: Record<InstanceState, { label: string; hint: string }> = 
   missing: { label: 'Modèle supprimé', hint: 'Le modèle n’existe plus : détachez la copie pour la garder telle quelle.' },
   checking: { label: '…', hint: 'Comparaison avec le modèle…' },
 };
+// --- Mise en forme du texte (barre « A ») ---
+
+/** Éléments dont le texte se met en forme, non verrouillés. */
+const formattables = computed(() => props.elements.filter(isFormattable).filter((element) => !element.locked));
+const formats = computed(() => formattables.value.map(effectiveFormat));
+const allOn = (key: 'bold' | 'italic' | 'underline' | 'strike') => formats.value.length > 0 && formats.value.every((format) => format[key]);
+/** Valeur commune aux éléments choisis, ou `null` si elle diffère. */
+function shared<K extends 'size' | 'font' | 'color' | 'align'>(key: K): ReturnType<typeof effectiveFormat>[K] | null {
+  const first = formats.value[0];
+  return first && formats.value.every((format) => format[key] === first[key]) ? first[key] : null;
+}
+const FONT_LABELS: Record<TextFont | 'default', string> = { default: 'Par défaut', sans: 'Sans empattement', serif: 'Avec empattement', mono: 'Chasse fixe', hand: 'Manuscrite' };
+const FONT_CHOICES = ['default', ...TEXT_FONTS] as const;
+const currentFont = computed(() => shared('font') ?? 'default');
+const currentSize = computed(() => shared('size'));
+const currentInk = computed(() => shared('color'));
+const inkCss = computed(() => (currentInk.value ? formatColor(currentInk.value) : 'var(--fb-text)'));
+/** Couleur de départ du sélecteur libre : celle choisie si elle est exacte. */
+const inkHex = computed(() => (currentInk.value && /^#[0-9a-f]{6}$/i.test(currentInk.value) ? currentInk.value : '#000000'));
+const ALIGN_LABELS = { left: 'Aligner à gauche', center: 'Centrer', right: 'Aligner à droite' } as const;
+
+function format(change: TextFormatChange, close = true): void {
+  emit('format', change);
+  if (close) open.value = null;
+}
+function toggleKey(key: 'bold' | 'italic' | 'underline' | 'strike'): void {
+  emit('format', toggleFormat(formattables.value, key));
+}
+/** Taille écrite à la main, bornée. */
+function writeSize(event: Event): void {
+  const input = event.target as HTMLInputElement;
+  const value = Math.round(Number(input.value.replace(',', '.')));
+  if (!Number.isFinite(value) || value <= 0) {
+    input.value = currentSize.value === null ? '' : String(currentSize.value);
+    return;
+  }
+  format({ size: Math.min(FORMAT_SIZE_LIMITS.max, Math.max(FORMAT_SIZE_LIMITS.min, value)) });
+}
+/** Garde l'écriture en cours (la zone de texte garde la main) quand on clique un bouton de la barre. */
+function keepFocus(event: MouseEvent): void {
+  if (!(event.target as Element).closest('input, select, textarea')) event.preventDefault();
+}
+
 /** Icônes intégrées (au trait) : l'épaisseur se règle. */
 const strokable = computed(() => props.elements.some((element) => element.type === 'icon' && element.icon.startsWith('lucide:')));
 
@@ -90,7 +178,84 @@ function toggle(menu: Menu): void {
 </script>
 
 <template>
-  <div class="bar" role="toolbar" :aria-label="$t('Mise en forme')" @pointerdown.stop @dblclick.stop @wheel.stop>
+  <div class="bar" role="toolbar" :aria-label="$t('Mise en forme')" @pointerdown.stop @dblclick.stop @wheel.stop @mousedown="keepFocus">
+    <div v-if="formatOpen && editable && formattables.length" class="format-bar" :class="{ below: formatBelow }" role="toolbar" :aria-label="$t('Mise en forme du texte')" data-test="format-bar">
+      <div class="group">
+        <button v-tooltip.top="$t('Police')" type="button" class="item wide font-button" :aria-label="$t('Police')" :style="{ fontFamily: currentFont === 'default' ? undefined : TEXT_FONT_FAMILIES[currentFont] }" @click="toggle('font')">
+          {{ $t(FONT_LABELS[currentFont]) }} <i class="pi pi-angle-down caret"></i>
+        </button>
+        <div v-if="open === 'font'" class="menu column">
+          <button
+            v-for="font in FONT_CHOICES"
+            :key="font"
+            type="button"
+            class="item wide weight-item"
+            :class="{ active: currentFont === font }"
+            :style="{ fontFamily: font === 'default' ? undefined : TEXT_FONT_FAMILIES[font] }"
+            @click="format({ font: font === 'default' ? null : font })"
+          >
+            {{ $t(FONT_LABELS[font]) }}
+          </button>
+        </div>
+      </div>
+
+      <div class="group size-group">
+        <button v-tooltip.top="$t('Réduire le texte (Ctrl Maj <)')" type="button" class="item" :aria-label="$t('Réduire le texte')" @click="emit('step', false)"><i class="pi pi-minus"></i></button>
+        <input
+          :key="currentSize ?? 'mixed'"
+          class="size-input"
+          type="text"
+          inputmode="numeric"
+          :value="currentSize ?? ''"
+          :placeholder="currentSize === null ? '–' : undefined"
+          :aria-label="$t('Taille du texte (px)')"
+          data-test="format-size"
+          @keydown.enter="($event.target as HTMLInputElement).blur()"
+          @keydown.stop
+          @change="writeSize"
+        />
+        <button v-tooltip.top="$t('Tailles proposées')" type="button" class="item narrow" :aria-label="$t('Tailles proposées')" @click="toggle('size')"><i class="pi pi-angle-down caret"></i></button>
+        <div v-if="open === 'size'" class="menu column size-menu">
+          <button v-for="size in FORMAT_SIZES" :key="size" type="button" class="item wide weight-item" :class="{ active: currentSize === size }" @click="format({ size })">{{ size }}</button>
+        </div>
+        <button v-tooltip.top="$t('Agrandir le texte (Ctrl Maj >)')" type="button" class="item" :aria-label="$t('Agrandir le texte')" @click="emit('step', true)"><i class="pi pi-plus"></i></button>
+      </div>
+
+      <div class="group segmented">
+        <button v-tooltip.top="$t('Gras (Ctrl B)')" type="button" class="item glyph" :class="{ active: allOn('bold') }" :aria-label="$t('Gras')" :aria-pressed="allOn('bold')" data-test="format-bold" @click="toggleKey('bold')"><b>B</b></button>
+        <button v-tooltip.top="$t('Italique (Ctrl I)')" type="button" class="item glyph" :class="{ active: allOn('italic') }" :aria-label="$t('Italique')" :aria-pressed="allOn('italic')" @click="toggleKey('italic')"><i class="glyph-italic">I</i></button>
+        <button v-tooltip.top="$t('Souligné (Ctrl U)')" type="button" class="item glyph" :class="{ active: allOn('underline') }" :aria-label="$t('Souligné')" :aria-pressed="allOn('underline')" @click="toggleKey('underline')"><u>U</u></button>
+        <button v-tooltip.top="$t('Barré (Ctrl Maj X)')" type="button" class="item glyph" :class="{ active: allOn('strike') }" :aria-label="$t('Barré')" :aria-pressed="allOn('strike')" @click="toggleKey('strike')"><s>S</s></button>
+      </div>
+
+      <div class="group">
+        <button v-tooltip.top="$t('Couleur du texte')" type="button" class="item" :aria-label="$t('Couleur du texte')" data-test="format-color" @click="toggle('ink')">
+          <span class="ink-glyph">A<span class="ink-bar" :style="{ background: inkCss }"></span></span>
+          <i class="pi pi-angle-down caret"></i>
+        </button>
+        <div v-if="open === 'ink'" class="menu column ink-menu">
+          <div class="swatch-row">
+            <button v-for="value in BOARD_COLORS" :key="value" v-tooltip.top="$t(COLOR_LABELS[value])" type="button" class="swatch ink-swatch" :class="{ active: currentInk === value }" :style="{ background: formatColor(value) }" :aria-label="$t(COLOR_LABELS[value])" @click="format({ color: value })"></button>
+          </div>
+          <label class="item wide weight-item custom-ink">
+            <input type="color" :value="inkHex" :aria-label="$t('Autre couleur…')" @change="format({ color: ($event.target as HTMLInputElement).value.toLowerCase() })" />
+            {{ $t('Autre couleur…') }}
+          </label>
+          <button type="button" class="item wide weight-item" :class="{ active: !currentInk }" @click="format({ color: null })"><i class="pi pi-replay"></i> {{ $t('Couleur de l’élément') }}</button>
+        </div>
+      </div>
+
+      <div class="group segmented">
+        <button v-for="align in ['left', 'center', 'right'] as const" :key="align" v-tooltip.top="$t(ALIGN_LABELS[align])" type="button" class="item" :class="{ active: shared('align') === align }" :aria-label="$t(ALIGN_LABELS[align])" @click="format({ align })">
+          <i :class="`pi pi-align-${align}`"></i>
+        </button>
+      </div>
+
+      <div class="group">
+        <button v-tooltip.top="`${$t('Retirer la mise en forme')} (Ctrl \\)`" type="button" class="item" :aria-label="$t('Retirer la mise en forme')" @click="format(CLEAR_FORMAT)"><i class="pi pi-eraser"></i></button>
+      </div>
+    </div>
+
     <template v-if="editable && !locked">
       <div v-if="has('shape')" class="group">
         <button v-tooltip.top="$t('Forme')" type="button" class="item" :aria-label="$t('Forme')" @click="toggle('shape')">
@@ -185,6 +350,21 @@ function toggle(menu: Menu): void {
           @click="patch({ size })"
         >
           {{ size.toUpperCase() }}
+        </button>
+      </div>
+
+      <div v-if="formattables.length" class="group">
+        <button
+          v-tooltip.top="$t('Mise en forme du texte')"
+          type="button"
+          class="item"
+          :class="{ active: formatOpen }"
+          :aria-label="$t('Mise en forme du texte')"
+          :aria-expanded="Boolean(formatOpen)"
+          data-test="format-toggle"
+          @click="emit('update:formatOpen', !formatOpen)"
+        >
+          <span class="ink-glyph">A<span class="ink-bar" :style="{ background: inkCss }"></span></span>
         </button>
       </div>
 
@@ -327,6 +507,101 @@ function toggle(menu: Menu): void {
 </template>
 
 <style scoped>
+.format-bar {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  z-index: 3;
+  display: flex;
+  width: max-content;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.25rem;
+  border: 1px solid var(--fb-border);
+  border-radius: 10px;
+  background: var(--fb-panel);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.16);
+  transform: translateX(-50%);
+}
+.format-bar.below {
+  top: calc(100% + 6px);
+  bottom: auto;
+}
+.font-button {
+  min-width: 8.5rem;
+  justify-content: space-between;
+}
+.size-group {
+  gap: 0;
+}
+.size-input {
+  width: 2.6rem;
+  height: 1.7rem;
+  padding: 0 0.3rem;
+  border: 1px solid var(--fb-border);
+  border-radius: 6px;
+  background: var(--fb-panel);
+  color: var(--fb-text);
+  font: inherit;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.size-input:focus {
+  border-color: var(--fb-accent);
+  outline: none;
+}
+.item.narrow {
+  min-width: 1.2rem;
+  padding: 0 0.1rem;
+}
+.size-menu {
+  max-height: 16rem;
+  overflow-y: auto;
+}
+.item.glyph {
+  font-size: 0.95rem;
+}
+.glyph-italic {
+  font-family: Georgia, serif;
+  font-style: italic;
+}
+.ink-glyph {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 0.95rem;
+  font-weight: 700;
+  line-height: 1;
+}
+.ink-bar {
+  width: 0.95rem;
+  height: 0.2rem;
+  margin-top: 0.1rem;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fb-text) 20%, transparent);
+}
+.ink-menu {
+  min-width: 13rem;
+}
+.ink-swatch {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--fb-text) 25%, transparent);
+}
+.ink-swatch.active {
+  box-shadow: 0 0 0 2px var(--fb-accent);
+}
+.custom-ink {
+  cursor: pointer;
+}
+.custom-ink input {
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
 .stroke-icon {
   display: block;
   width: 1rem;

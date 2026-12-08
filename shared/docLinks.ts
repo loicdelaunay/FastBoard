@@ -156,6 +156,26 @@ export function extractDocLinks(text: string): DocLinkTargets {
   return { paths: [...paths], docs: mentioned('doc'), tickets: mentioned('ticket'), boards: mentioned('board') };
 }
 
+/**
+ * Lignes d'une note (à partir de 1) où figure un lien que `cites` reconnaît, hors des blocs de code : pour ouvrir la
+ * note là où elle cite une autre note, un ticket ou un tableau blanc. Au plus `max` lignes.
+ */
+export function linesCiting(text: string, cites: (links: DocLinkTargets) => boolean, max = 20): number[] {
+  const lines: number[] = [];
+  let fence: string | null = null;
+  const rows = text.split('\n');
+  for (let index = 0; index < rows.length && lines.length < max; index += 1) {
+    const marker = /^\s*(```|~~~)/.exec(rows[index]!)?.[1] ?? null;
+    if (fence) {
+      if (marker === fence) fence = null;
+      continue;
+    }
+    if (marker) fence = marker;
+    else if (cites(extractDocLinks(rows[index]!))) lines.push(index + 1);
+  }
+  return lines;
+}
+
 const EXTERNAL = /^([a-z][a-z0-9+.-]*:|#|\/)/i;
 const MARKDOWN_IMAGE = /!\[([^\]\n]*)\]\(([^)\s]+)((?:\s+"[^"\n]*")?)\)/g;
 const WIKI_IMAGE = /!\[\[([^\]|#\n]*)(#[^\]|\n]*)?(?:\|([^\]\n]+))?\]\]/g;

@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.65.0';
+export const APP_VERSION = '2.66.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,15 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.66.0',
+    date: '2026-12-08',
+    changes: [
+      { category: 'Nouveauté', text: 'Tableaux blancs : le bouton « A » de la barre de sélection ouvre une barre de mise en forme du texte des formes, textes, post-it et cartes mentales : police, taille, gras, italique, souligné, barré, couleur (palette ou couleur libre) et alignement.' },
+      { category: 'Nouveauté', text: 'Tableaux blancs : raccourcis de mise en forme, sur la sélection ou pendant l’écriture : Ctrl B gras, Ctrl I italique, Ctrl U souligné, Ctrl Maj X barré, Ctrl Maj > et < pour la taille, Ctrl \\ pour tout retirer.' },
+      { category: 'Amélioration', text: 'Un rétrolien ouvre à l’endroit qui cite : la note sur ses lignes surlignées (indiquées dans la liste, « l. 12 »), le tableau blanc cadré sur le Fast Element qui montre la note, le ticket ou le tableau.' },
+    ],
+  },
   {
     version: '2.65.0',
     date: '2026-12-08',

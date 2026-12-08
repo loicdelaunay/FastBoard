@@ -12,7 +12,9 @@ import {
   MOCKUP_KINDS,
   MOCKUP_VARIANTS,
   SHAPE_KINDS,
+  TEXT_FONTS,
   TEXT_SIZES,
+  FORMAT_SIZE_LIMITS,
   WAYPOINTS_MAX,
   withGroup,
   type BoardColor,
@@ -28,6 +30,8 @@ import {
   type FastRefKind,
   type Side,
   type TemplateLink,
+  type TextFont,
+  type TextFormat,
 } from '../../shared/boards.ts';
 
 /**
@@ -172,6 +176,24 @@ function elementLook(value: unknown): { look: ElementLook } | Record<string, nev
   return Object.keys(look).length ? { look } : {};
 }
 
+/** Mise en forme du texte (barre « A ») ; absente si rien n'est lisible. */
+function textFormat(value: unknown): { format: TextFormat } | Record<string, never> {
+  if (!value || typeof value !== 'object') return {};
+  const raw = value as Raw;
+  const ink = typeof raw.color === 'string' && (HEX.test(raw.color) || BOARD_COLORS.includes(raw.color as BoardColor)) ? raw.color.toLowerCase() : undefined;
+  const format: TextFormat = {
+    ...optional('bold', raw.bold === true ? (true as const) : undefined),
+    ...optional('italic', raw.italic === true ? (true as const) : undefined),
+    ...optional('underline', raw.underline === true ? (true as const) : undefined),
+    ...optional('strike', raw.strike === true ? (true as const) : undefined),
+    ...optional('color', ink),
+    ...optional('size', typeof raw.size === 'number' && Number.isFinite(raw.size) ? Math.round(num(raw.size, 15, FORMAT_SIZE_LIMITS.min, FORMAT_SIZE_LIMITS.max)) : undefined),
+    ...optional('font', TEXT_FONTS.includes(raw.font as TextFont) ? (raw.font as TextFont) : undefined),
+    ...optional('align', ALIGNS.includes(raw.align as (typeof ALIGNS)[number]) ? (raw.align as TextFormat['align']) : undefined),
+  };
+  return Object.keys(format).length ? { format } : {};
+}
+
 /** Apparence exacte d'un lien ; absente si rien n'est lisible. */
 function connectorLook(value: unknown): { look: ConnectorLook } | Record<string, never> {
   if (!value || typeof value !== 'object') return {};
@@ -227,18 +249,20 @@ export function sanitizeElement(value: unknown): BoardElement | null {
     };
   }
   const box = { id, z, x: num(raw.x, 0), y: num(raw.y, 0), w: num(raw.w, 160, 4, 20_000), h: num(raw.h, 80, 4, 20_000), ...flags, ...elementLook(raw.look) };
+  // Seuls les éléments à texte se mettent en forme.
+  const formatted = { ...box, ...textFormat(raw.format) };
   switch (raw.type) {
     case 'shape':
-      return { ...box, type: 'shape', shape: pick(raw.shape, SHAPE_KINDS, 'rect'), text: text(raw.text), color: color(raw.color), fill: pick(raw.fill, FILL_STYLES, 'solid'), size: pick(raw.size, TEXT_SIZES, 'm') };
+      return { ...formatted, type: 'shape', shape: pick(raw.shape, SHAPE_KINDS, 'rect'), text: text(raw.text), color: color(raw.color), fill: pick(raw.fill, FILL_STYLES, 'solid'), size: pick(raw.size, TEXT_SIZES, 'm') };
     case 'text':
-      return { ...box, type: 'text', text: text(raw.text), color: color(raw.color), size: pick(raw.size, TEXT_SIZES, 'm'), align: pick(raw.align, ['left', 'center', 'right'] as const, 'left') };
+      return { ...formatted, type: 'text', text: text(raw.text), color: color(raw.color), size: pick(raw.size, TEXT_SIZES, 'm'), align: pick(raw.align, ['left', 'center', 'right'] as const, 'left') };
     case 'sticky':
-      return { ...box, type: 'sticky', text: text(raw.text), color: pick(raw.color, BOARD_COLORS, 'yellow'), votes: Array.isArray(raw.votes) ? [...new Set(raw.votes.filter((vote): vote is number => Number.isInteger(vote)))].slice(0, 500) : [] };
+      return { ...formatted, type: 'sticky', text: text(raw.text), color: pick(raw.color, BOARD_COLORS, 'yellow'), votes: Array.isArray(raw.votes) ? [...new Set(raw.votes.filter((vote): vote is number => Number.isInteger(vote)))].slice(0, 500) : [] };
     case 'frame':
       return { ...box, type: 'frame', title: text(raw.title, 200), color: color(raw.color) };
     case 'mind':
       // Un nœud de carte mentale ne se groupe pas : sa carte le range.
-      return withGroup({ ...box, type: 'mind', text: text(raw.text, 2000), color: color(raw.color), parent: typeof raw.parent === 'string' && raw.parent ? raw.parent.slice(0, 40) : null, direction: raw.direction === 'left' ? 'left' : 'right' }, null);
+      return withGroup({ ...formatted, type: 'mind', text: text(raw.text, 2000), color: color(raw.color), parent: typeof raw.parent === 'string' && raw.parent ? raw.parent.slice(0, 40) : null, direction: raw.direction === 'left' ? 'left' : 'right' }, null);
     case 'path': {
       const points = Array.isArray(raw.points) ? raw.points.slice(0, BOARD_LIMITS.pathPoints * 2).map((point) => num(point, 0)) : [];
       return { ...box, type: 'path', points: points.length % 2 ? points.slice(0, -1) : points, color: color(raw.color), width: num(raw.width, 3, 1, 60), highlighter: raw.highlighter === true };

@@ -88,6 +88,21 @@ function nodeAttributes(item: NodeElement | FrameElement): Style {
     case 'fast':
       break;
   }
+  // Mise en forme du texte (barre « A ») : ce que D2 sait en rendre.
+  const format = item.type === 'frame' || item.type === 'fast' ? undefined : item.format;
+  if (format) {
+    const ink = format.color ? (exact(format.color) ?? (format.color === 'default' ? BOARD_PALETTE.default.text : (BOARD_PALETTE[format.color as BoardColor]?.stroke ?? null))) : null;
+    if (ink) {
+      const at = attributes.findIndex(([key]) => key === 'style.font-color');
+      if (at >= 0) attributes.splice(at, 1);
+      attributes.push(['style.font-color', ink]);
+    }
+    if (format.size) attributes.push(['style.font-size', Math.min(100, Math.max(8, format.size))]);
+    if (format.bold) attributes.push(['style.bold', true]);
+    if (format.italic) attributes.push(['style.italic', true]);
+    if (format.underline) attributes.push(['style.underline', true]);
+    if (format.font === 'mono') attributes.push(['style.font', 'mono']);
+  }
   return attributes;
 }
 

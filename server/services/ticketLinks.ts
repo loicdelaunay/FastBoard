@@ -1,6 +1,6 @@
 import type { BoardLinksDTO } from '../../shared/boards.ts';
 import { docTitle, type DocLinkNoteDTO, type DocLinkTicketDTO } from '../../shared/docs.ts';
-import { boardsCiting, visibleBoards } from '../boards/links.ts';
+import { boardsCiting, citingLines, visibleBoards } from '../boards/links.ts';
 import type { AppContext } from '../context.ts';
 import { docsEnabled, listSpaces } from '../docs/store.ts';
 import type { AuthUser } from './access.ts';
@@ -83,7 +83,11 @@ export function ticketLinks(ctx: AppContext, user: AuthUser, ticketId: number): 
       : [];
 
   return {
-    backlinks: { notes: citingNotes.map(toNote), tickets: citingTickets.map(toTicket), boards: boardsCiting(ctx, user, 'ticket', ticketId) },
+    backlinks: {
+      notes: citingNotes.map((row) => ({ ...toNote(row), lines: citingLines(ctx, row, (links) => links.tickets.includes(ticketId)) })),
+      tickets: citingTickets.map(toTicket),
+      boards: boardsCiting(ctx, user, 'ticket', ticketId),
+    },
     outgoing: { notes, tickets, boards: visibleBoards(ctx, user, [...cited.board]) },
   };
 }

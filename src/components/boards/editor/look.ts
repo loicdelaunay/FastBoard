@@ -1,4 +1,4 @@
-import type { ConnectorElement, ElementLook, ImageElement, RichRun, ShapeElement, TextElement } from '@shared/boards';
+import { BOARD_COLORS, TEXT_FONT_FAMILIES, type BoardColor, type ConnectorElement, type ElementLook, type ImageElement, type RichRun, type ShapeElement, type TextElement, type TextFormat } from '@shared/boards';
 import { exactTextBox, type Rect } from '@shared/boardGeometry';
 import { textPx } from './model';
 
@@ -74,7 +74,31 @@ export function textStyle(element: ShapeElement | TextElement): Css {
     fontFamily: look.font ? `${look.font}, ${EXACT_FONT}` : EXACT_FONT,
     whiteSpace: look.nowrap ? 'pre' : 'pre-wrap',
     opacity: look.opacity,
+    ...formatStyle(element.format),
   };
+}
+
+/** Couleur du texte choisie dans la barre « A » : une couleur de la palette (qui suit le thème) ou `#rrggbb`. */
+export function formatColor(color: string): string {
+  if (color === 'default') return 'var(--board-default-text)';
+  return (BOARD_COLORS as readonly string[]).includes(color) ? `var(--board-${color as BoardColor}-stroke)` : color;
+}
+
+/** Style d'un texte mis en forme depuis la barre « A » (les réglages absents gardent ceux de l'élément). */
+export function formatStyle(format: TextFormat | undefined): Css {
+  if (!format) return {};
+  const decorations = [format.underline ? 'underline' : '', format.strike ? 'line-through' : ''].filter(Boolean).join(' ');
+  const css: Css = {
+    fontWeight: format.bold ? 700 : undefined,
+    fontStyle: format.italic ? 'italic' : undefined,
+    textDecoration: decorations || undefined,
+    color: format.color ? formatColor(format.color) : undefined,
+    fontSize: format.size ? `${format.size}px` : undefined,
+    fontFamily: format.font ? TEXT_FONT_FAMILIES[format.font] : undefined,
+    textAlign: format.align,
+    justifyContent: format.align ? { left: 'flex-start', center: 'center', right: 'flex-end' }[format.align] : undefined,
+  };
+  return Object.fromEntries(Object.entries(css).filter(([, value]) => value !== undefined));
 }
 
 /** Un morceau de texte enrichi. */

@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import { useConfirm } from 'primevue/useconfirm';
 import Button from 'primevue/button';
 import { findQuote, type DocCommentDTO, type DocQuote } from '@shared/docComments';
+import type { BoardSearchHitDTO } from '@shared/boards';
 import type { DocLinkNoteDTO, DocLinksDTO, DocLinkTicketDTO, DocNodeDTO } from '@shared/docs';
 import type { UserSummaryDTO } from '@shared/types';
 import { api } from '@/api';
@@ -17,7 +18,8 @@ import { useAuthStore } from '@/stores/auth';
 import { docResolver } from '@/utils/docRender';
 import { formatRelative } from '@/utils/format';
 import { notifyError } from '@/utils/notify';
-import { boardRoute, ticketRoute, vOpenRoute } from '@/utils/openRoute';
+import { linkedBoardRoute, linkedLinesHint, linkedNoteRoute } from '@/utils/citations';
+import { ticketRoute, vOpenRoute } from '@/utils/openRoute';
 
 import { t } from '@/i18n';
 /** Panneau d'une note : ses liens, ce qui la cite, et les commentaires posés sur ses passages. */
@@ -56,8 +58,13 @@ const groups = computed(() => {
   ];
 });
 
-function openBoard(id: number): void {
-  void router.push({ name: 'board-file', params: { boardId: id } });
+/** Un rétrolien s'ouvre là où il cite la note : ses lignes surlignées, ou les Fast Elements du tableau. */
+function openBoard(board: BoardSearchHitDTO): void {
+  void router.push(linkedBoardRoute(board));
+}
+function openNote(note: DocLinkNoteDTO): void {
+  if (note.lines?.length) void router.push(linkedNoteRoute(note));
+  else openNode(note.id);
 }
 
 function openTicketLink(ticket: DocLinkTicketDTO): void {
@@ -196,15 +203,16 @@ function choose(thread: Thread): void {
       <section v-for="group in groups" :key="group.key" class="group">
         <h4>{{ group.label }} <span class="muted">{{ group.notes.length + group.tickets.length + group.boards.length }}</span></h4>
         <p v-if="!group.notes.length && !group.tickets.length && !group.boards.length && !group.broken.length" class="muted small">{{ group.empty }}</p>
-        <button v-for="note in group.notes" :key="`n${note.id}`" type="button" class="entry" :title="note.path" @click="openNode(note.id)">
+        <button v-for="note in group.notes" :key="`n${note.id}`" type="button" class="entry" :title="note.path" :data-note="note.id" @click="openNote(note)">
           <i class="pi pi-file"></i>
           <span class="names"><strong class="truncate">{{ note.title }}</strong><small class="muted truncate">{{ noteHint(note) }}</small></span>
+          <small v-if="note.lines?.length" class="where muted">{{ linkedLinesHint(note.lines) }}</small>
         </button>
         <button v-for="ticket in group.tickets" :key="`t${ticket.id}`" type="button" v-open-route="ticketRoute(ticket)" class="entry" :data-ticket="ticket.id" @click="openTicketLink(ticket)">
           <i class="pi pi-ticket"></i>
           <span class="names"><strong class="truncate">{{ ticket.key }}</strong><small class="muted truncate">{{ ticket.title }}</small></span>
         </button>
-        <button v-for="board in group.boards" :key="`b${board.id}`" type="button" v-open-route="boardRoute(board.id)" class="entry" :data-board="board.id" @click="openBoard(board.id)">
+        <button v-for="board in group.boards" :key="`b${board.id}`" type="button" v-open-route="linkedBoardRoute(board)" class="entry" :data-board="board.id" @click="openBoard(board)">
           <i class="pi pi-objects-column board-icon"></i>
           <span class="names"><strong class="truncate">{{ board.title }}</strong><small class="muted truncate">{{ board.spaceName }} · {{ board.path }}</small></span>
         </button>
@@ -350,6 +358,11 @@ button.entry:hover {
   flex: 1;
   flex-direction: column;
   min-width: 0;
+}
+.where {
+  flex: none;
+  font-size: 0.72rem;
+  white-space: nowrap;
 }
 .help {
   margin: 0;

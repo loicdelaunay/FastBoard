@@ -166,6 +166,8 @@ export interface BoardSearchHitDTO {
   spaceName: string;
   path: string;
   title: string;
+  /** Rétrolien : éléments du tableau (Fast Elements) qui montrent l'objet, pour l'ouvrir sur eux. */
+  elements?: string[];
 }
 
 /** Ce qui cite un tableau (notes et tickets par une mention, tableaux par un Fast Element), et ce qu'il montre. */
@@ -313,6 +315,39 @@ export function richForText(rich: readonly RichLine[], text: string): RichLine[]
   return formatted ? lines : undefined;
 }
 
+/** Polices proposées pour le texte d'un élément (barre de mise en forme) ; absente : celle de l'interface. */
+export const TEXT_FONTS = ['sans', 'serif', 'mono', 'hand'] as const;
+export type TextFont = (typeof TEXT_FONTS)[number];
+/** Familles CSS des polices proposées, les mêmes sur le tableau, à l'export et dans les aperçus. */
+export const TEXT_FONT_FAMILIES: Record<TextFont, string> = {
+  sans: 'Helvetica, Arial, sans-serif',
+  serif: "Georgia, 'Times New Roman', serif",
+  mono: "'JetBrains Mono', Consolas, 'Courier New', monospace",
+  hand: "'Comic Sans MS', 'Segoe Print', 'Bradley Hand', 'Chalkboard SE', cursive",
+};
+/** Tailles de texte proposées (px) ; on peut en écrire une autre entre les bornes. */
+export const FORMAT_SIZES = [10, 12, 14, 16, 18, 20, 24, 28, 32, 40, 48, 64, 80, 96] as const;
+export const FORMAT_SIZE_LIMITS = { min: 6, max: 200 } as const;
+
+/**
+ * Mise en forme du texte d'un élément (forme, texte, post-it, nœud de carte mentale), choisie dans la barre « A » :
+ * gras, italique, souligné, barré, couleur (une couleur de la palette, qui suit le thème, ou `#rrggbb`), taille en px (à
+ * la place de S, M, L, XL), police et alignement. Elle s'applique à tout le texte de l'élément.
+ */
+export interface TextFormat {
+  bold?: true;
+  italic?: true;
+  underline?: true;
+  strike?: true;
+  color?: string;
+  size?: number;
+  font?: TextFont;
+  align?: 'left' | 'center' | 'right';
+}
+export type TextFormatKey = keyof TextFormat;
+/** Changement de mise en forme : une valeur la pose, `null` la retire. */
+export type TextFormatChange = { [K in TextFormatKey]?: TextFormat[K] | null };
+
 interface Placed {
   id: string;
   /** Ordre d'empilement : le plus grand est devant. */
@@ -327,6 +362,8 @@ interface Placed {
   group?: string;
   /** Apparence exacte (diagramme importé) ; absente : celle de la palette et du thème. */
   look?: ElementLook;
+  /** Mise en forme du texte, prioritaire sur la taille, l'alignement et l'apparence exacte. */
+  format?: TextFormat;
 }
 
 export interface ShapeElement extends Placed {
@@ -599,6 +636,123 @@ export function lookAfterPatch(look: (ElementLook & ConnectorLook) | undefined, 
   }
   if (keys.has('weight')) delete next.width;
   if (keys.has('dashed')) delete next.dash;
+  return Object.keys(next).length ? next : undefined;
+}
+
+// --- Mise en forme du texte (barre « A ») ------------------------------------------------------------------------------
+
+/** Éléments dont le texte se met en forme depuis la barre « A » et ses raccourcis. */
+export const FORMATTABLE_TYPES = ['shape', 'text', 'sticky', 'mind'] as const;
+export type FormattableElement = ShapeElement | TextElement | StickyElement | MindElement;
+export const isFormattable = (element: BoardElement): element is FormattableElement => (FORMATTABLE_TYPES as readonly string[]).includes(element.type);
+
+/** Taille du texte d'un élément sans mise en forme (px). */
+export function baseTextPx(element: FormattableElement): number {
+  if (element.type === 'shape' || element.type === 'text') return TEXT_SIZE_PX[element.size];
+  if (element.type === 'sticky') return 15;
+  return element.parent ? 14 : 17;
+}
+
+/** Mise en forme telle qu'elle s'affiche : celle choisie, sinon celle de l'apparence exacte (et de tous ses morceaux). */
+export interface EffectiveFormat {
+  bold: boolean;
+  italic: boolean;
+  underline: boolean;
+  strike: boolean;
+  /** Couleur de la palette ou `#rrggbb` ; `null` : celle de l'élément. */
+  color: string | null;
+  size: number;
+  font: TextFont | null;
+  align: 'left' | 'center' | 'right';
+}
+
+export function effectiveFormat(element: FormattableElement): EffectiveFormat {
+  const format = element.format ?? {};
+  const look = element.look;
+  const runs = look?.rich?.flatMap((line) => line.r).filter((run) => run.t.trim()) ?? [];
+  const every = (key: 'b' | 'i' | 'u' | 's') => runs.length > 0 && runs.every((run) => run[key]);
+  const common = <K extends 'c' | 'z'>(key: K): RichRun[K] | undefined => (runs.length && runs.every((run) => run[key] === runs[0]![key]) ? runs[0]![key] : undefined);
+  const lookColor = look?.text && /^#[0-9a-f]{6}$/i.test(look.text) ? look.text : undefined;
+  return {
+    bold: Boolean(format.bold || look?.bold || every('b')),
+    italic: Boolean(format.italic || look?.italic || every('i')),
+    underline: Boolean(format.underline || look?.underline || every('u')),
+    strike: Boolean(format.strike || every('s')),
+    color: format.color ?? common('c') ?? lookColor ?? null,
+    size: format.size ?? common('z') ?? look?.fontSize ?? baseTextPx(element),
+    font: format.font ?? null,
+    align: element.type === 'text' ? (look?.align ?? element.align) : (format.align ?? look?.align ?? (element.type === 'sticky' ? 'left' : 'center')),
+  };
+}
+
+/** Réglages de l'apparence exacte (et de ses morceaux) qu'un réglage de mise en forme remplace. */
+const LOOK_FIELDS: Record<TextFormatKey, { look?: keyof ElementLook; run?: keyof RichRun }> = {
+  bold: { look: 'bold', run: 'b' },
+  italic: { look: 'italic', run: 'i' },
+  underline: { look: 'underline', run: 'u' },
+  strike: { run: 's' },
+  color: { look: 'text', run: 'c' },
+  size: { look: 'fontSize', run: 'z' },
+  font: { look: 'font', run: 'f' },
+  align: { look: 'align' },
+};
+
+/**
+ * Correctif d'un élément pour un changement de mise en forme : `format` à jour (l'alignement d'un élément texte reste
+ * son `align`), et, pour un diagramme importé, son apparence exacte sans les réglages remplacés (de l'élément et de
+ * chaque morceau de son texte), pour que le choix se voie et qu'un retrait ramène au réglage par défaut.
+ */
+export function formatPatch(element: FormattableElement, change: TextFormatChange): Record<string, unknown> {
+  const keys = (Object.keys(change) as TextFormatKey[]).filter((key) => change[key] !== undefined);
+  const patch: Record<string, unknown> = {};
+  const format: Record<string, unknown> = { ...element.format };
+  for (const key of keys) {
+    const value = change[key];
+    if (key === 'align' && element.type === 'text') {
+      patch.align = value ?? 'left';
+      delete format.align;
+    } else if (value === null) delete format[key];
+    else format[key] = value;
+  }
+  patch.format = Object.keys(format).length ? format : undefined;
+  if (element.look) {
+    const look: Record<string, unknown> = { ...element.look };
+    let rich = element.look.rich;
+    for (const key of keys) {
+      const { look: field, run } = LOOK_FIELDS[key];
+      if (field) delete look[field];
+      if (run && rich) rich = rich.map((line) => ({ ...line, r: line.r.map((piece) => Object.fromEntries(Object.entries(piece).filter(([name]) => name !== run)) as unknown as RichRun) }));
+      if (key === 'align' && rich) rich = rich.map(({ a: _a, ...line }) => line);
+    }
+    if (rich) look.rich = rich;
+    patch.look = Object.keys(look).length ? look : undefined;
+  }
+  return patch;
+}
+
+/** Bascule d'un réglage pour plusieurs éléments : il se retire s'ils l'ont tous, sinon il se pose partout. */
+export function toggleFormat(elements: readonly FormattableElement[], key: 'bold' | 'italic' | 'underline' | 'strike'): TextFormatChange {
+  return { [key]: elements.length && elements.every((element) => effectiveFormat(element)[key]) ? null : true };
+}
+
+/** Retire la mise en forme des caractères (gras, couleur, taille, police…), sans toucher à l'alignement. */
+export const CLEAR_FORMAT: TextFormatChange = { bold: null, italic: null, underline: null, strike: null, color: null, size: null, font: null };
+
+/** Taille suivante, plus grande ou plus petite, parmi celles proposées. */
+export function stepFormatSize(size: number, up: boolean): number {
+  const next = up ? FORMAT_SIZES.find((preset) => preset > size) : [...FORMAT_SIZES].reverse().find((preset) => preset < size);
+  return next ?? (up ? Math.min(FORMAT_SIZE_LIMITS.max, Math.round(size * 1.25)) : Math.max(FORMAT_SIZE_LIMITS.min, Math.round(size * 0.8)));
+}
+
+/**
+ * Mise en forme après une modification qui ne la donne pas (`format` absent du correctif) : une taille S à XL ou un
+ * alignement choisis dans la barre principale remplacent les siens.
+ */
+export function formatAfterPatch(format: TextFormat | undefined, patch: Readonly<Record<string, unknown>>): TextFormat | undefined {
+  if (!format || !('size' in patch || 'align' in patch)) return format;
+  const next = { ...format };
+  if ('size' in patch) delete next.size;
+  if ('align' in patch) delete next.align;
   return Object.keys(next).length ? next : undefined;
 }
 

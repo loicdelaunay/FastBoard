@@ -194,7 +194,22 @@ const LOOK_LABELS: Record<string, string> = {
   stretch: "Style : étirement",
 };
 
+const FORMAT_LABELS: Record<string, string> = {
+  bold: "Texte : gras",
+  italic: "Texte : italique",
+  underline: "Texte : souligné",
+  strike: "Texte : barré",
+  color: "Texte : couleur",
+  size: "Texte : taille",
+  font: "Texte : police",
+  align: "Texte : alignement",
+};
+
 function aspectLabel(aspect: string): string {
+  if (aspect.startsWith("format.")) {
+    const setting = aspect.slice(7);
+    return FORMAT_LABELS[setting] ? t(FORMAT_LABELS[setting]) : aspect;
+  }
   if (aspect.startsWith("look.")) {
     const setting = aspect.slice(5);
     return LOOK_LABELS[setting]
@@ -225,6 +240,7 @@ const COLOR_ASPECTS = new Set([
   "look.fill",
   "look.stroke",
   "look.text",
+  "format.color",
 ]);
 const round = (value: number) => Math.round(value * 10) / 10;
 const excerpt = (text: string, max = 140) =>

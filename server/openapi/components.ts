@@ -395,8 +395,14 @@ export const componentSchemas: Record<string, Schema> = {
     spaceName: str(),
     createdAt: dateTime(),
   }),
-  DocLinkNote: obj({ id: int(), spaceId: int(), spaceName: str(), path: str(), title: str() }),
-  BoardLinkBoard: obj({ id: int(), spaceId: int(), spaceName: str(), path: str(), title: str() }),
+  DocLinkNote: obj(
+    { id: int(), spaceId: int(), spaceName: str(), path: str(), title: str(), lines: { ...arr(int()), description: 'Rétrolien : lignes de la note (à partir de 1) où elle cite l’objet ; l’ouvrir avec `?lines=`.' } },
+    ['lines'],
+  ),
+  BoardLinkBoard: obj(
+    { id: int(), spaceId: int(), spaceName: str(), path: str(), title: str(), elements: { ...arr(str()), description: 'Rétrolien : Fast Elements du tableau qui montrent l’objet ; l’ouvrir avec `?elements=`.' } },
+    ['elements'],
+  ),
   BoardAsset: obj({
     id: int(),
     spaceId: int(),

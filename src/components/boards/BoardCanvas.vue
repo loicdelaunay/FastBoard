@@ -17,10 +17,16 @@ import {
   BOARD_ASSET_LIMITS,
   boardAssetUrl,
   boardIconUrl,
+  CLEAR_FORMAT,
+  effectiveFormat,
   elementGroup,
+  formatPatch,
+  isFormattable,
   isPlaced,
   newElementId,
   richForText,
+  stepFormatSize,
+  toggleFormat,
   shiftConnector,
   withGroup,
   BOARD_VERSION_IMAGE,
@@ -47,6 +53,8 @@ import {
   type StickyElement,
   type TableElement,
   type TextElement,
+  type TextFormatChange,
+  type FormattableElement,
 } from '@shared/boards';
 import type { UserSummaryDTO } from '@shared/types';
 import { api } from '@/api';
@@ -64,7 +72,7 @@ import BoardDrawioDialog from './BoardDrawioDialog.vue';
 import BoardTemplateMergeDialog from './BoardTemplateMergeDialog.vue';
 import BoardExactText from './BoardExactText.vue';
 import BoardFindBar from './BoardFindBar.vue';
-import { bodyStyle, connectorHeadStyle, connectorLineStyle, exactBox, flipTransform, imageFit, imageTransform, localRotation, lookColor, runStyle, textStyle, worldRotation } from './editor/look';
+import { bodyStyle, connectorHeadStyle, connectorLineStyle, exactBox, flipTransform, formatStyle, imageFit, imageTransform, localRotation, lookColor, runStyle, textStyle, worldRotation } from './editor/look';
 import BoardExportDialog from './BoardExportDialog.vue';
 import BoardFastCard from './BoardFastCard.vue';
 import BoardFastPicker from './BoardFastPicker.vue';
@@ -74,7 +82,7 @@ import BoardQuickAdd from './BoardQuickAdd.vue';
 import BoardSelectionBar from './BoardSelectionBar.vue';
 import BoardTable from './BoardTable.vue';
 import BoardToolbar from './BoardToolbar.vue';
-import { BoardModel, measureText, mindSize, textPx } from './editor/model';
+import { BoardModel, formatFont, measureText, mindSize, textPx } from './editor/model';
 import { buildExportSvg, download, exportFileName, rasterize, toPdf, type ExportFormat } from './editor/exportImage';
 import { iconLibrary, libraryMarkup, loadIconLibrary } from './editor/icons';
 import { BOARD_REPAINT } from './editor/paint';
@@ -174,15 +182,17 @@ const SMALLEST_PX = 10;
 const STICKY_LINE = 1.35;
 /** Largeur moyenne d'un caractère (gras), en proportion de la taille du texte. */
 const CHAR_WIDTH = 0.56;
-function stickyTextStyle(element: Pick<StickyElement, 'w' | 'h' | 'text'>): Record<string, string | number> {
+function stickyTextStyle(element: Pick<StickyElement, 'w' | 'h' | 'text' | 'format'>): Record<string, string | number> {
+  // Une taille choisie dans la barre « A » remplace la taille habituelle (le texte grandit toujours en dézoomant).
+  const base = element.format?.size ?? STICKY_FONT;
   const room = Math.max(1, element.h - STICKY_PADDING * 2);
   const width = Math.max(1, element.w - STICKY_PADDING * 2);
   let font = Math.min(READABLE_PX / view.zoom, room / STICKY_LINE);
   // Le mot le plus long tient sur une ligne, tant que le texte reste lisible : pas de mot coupé en deux.
   const longest = Math.max(1, ...element.text.split(/\s+/).map((word) => word.length));
   font = Math.min(font, Math.max(width / (longest * CHAR_WIDTH), SMALLEST_PX / view.zoom));
-  font = Math.max(STICKY_FONT, font);
-  return { fontSize: `${Math.round(font * 10) / 10}px`, WebkitLineClamp: Math.max(1, Math.floor(room / (font * STICKY_LINE))) };
+  font = Math.max(base, font);
+  return { ...formatStyle(element.format), fontSize: `${Math.round(font * 10) / 10}px`, WebkitLineClamp: Math.max(1, Math.floor(room / (font * STICKY_LINE))) };
 }
 const gapText = (guide: SnapGuide): string => String(Math.round(Math.hypot(guide.x2 - guide.x1, guide.y2 - guide.y1)));
 const gapWidth = (guide: SnapGuide): number => gapText(guide).length * 7 + 12;
@@ -1520,10 +1530,14 @@ function exactTextStyle(element: ShapeElement | TextElement): Record<string, str
   return { ...style, ...extra };
 }
 
-/** Style de la zone d'écriture d'un texte à l'apparence exacte ; vide pour les autres. */
+/** Style de la zone d'écriture : celui du texte affiché (apparence exacte, mise en forme de la barre « A »). */
 const editTextStyle = computed(() => {
-  const exact = editing.value?.field === 'text' ? exactElement(editingElement.value) : null;
-  return exact ? exactTextStyle(exact) : undefined;
+  if (editing.value?.field !== 'text') return undefined;
+  const element = editingElement.value;
+  const exact = exactElement(element);
+  if (exact) return exactTextStyle(exact);
+  if (element?.type === 'sticky' && element.format) return { ...formatStyle(element.format), fontSize: `${element.format.size ?? STICKY_FONT}px` };
+  return element && isFormattable(element) && element.format ? formatStyle(element.format) : undefined;
 });
 const editAlign = computed(() => {
   const exact = editing.value?.field === 'text' ? exactElement(editingElement.value) : null;
@@ -1569,9 +1583,9 @@ async function startEdit(id: string, field: 'text' | 'title' | 'label', fresh = 
  */
 function grownHeight(element: ShapeElement | StickyElement, text: string): number | null {
   if (element.type === 'shape' && element.look) return exactGrownHeight(element, text);
-  const fontSize = element.type === 'shape' ? textPx(element.size) : 15;
+  const fontSize = element.format?.size ?? (element.type === 'shape' ? textPx(element.size) : 15);
   const area = (h: number) => (element.type === 'shape' ? textBox(element.shape, element.w, h) : { w: element.w, h });
-  const needed = measureText(text, area(element.h).w, fontSize, element.type === 'sticky' ? 14 : 10).height;
+  const needed = measureText(text, area(element.h).w, fontSize, element.type === 'sticky' ? 14 : 10, formatFont(element.format)).height;
   if (needed <= area(element.h).h + 0.5) return null;
   let h = Math.ceil(element.h / GRID) * GRID;
   while (area(h).h < needed && h < 10_000) h += GRID;
@@ -1590,6 +1604,75 @@ function exactGrownHeight(element: ShapeElement | TextElement, text: string): nu
   const needed = measureText(text, nowrap ? 0 : inner.w, fontSize, 0, { weight: style.fontWeight, style: style.fontStyle as string | undefined, family: style.fontFamily as string | undefined, lineHeight: 1.2 }).height;
   if (needed <= inner.h + 0.5) return null;
   return Math.ceil(element.h + needed - inner.h);
+}
+
+/** Hauteur d'un élément texte d'après ses lignes, dans sa taille et sa police. */
+function textHeight(element: TextElement, text: string): number {
+  return Math.max(32, Math.round(measureText(text, element.w, element.format?.size ?? textPx(element.size), 4, formatFont(element.format)).height));
+}
+
+// --- Mise en forme du texte (barre « A » et raccourcis) -------------------------------------------------------------------
+
+/** Barre de mise en forme du texte ouverte au-dessus de la barre de sélection (elle le reste d'une sélection à l'autre). */
+const formatBarOpen = ref(false);
+/** Éléments choisis dont le texte se met en forme. */
+const formattableSelection = computed(() => selected.value.filter((element): element is FormattableElement => isFormattable(element) && !element.locked));
+
+/**
+ * Met en forme le texte des éléments choisis : le même changement pour tous, ou un changement propre à chacun (taille
+ * suivante). Une forme ou un post-it qui déborde s'agrandit, un texte prend la hauteur de ses lignes, un nœud de carte
+ * mentale sa taille (et sa carte se range). Un seul pas d'annulation.
+ */
+function formatSelection(change: TextFormatChange | ((element: FormattableElement) => TextFormatChange)): void {
+  if (!editable.value) return;
+  const patches = new Map<string, Record<string, unknown>>();
+  const maps = new Set<string>();
+  for (const element of formattableSelection.value) {
+    const patch = formatPatch(element, typeof change === 'function' ? change(element) : change);
+    const next = { ...element, ...patch } as FormattableElement;
+    if (next.type === 'shape' || next.type === 'sticky') {
+      const grown = grownHeight(next, next.text);
+      if (grown !== null) patch.h = grown;
+    } else if (next.type === 'text') patch.h = next.look ? (exactGrownHeight(next, next.text) ?? next.h) : textHeight(next, next.text);
+    else if (next.type === 'mind') {
+      Object.assign(patch, mindSize(next));
+      const rootNode = mindRoot(model.index.value, next.id);
+      if (rootNode) maps.add(rootNode.id);
+    }
+    patches.set(element.id, patch);
+  }
+  if (!patches.size) return;
+  model.stopCapturing();
+  model.updateMany(patches);
+  for (const id of maps) model.layoutMind(id);
+  model.stopCapturing();
+}
+
+/** Taille du texte plus grande ou plus petite, pour chaque élément depuis la sienne. */
+const stepSize = (up: boolean) => formatSelection((element) => ({ size: stepFormatSize(effectiveFormat(element).size, up) }));
+
+/**
+ * Raccourcis de mise en forme, sur les éléments choisis ou pendant l'écriture : Ctrl B gras, Ctrl I italique, Ctrl U
+ * souligné, Ctrl Maj X barré, Ctrl Maj > et Ctrl Maj < (ou Ctrl < sur un clavier français) taille, Ctrl \ retire la mise
+ * en forme. `true` s'il a servi.
+ */
+function formatShortcut(event: KeyboardEvent): boolean {
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || !editable.value || !formattableSelection.value.length) return false;
+  const key = event.key.toLowerCase();
+  const targets = formattableSelection.value;
+  let run: (() => void) | null = null;
+  if (!event.shiftKey && key === 'b') run = () => formatSelection(toggleFormat(targets, 'bold'));
+  else if (!event.shiftKey && key === 'i') run = () => formatSelection(toggleFormat(targets, 'italic'));
+  else if (!event.shiftKey && key === 'u') run = () => formatSelection(toggleFormat(targets, 'underline'));
+  else if (event.shiftKey && key === 'x') run = () => formatSelection(toggleFormat(targets, 'strike'));
+  else if (key === '>' || (event.shiftKey && event.code === 'Period')) run = () => stepSize(true);
+  else if (key === '<' || (event.shiftKey && event.code === 'Comma')) run = () => stepSize(false);
+  else if (key === '\\') run = () => formatSelection(CLEAR_FORMAT);
+  if (!run) return false;
+  event.preventDefault();
+  event.stopPropagation();
+  run();
+  return true;
 }
 
 /** Enregistre le texte écrit ; une forme ou un post-it qui déborde s'agrandit. */
@@ -1624,7 +1707,7 @@ function commitEdit(): void {
       if (element.look) {
         const grown = exactGrownHeight(element, text);
         if (grown !== null) patch.h = grown;
-      } else patch.h = Math.max(32, Math.round(measureText(text, element.w, textPx(element.size), 4).height));
+      } else patch.h = textHeight(element, text);
     }
     // Un texte importé garde sa mise en forme (gras, couleurs, tailles) ligne par ligne.
     const look = exactElement(element)?.look;
@@ -1633,7 +1716,7 @@ function commitEdit(): void {
       const kept = richForText(rich, text);
       patch.look = kept ? { ...rest, rich: kept } : rest;
     }
-    if (element.type === 'mind') Object.assign(patch, mindSize({ text, parent: element.parent }));
+    if (element.type === 'mind') Object.assign(patch, mindSize({ text, parent: element.parent, format: element.format }));
   }
   model.update(current.id, patch);
   if (element.type === 'mind') {
@@ -1728,6 +1811,7 @@ function addMindNode(of: MindElement, sibling: boolean): void {
 
 function onEditKey(event: KeyboardEvent): void {
   event.stopPropagation();
+  if (formatShortcut(event)) return;
   const element = editingElement.value;
   if (event.key === 'Escape') {
     event.preventDefault();
@@ -1822,6 +1906,7 @@ function nudge(dx: number, dy: number): void {
 function onKeyDown(event: KeyboardEvent): void {
   const target = event.target as HTMLElement;
   if (target.closest('input, textarea, [contenteditable="true"], [contenteditable="plaintext-only"]')) return;
+  if (formatShortcut(event)) return;
   const mod = event.ctrlKey || event.metaKey;
   const key = event.key.toLowerCase();
   if (event.key === ' ') {
@@ -3277,7 +3362,7 @@ defineExpose({ fit, openImport, openDrawio, openExportImage, renderImage });
               <BoardExactText :element="element" />
             </foreignObject>
             <foreignObject v-else-if="editingId !== element.id" :x="box(element).x" :y="box(element).y" :width="box(element).w" :height="box(element).h">
-              <div class="label" :class="`size-${element.size}`">{{ element.text }}</div>
+              <div class="label" :class="`size-${element.size}`" :style="formatStyle(element.format)">{{ element.text }}</div>
             </foreignObject>
           </g>
 
@@ -3297,7 +3382,7 @@ defineExpose({ fit, openImport, openDrawio, openExportImage, renderImage });
               <BoardExactText :element="element" />
             </foreignObject>
             <foreignObject v-else-if="editingId !== element.id" :x="element.x" :y="element.y" :width="element.w" :height="element.h">
-              <div class="free-text" :class="[`size-${element.size}`, `align-${element.align}`]">{{ element.text }}</div>
+              <div class="free-text" :class="[`size-${element.size}`, `align-${element.align}`]" :style="formatStyle(element.format)">{{ element.text }}</div>
             </foreignObject>
             <rect v-else :x="element.x" :y="element.y" :width="element.w" :height="element.h" fill="transparent" />
           </g>
@@ -3305,7 +3390,7 @@ defineExpose({ fit, openImport, openDrawio, openExportImage, renderImage });
           <g v-else-if="element.type === 'mind'" :data-id="element.id" class="el mind" :class="[`c-${element.color}`, { selected: outlined.has(element.id), root: !element.parent, drop: dropTarget === element.id }]" :transform="`translate(${element.x},${element.y})`">
             <rect class="mind-body" :width="element.w" :height="element.h" :rx="Math.min(20, element.h / 2)" />
             <foreignObject v-if="editingId !== element.id" x="0" y="0" :width="element.w" :height="element.h">
-              <div class="mind-text">{{ element.text || '…' }}</div>
+              <div class="mind-text" :style="formatStyle(element.format)">{{ element.text || '…' }}</div>
             </foreignObject>
           </g>
 
@@ -3537,8 +3622,12 @@ defineExpose({ fit, openImport, openDrawio, openExportImage, renderImage });
       :can-template="templatesOn"
       :can-group="grouping.canGroup"
       :can-ungroup="grouping.canUngroup"
+      v-model:format-open="formatBarOpen"
+      :format-below="toolbarScreen.y < barHeight + 12"
       @patch="patchSelection"
       @action="runAction"
+      @format="formatSelection"
+      @step="stepSize"
     />
 
     <template v-if="mindPlus && !dragging()">
@@ -3754,6 +3843,7 @@ defineExpose({ fit, openImport, openDrawio, openExportImage, renderImage });
 /* Lignes du texte : coupées par « … » quand le zoom grossit le texte au-delà de la place. */
 .sticky-lines {
   display: -webkit-box;
+  width: 100%;
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;

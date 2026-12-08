@@ -172,12 +172,12 @@ function normalize(element: BoardElement): Normalized {
       (field === "x" || field === "y" || field === "w" || field === "h")
     )
       continue;
-    if (field === "look" && value && typeof value === "object") {
+    if ((field === "look" || field === "format") && value && typeof value === "object") {
       // Chaque réglage du style à part : le modèle peut changer le fond, la copie la taille du texte.
       for (const [setting, detail] of Object.entries(
         value as Record<string, unknown>,
       ))
-        if (detail !== undefined) aspects.set(`look.${setting}`, detail);
+        if (detail !== undefined) aspects.set(`${field}.${setting}`, detail);
       continue;
     }
     aspects.set(field, value);
@@ -219,6 +219,7 @@ function fromAspects(
 ): Record<string, unknown> {
   const element: Record<string, unknown> = {};
   const look: Record<string, unknown> = {};
+  const format: Record<string, unknown> = {};
   for (const [aspect, value] of aspects) {
     if (value === undefined) continue;
     if (aspect === MERGE_ASPECTS.position)
@@ -226,9 +227,11 @@ function fromAspects(
     else if (aspect === MERGE_ASPECTS.size)
       [element.w, element.h] = value as [number, number];
     else if (aspect.startsWith("look.")) look[aspect.slice(5)] = value;
+    else if (aspect.startsWith("format.")) format[aspect.slice(7)] = value;
     else element[aspect] = value;
   }
   if (Object.keys(look).length) element.look = look;
+  if (Object.keys(format).length) element.format = format;
   return element;
 }
 

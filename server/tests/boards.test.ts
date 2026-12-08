@@ -507,6 +507,10 @@ describe('tableaux blancs', () => {
     assert.deepEqual(links.backlinks.notes.map((entry: { id: number }) => entry.id), [note.id], 'la note qui le mentionne');
     assert.deepEqual(links.backlinks.tickets.map((entry: { key: string }) => entry.key), ['LNK-1'], 'le ticket qui le mentionne');
     assert.deepEqual(links.backlinks.boards.map((entry: { title: string }) => entry.title), ['Vue d’ensemble'], 'le tableau qui le montre');
+    // Chaque rétrolien dit où il cite le tableau : les lignes de la note, les Fast Elements de l'autre tableau.
+    assert.deepEqual(links.backlinks.notes[0].lines, [1]);
+    assert.deepEqual(links.backlinks.boards[0].elements, ['f1']);
+    assert.equal(links.outgoing.boards[0].elements, undefined, 'un lien sortant s’ouvre au début');
     assert.deepEqual(links.outgoing.notes.map((entry: { id: number }) => entry.id), [note.id]);
     assert.deepEqual(links.outgoing.boards.map((entry: { id: number }) => entry.id), [citing.id]);
     const overview = (await bob.get(`/api/boards/nodes/${citing.id}/links`)).body;
@@ -517,6 +521,7 @@ describe('tableaux blancs', () => {
     const noteLinks = (await bob.get(`/api/documentation/nodes/${note.id}/links`)).body;
     assert.deepEqual(noteLinks.outgoing.boards.map((entry: { id: number }) => entry.id), [target.id]);
     assert.deepEqual(noteLinks.backlinks.boards.map((entry: { id: number }) => entry.id).sort(), [target.id, citing.id].sort());
+    assert.deepEqual(noteLinks.backlinks.boards.find((entry: { id: number }) => entry.id === citing.id).elements, ['f2'], 'le Fast Element qui montre la note');
 
     // Une mention qui précise son affichage (image, vue intégrée, lien) reste une mention : liens dans les deux sens.
     const shown = (await bob.post(`/api/documentation/spaces/${docSpace}/nodes`, { path: 'Plan', content: `@[Cible](board:${target.id}#embed)\n\nEt @[Cible](board:${target.id}#link).` })).body.node as { id: number };
@@ -524,6 +529,7 @@ describe('tableaux blancs', () => {
     assert.ok(pictured.id);
     const again = (await bob.get(`/api/boards/nodes/${target.id}/links`)).body;
     assert.deepEqual(again.backlinks.notes.map((entry: { id: number }) => entry.id).sort(), [note.id, shown.id].sort(), 'les deux notes, avec ou sans affichage');
+    assert.deepEqual(again.backlinks.notes.find((entry: { id: number }) => entry.id === shown.id).lines, [1, 3], 'chaque ligne qui le cite');
     assert.deepEqual(again.backlinks.tickets.map((entry: { key: string }) => entry.key).sort(), ['LNK-1', 'LNK-2']);
     const shownLinks = (await bob.get(`/api/documentation/nodes/${shown.id}/links`)).body;
     assert.deepEqual(shownLinks.outgoing.boards.map((entry: { id: number }) => entry.id), [target.id]);

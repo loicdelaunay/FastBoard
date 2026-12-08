@@ -1,5 +1,5 @@
 import type { RouteLocationRaw } from 'vue-router';
-import { citedElementsOf, citedLinesOf, linesParam, type LineRange } from '@shared/citations';
+import { citedElementsOf, citedLinesFromQuery, citedLinesOf, linesLabel, linesParam, type LineRange } from '@shared/citations';
 import { useBoardsStore } from '@/stores/boards';
 import { useDocsStore } from '@/stores/docs';
 
@@ -22,6 +22,22 @@ export function boardCitationRoute(boardId: number, elements: readonly string[] 
   const boards = useBoardsStore();
   const node = boards.space ? boards.nodes.find((entry) => entry.id === boardId) : undefined;
   return node && boards.space ? { name: 'board-space', params: { spaceId: boards.space.id }, query: { board: String(boardId), ...focus } } : { name: 'board-file', params: { boardId }, query: focus };
+}
+
+/** Note d'une liste de liens : un rétrolien s'ouvre sur les lignes où la note cite l'objet, surlignées. */
+export function linkedNoteRoute(note: { id: number; lines?: number[] }): RouteLocationRaw {
+  return docCitationRoute(note.id, note.lines?.length ? citedLinesFromQuery(note.lines.join(',')) : null);
+}
+
+/** Tableau d'une liste de liens : un rétrolien s'ouvre sur les éléments qui montrent l'objet, sélectionnés et cadrés. */
+export function linkedBoardRoute(board: { id: number; elements?: string[] }): RouteLocationRaw {
+  return boardCitationRoute(board.id, board.elements?.length ? board.elements : null);
+}
+
+/** « l. 12, 30–31 » : où une note cite l'objet, à montrer dans une liste de rétroliens. */
+export function linkedLinesHint(lines: readonly number[] | undefined): string {
+  const ranges = lines?.length ? citedLinesFromQuery(lines.join(',')) : null;
+  return ranges ? `l. ${linesLabel(ranges)}` : '';
 }
 
 /** Où mène un lien de mention rendu (`a.md-mention`) : note, tableau blanc ou projet ; `null` sinon. */

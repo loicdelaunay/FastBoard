@@ -1,7 +1,7 @@
 import { mockupSvg } from './boardMockup.ts';
 import { boundsOf, connectorGeometry, connectorStroke, crossingsOf, exactTextBox, mindLink, shapePath, textBox, type Rect } from './boardGeometry.ts';
 import { iconMarkup, libraryIcon } from './boardIcons.ts';
-import { richLineFormat, richPlainText, TEXT_SIZE_PX, type BoardColor, type BoardElement, type ElementLook, type MindElement, type RichLine, type RichRun } from './boards.ts';
+import { BOARD_COLORS, richLineFormat, richPlainText, TEXT_FONT_FAMILIES, TEXT_SIZE_PX, type BoardColor, type BoardElement, type ElementLook, type MindElement, type RichLine, type RichRun, type TextFormat } from './boards.ts';
 
 /**
  * Aperçu d'un tableau en SVG, fait d'éléments simples (formes, textes, traits) : montré au survol d'une mention et en
@@ -113,12 +113,26 @@ function formatAttributes(format: Omit<RichRun, 't' | 'href'>): string {
   ].join('');
 }
 
+/** Couleur d'un texte mis en forme (barre « A ») : `#rrggbb`, ou une couleur de la palette (son trait, comme à l'écran). */
+function formatInk(color: string | undefined, palette: Record<BoardColor, { stroke: string }>, ink: string): string | undefined {
+  if (!color) return undefined;
+  if (HEX.test(color)) return color;
+  if (color === 'default') return ink;
+  return (BOARD_COLORS as readonly string[]).includes(color) ? palette[color as BoardColor].stroke : undefined;
+}
+
+/** Attributs SVG d'une mise en forme de la barre « A » : gras, italique, soulignés, police. */
+function formatTextAttributes(format: TextFormat | undefined): string {
+  if (!format) return '';
+  return formatAttributes({ b: format.bold, i: format.italic, u: format.underline, s: format.strike }) + (format.font ? ` font-family="${escape(TEXT_FONT_FAMILIES[format.font])}"` : '');
+}
+
 /**
  * Texte d'un élément à l'apparence exacte (diagramme importé), placé comme sur le tableau : dans sa zone sans autre
  * marge, interligne 1,2, débordement visible et mots jamais coupés ; chaque ligne garde sa mise en forme (gras,
  * couleurs, tailles). Une ligne trop longue revient à la ligne avec la mise en forme commune de ses morceaux.
  */
-function exactTextBlock(text: string, look: ElementLook, box: Rect, fontSize: number, fill: string, align: 'left' | 'center' | 'right', valign: 'top' | 'middle' | 'bottom'): string {
+function exactTextBlock(text: string, look: ElementLook, box: Rect, fontSize: number, fill: string, align: 'left' | 'center' | 'right', valign: 'top' | 'middle' | 'bottom', format?: TextFormat): string {
   if (!text.trim()) return '';
   const kept = look.rich && richPlainText(look.rich) === text;
   const source: readonly RichLine[] = kept ? look.rich! : text.split('\n').map((t) => ({ r: t ? [{ t }] : [] }));
@@ -149,8 +163,8 @@ function exactTextBlock(text: string, look: ElementLook, box: Rect, fontSize: nu
     });
     return runs.length ? `<tspan x="${n(x)}" y="${n(baseline)}" text-anchor="${anchor}">${runs.join('')}</tspan>` : '';
   });
-  const family = look.font ? `${look.font}, ${EXACT_FAMILY}` : EXACT_FAMILY;
-  const base = formatAttributes({ b: look.bold || undefined, i: look.italic || undefined, u: look.underline || undefined });
+  const family = format?.font ? TEXT_FONT_FAMILIES[format.font] : look.font ? `${look.font}, ${EXACT_FAMILY}` : EXACT_FAMILY;
+  const base = formatAttributes({ b: look.bold || format?.bold, i: look.italic || format?.italic, u: look.underline || format?.underline, s: format?.strike });
   return `<text font-size="${n(fontSize)}" fill="${ink}" font-family="${escape(family)}"${base} xml:space="preserve">${tspans.join('')}</text>`;
 }
 
@@ -160,7 +174,7 @@ function lookTransform(element: { x: number; y: number; w: number; h: number }, 
   return ` transform="rotate(${n(look.rotate)} ${n(element.x + element.w / 2)} ${n(element.y + element.h / 2)})"`;
 }
 
-function textBlock(text: string, box: Rect, fontSize: number, fill: string, align: 'left' | 'center' | 'right' = 'center', valign: 'top' | 'middle' | 'bottom' = 'middle'): string {
+function textBlock(text: string, box: Rect, fontSize: number, fill: string, align: 'left' | 'center' | 'right' = 'center', valign: 'top' | 'middle' | 'bottom' = 'middle', attributes = ''): string {
   if (!text.trim()) return '';
   const lineHeight = fontSize * 1.3;
   const lines = wrapText(text, Math.max(10, box.w - 12), fontSize, Math.max(1, Math.floor((box.h - 6) / lineHeight)));
@@ -168,7 +182,7 @@ function textBlock(text: string, box: Rect, fontSize: number, fill: string, alig
   const top = valign === 'middle' ? box.y + (box.h - total) / 2 : valign === 'bottom' ? box.y + box.h - total - 4 : box.y + 8;
   const x = align === 'center' ? box.x + box.w / 2 : align === 'left' ? box.x + 8 : box.x + box.w - 8;
   const anchor = align === 'center' ? 'middle' : align === 'left' ? 'start' : 'end';
-  return `<text x="${n(x)}" font-size="${fontSize}" fill="${fill}" text-anchor="${anchor}">${lines
+  return `<text x="${n(x)}" font-size="${fontSize}" fill="${fill}" text-anchor="${anchor}"${attributes}>${lines
     .map((line, index) => `<tspan x="${n(x)}" y="${n(top + lineHeight * index + fontSize)}">${escape(line)}</tspan>`)
     .join('')}</text>`;
 }
@@ -214,13 +228,15 @@ export function boardPreviewSvg(elements: readonly BoardElement[], options: Prev
         const flip = look?.flipH || look?.flipV ? ` translate(${look.flipH ? n(element.w) : 0},${look.flipV ? n(element.h) : 0}) scale(${look.flipH ? -1 : 1},${look.flipV ? -1 : 1})` : '';
         const dash = look?.dash ? ` stroke-dasharray="${escape(look.dash)}"` : '';
         parts.push(`<g${lookTransform(element, look)}><path transform="translate(${n(element.x)},${n(element.y)})${flip}" d="${shapePath(element.shape, element.w, element.h, look)}" fill="${fill}" stroke="${stroke}" stroke-width="${n(look?.width ?? 1.6)}"${dash}/>`);
+        const format = element.format;
+        const chosen = formatInk(format?.color, palette, s.ink);
         if (look) {
           const box = exactTextBox(element.shape, element.w, element.h, look);
-          const ink = exactInk(look, s.ink, color.text);
-          parts.push(exactTextBlock(element.text, look, { x: element.x + box.x, y: element.y + box.y, w: box.w, h: box.h }, look.fontSize ?? TEXT_SIZE_PX[element.size], ink, look.align ?? 'center', look.valign ?? 'middle'));
+          const ink = chosen ?? exactInk(look, s.ink, color.text);
+          parts.push(exactTextBlock(element.text, look, { x: element.x + box.x, y: element.y + box.y, w: box.w, h: box.h }, format?.size ?? look.fontSize ?? TEXT_SIZE_PX[element.size], ink, format?.align ?? look.align ?? 'center', look.valign ?? 'middle', format));
         } else {
           const box = textBox(element.shape, element.w, element.h);
-          parts.push(textBlock(element.text, { x: element.x + box.x, y: element.y + box.y, w: box.w, h: box.h }, TEXT_SIZE_PX[element.size], color.text));
+          parts.push(textBlock(element.text, { x: element.x + box.x, y: element.y + box.y, w: box.w, h: box.h }, format?.size ?? TEXT_SIZE_PX[element.size], chosen ?? color.text, format?.align ?? 'center', 'middle', formatTextAttributes(format)));
         }
         parts.push('</g>');
         break;
@@ -228,16 +244,17 @@ export function boardPreviewSvg(elements: readonly BoardElement[], options: Prev
       case 'sticky': {
         const color = palette[element.color];
         parts.push(`<rect x="${n(element.x)}" y="${n(element.y)}" width="${n(element.w)}" height="${n(element.h)}" rx="4" fill="${color.sticky}"/>`);
-        parts.push(textBlock(element.text, element, 15, '#1f2937', 'left', 'top'));
+        parts.push(textBlock(element.text, element, element.format?.size ?? 15, formatInk(element.format?.color, palette, '#1f2937') ?? '#1f2937', element.format?.align ?? 'left', 'top', formatTextAttributes(element.format)));
         break;
       }
       case 'text': {
         const look = element.look;
-        const ink = look ? exactInk(look, s.ink, palette[element.color].text) : palette[element.color].text;
+        const format = element.format;
+        const ink = formatInk(format?.color, palette, s.ink) ?? (look ? exactInk(look, s.ink, palette[element.color].text) : palette[element.color].text);
         if (look) {
           const box = exactTextBox(null, element.w, element.h, look);
-          parts.push(`<g${lookTransform(element, look)}>${exactTextBlock(element.text, look, { x: element.x + box.x, y: element.y + box.y, w: box.w, h: box.h }, look.fontSize ?? TEXT_SIZE_PX[element.size], ink, look.align ?? element.align, look.valign ?? 'top')}</g>`);
-        } else parts.push(textBlock(element.text, { x: element.x, y: element.y, w: element.w, h: element.h }, TEXT_SIZE_PX[element.size], ink, element.align, 'top'));
+          parts.push(`<g${lookTransform(element, look)}>${exactTextBlock(element.text, look, { x: element.x + box.x, y: element.y + box.y, w: box.w, h: box.h }, format?.size ?? look.fontSize ?? TEXT_SIZE_PX[element.size], ink, look.align ?? element.align, look.valign ?? 'top', format)}</g>`);
+        } else parts.push(textBlock(element.text, { x: element.x, y: element.y, w: element.w, h: element.h }, format?.size ?? TEXT_SIZE_PX[element.size], ink, element.align, 'top', formatTextAttributes(format)));
         break;
       }
       case 'mind': {
@@ -245,7 +262,7 @@ export function boardPreviewSvg(elements: readonly BoardElement[], options: Prev
         const color = palette[element.color];
         if (parent) parts.push(`<path d="${mindLink(parent, element)}" fill="none" stroke="${color.stroke}" stroke-width="2"/>`);
         parts.push(`<rect x="${n(element.x)}" y="${n(element.y)}" width="${n(element.w)}" height="${n(element.h)}" rx="${n(Math.min(18, element.h / 2))}" fill="${element.parent ? s.surface : color.fill}" stroke="${color.stroke}" stroke-width="1.6"/>`);
-        parts.push(textBlock(element.text, element, element.parent ? 14 : 16, color.text));
+        parts.push(textBlock(element.text, element, element.format?.size ?? (element.parent ? 14 : 16), formatInk(element.format?.color, palette, s.ink) ?? color.text, element.format?.align ?? 'center', 'middle', formatTextAttributes(element.format)));
         break;
       }
       case 'path': {

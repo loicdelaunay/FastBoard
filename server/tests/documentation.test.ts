@@ -955,6 +955,9 @@ describe('documentation', () => {
       assert.deepEqual(outgoing.outgoing.notes.map((entry) => entry.id), [cible.id]);
       assert.deepEqual(outgoing.outgoing.broken, ['Absente']);
       assert.deepEqual((await links(cible.id)).backlinks.notes.map((entry) => entry.id).sort(), [source.id, far.id].sort());
+      await bob.request('PUT', `/api/documentation/nodes/${far.id}/content`, { content: `Titre\n\n\`\`\`\n@[Cible](doc:${cible.id})\n\`\`\`\nCf. @[Cible](doc:${cible.id})\nRien\nEncore [[Cible]] ? Non, autre espace.` });
+      assert.deepEqual((await links(cible.id)).backlinks.notes.find((entry) => entry.id === far.id)?.lines, [6], 'la ligne qui cite, hors bloc de code');
+      assert.deepEqual((await links(cible.id)).backlinks.notes.find((entry) => entry.id === source.id)?.lines, [1]);
 
       await bob.patch(`/api/documentation/nodes/${cible.id}`, { path: 'Ailleurs/Cible' });
       assert.ok((await links(cible.id)).backlinks.notes.some((entry) => entry.id === source.id), 'un déplacement ne casse rien');

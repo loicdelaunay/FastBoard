@@ -2,10 +2,12 @@
 import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import Popover from 'primevue/popover';
-import type { BoardLinksDTO } from '@shared/boards';
+import type { BoardLinksDTO, BoardSearchHitDTO } from '@shared/boards';
+import type { DocLinkNoteDTO } from '@shared/docs';
 import { api } from '@/api';
 import { useDocLinks } from '@/composables/useDocLinks';
-import { boardRoute, noteRoute, ticketRoute, vOpenRoute } from '@/utils/openRoute';
+import { linkedBoardRoute, linkedLinesHint, linkedNoteRoute } from '@/utils/citations';
+import { ticketRoute, vOpenRoute } from '@/utils/openRoute';
 import { useProjectStore } from '@/stores/project';
 
 /**
@@ -16,7 +18,7 @@ import { useProjectStore } from '@/stores/project';
 const props = defineProps<{ ticketId: number; stamp: string }>();
 const router = useRouter();
 const project = useProjectStore();
-const { openNode, openTicket } = useDocLinks(
+const { openTicket } = useDocLinks(
   () => [],
   () => undefined,
 );
@@ -61,17 +63,18 @@ function toggle(event: MouseEvent, which: 'back' | 'out'): void {
   popover.value?.toggle(event);
 }
 
-function openBoard(id: number): void {
+/** Un rétrolien s'ouvre là où il cite le ticket : les lignes de la note, les Fast Elements du tableau. */
+function openBoard(board: BoardSearchHitDTO): void {
   popover.value?.hide();
-  void router.push({ name: 'board-file', params: { boardId: id } });
+  void router.push(linkedBoardRoute(board));
 }
 function pickTicket(id: number): void {
   popover.value?.hide();
   openTicket(id);
 }
-function pickNote(id: number): void {
+function pickNote(note: DocLinkNoteDTO): void {
   popover.value?.hide();
-  openNode(id);
+  void router.push(linkedNoteRoute(note));
 }
 </script>
 
@@ -91,15 +94,16 @@ function pickNote(id: number): void {
           <button type="button" :class="{ active: shown === 'out' }" @click="shown = 'out'">{{ $t('Liens') }} <span class="muted">{{ outCount }}</span></button>
         </div>
         <p v-if="!count(group)" class="muted small empty">{{ shown === 'back' ? $t('Rien ne cite ce ticket.') : $t('Ce ticket ne mentionne aucune note, aucun ticket ni aucun tableau.') }}</p>
-        <button v-for="note in group.notes" :key="`n${note.id}`" type="button" v-open-route="noteRoute(note.id)" class="entry" :title="note.path" @click="pickNote(note.id)">
+        <button v-for="note in group.notes" :key="`n${note.id}`" type="button" v-open-route="linkedNoteRoute(note)" class="entry" :title="note.path" :data-note="note.id" @click="pickNote(note)">
           <i class="pi pi-file"></i>
           <span class="names"><strong class="truncate">{{ note.title }}</strong><small class="muted truncate">{{ note.spaceName }} · {{ note.path }}</small></span>
+          <small v-if="note.lines?.length" class="where muted">{{ linkedLinesHint(note.lines) }}</small>
         </button>
         <button v-for="entry in group.tickets" :key="`t${entry.id}`" type="button" v-open-route="ticketRoute(entry)" class="entry" :data-ticket="entry.id" @click="pickTicket(entry.id)">
           <i class="pi pi-ticket"></i>
           <span class="names"><strong class="truncate">{{ entry.key }}</strong><small class="muted truncate">{{ entry.title }}</small></span>
         </button>
-        <button v-for="board in group.boards" :key="`b${board.id}`" type="button" v-open-route="boardRoute(board.id)" class="entry" :data-board="board.id" @click="openBoard(board.id)">
+        <button v-for="board in group.boards" :key="`b${board.id}`" type="button" v-open-route="linkedBoardRoute(board)" class="entry" :data-board="board.id" @click="openBoard(board)">
           <i class="pi pi-objects-column"></i>
           <span class="names"><strong class="truncate">{{ board.title }}</strong><small class="muted truncate">{{ board.spaceName }} · {{ board.path }}</small></span>
         </button>
@@ -189,5 +193,11 @@ function pickNote(id: number): void {
   display: flex;
   flex-direction: column;
   min-width: 0;
+}
+.where {
+  flex: none;
+  margin-left: auto;
+  font-size: 0.72rem;
+  white-space: nowrap;
 }
 </style>

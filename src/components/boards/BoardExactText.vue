@@ -17,7 +17,7 @@ const safeHref = (href: string): string | undefined => (/^(https?:|mailto:)/i.te
 
 <template>
   <div class="exact" :class="`v-${look.valign ?? 'middle'}`">
-    <div class="exact-row" :class="`h-${look.align ?? (element.type === 'text' ? element.align : 'center')}`">
+    <div class="exact-row" :class="`h-${element.format?.align ?? look.align ?? (element.type === 'text' ? element.align : 'center')}`">
     <div class="exact-body" :style="style">
       <template v-if="look.rich">
         <div v-for="(line, at) in look.rich" :key="at" class="exact-line" :style="line.a ? { textAlign: line.a } : undefined">

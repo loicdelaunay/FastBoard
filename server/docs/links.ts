@@ -1,4 +1,5 @@
-import { extractDocLinks, resolveDocLink, type DocLinkTargets } from '../../shared/docLinks.ts';
+import { extractDocLinks, linesCiting, resolveDocLink, type DocLinkTargets } from '../../shared/docLinks.ts';
+import { CITATION_LIMITS } from '../../shared/citations.ts';
 import { docTitle, type DocLinkNoteDTO, type DocLinksDTO, type DocLinkTicketDTO, type DocNodeDTO } from '../../shared/docs.ts';
 import { boardsCiting, visibleBoards } from '../boards/links.ts';
 import type { AppContext } from '../context.ts';
@@ -65,11 +66,9 @@ export function noteLinks(ctx: AppContext, user: AuthUser, node: NodeRow): DocLi
     `SELECT id, space_id, path, links FROM doc_nodes WHERE kind = 'markdown' AND deleted_at IS NULL AND links IS NOT NULL AND id != ? AND space_id IN (${inList(spaces.keys())})`,
     node.id,
   );
-  const citing = others.filter((row) => {
-    const links = JSON.parse(row.links) as DocLinkTargets;
-    if (links.docs.includes(node.id)) return true;
-    return row.space_id === node.space_id && links.paths.some((target) => resolveDocLink(tree(row.space_id), row.path, target)?.id === node.id);
-  });
+  const cites = (row: IndexedNote, links: DocLinkTargets): boolean =>
+    links.docs.includes(node.id) || (row.space_id === node.space_id && links.paths.some((target) => resolveDocLink(tree(row.space_id), row.path, target)?.id === node.id));
+  const citing = others.filter((row) => cites(row, JSON.parse(row.links) as DocLinkTargets));
   const pattern = `%(doc:${node.id})%`;
   const citingTickets = ctx.db.all<TicketRow>(
     `SELECT t.id, t.project_id, t.number, t.title FROM tickets t
@@ -84,7 +83,11 @@ export function noteLinks(ctx: AppContext, user: AuthUser, node: NodeRow): DocLi
   return {
     outgoing: { notes: [...notes.values()], tickets, boards: visibleBoards(ctx, user, found.boards ?? []), broken },
     backlinks: {
-      notes: citing.slice(0, LIST_MAX).map((row) => toNote({ id: row.id, spaceId: row.space_id, path: row.path })),
+      // Avec les lignes où chacune cite la note, pour l'ouvrir à cet endroit.
+      notes: citing.slice(0, LIST_MAX).map((row) => ({
+        ...toNote({ id: row.id, spaceId: row.space_id, path: row.path }),
+        lines: linesCiting(ctx.docRooms.currentText(row.id) ?? readText(ctx, row), (links) => cites(row, links), CITATION_LIMITS.ranges),
+      })),
       tickets: citingTickets.map(toTicket),
       // Les tableaux qui montrent la note dans un Fast Element.
       boards: boardsCiting(ctx, user, 'note', node.id),

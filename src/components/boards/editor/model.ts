@@ -1,7 +1,7 @@
 import { computed, shallowRef } from 'vue';
 import * as Y from 'yjs';
 import { contains, layoutMind, mindRoot } from '@shared/boardGeometry';
-import { elementGroup, isPlaced, lookAfterPatch, newElementId, shiftConnector, TEXT_SIZE_PX, withGroup, type BoardElement, type MindElement, type PlacedElement } from '@shared/boards';
+import { elementGroup, formatAfterPatch, isPlaced, lookAfterPatch, newElementId, shiftConnector, TEXT_FONT_FAMILIES, TEXT_SIZE_PX, withGroup, type BoardElement, type MindElement, type PlacedElement, type TextFormat } from '@shared/boards';
 import type { BoardSessionLike } from '@/realtime/boardSession';
 
 /** Origine des écritures faites ici : seules elles s'annulent avec Ctrl Z. */
@@ -103,6 +103,8 @@ export class BoardModel {
         // Ce qu'on vient de choisir (couleur, taille, texte…) l'emporte sur l'apparence exacte d'un diagramme importé.
         // Une apparence donnée dans le correctif (texte réécrit qui garde sa mise en forme) le remplace telle quelle.
         if (current.look && !('look' in patch)) next.look = lookAfterPatch(current.look, patch as Record<string, unknown>);
+        // Une taille S à XL ou un alignement choisis remplacent ceux de la mise en forme du texte.
+        if (current.type !== 'connector' && current.format && !('format' in patch)) next.format = formatAfterPatch(current.format, patch as Record<string, unknown>);
         for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
         this.session.elements.set(id, next as unknown as BoardElement);
       }
@@ -279,12 +281,20 @@ export function measureText(text: string, width: number, fontSize: number, paddi
   return { width: rect.width + padding * 2, height: rect.height + padding * 2 };
 }
 
-/** Taille d'un nœud de carte mentale d'après son texte. */
-export function mindSize(node: Pick<MindElement, 'text' | 'parent'>): { w: number; h: number } {
-  const fontSize = node.parent ? 14 : 17;
-  const natural = measureText(node.text || '…', 0, fontSize, 14);
-  const w = Math.min(320, Math.max(node.parent ? 90 : 140, natural.width));
-  const h = Math.max(node.parent ? 36 : 48, measureText(node.text || '…', w, fontSize, 12).height);
+/** Police d'un texte mis en forme (barre « A »), pour le mesurer comme il s'affiche. */
+export function formatFont(format: TextFormat | undefined): MeasureFont {
+  if (!format) return {};
+  return { ...(format.bold ? { weight: 700 } : {}), ...(format.italic ? { style: 'italic' } : {}), ...(format.font ? { family: TEXT_FONT_FAMILIES[format.font] } : {}) };
+}
+
+/** Taille d'un nœud de carte mentale d'après son texte (et sa mise en forme). */
+export function mindSize(node: Pick<MindElement, 'text' | 'parent' | 'format'>): { w: number; h: number } {
+  const fontSize = node.format?.size ?? (node.parent ? 14 : 17);
+  // La racine s'écrit en gras (comme sur le tableau) : la mesurer ainsi, sinon son texte déborde une fois agrandi.
+  const font = { ...(node.parent ? {} : { weight: 700 }), ...formatFont(node.format) };
+  const natural = measureText(node.text || '…', 0, fontSize, 14, font);
+  const w = Math.min(Math.max(320, fontSize * 20), Math.max(node.parent ? 90 : 140, natural.width));
+  const h = Math.max(node.parent ? 36 : 48, measureText(node.text || '…', w, fontSize, 12, font).height);
   return { w: Math.round(w), h: Math.round(h) };
 }
 

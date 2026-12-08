@@ -205,6 +205,8 @@ export interface DocLinkNoteDTO {
   spaceName: string;
   path: string;
   title: string;
+  /** Rétrolien : lignes de la note (à partir de 1) où elle cite l'objet, pour l'ouvrir à cet endroit. */
+  lines?: number[];
 }
 
 export interface DocLinkTicketDTO {

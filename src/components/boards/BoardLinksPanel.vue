@@ -5,17 +5,19 @@ import Button from 'primevue/button';
 import type { BoardLinksDTO } from '@shared/boards';
 import { useDocLinks } from '@/composables/useDocLinks';
 import { t } from '@/i18n';
-import { boardRoute, noteRoute, ticketRoute, vOpenRoute } from '@/utils/openRoute';
+import { linkedBoardRoute, linkedLinesHint, linkedNoteRoute } from '@/utils/citations';
+import { ticketRoute, vOpenRoute } from '@/utils/openRoute';
 
 /**
  * Rétroliens d'un tableau blanc (notes et tickets qui le mentionnent, tableaux qui le montrent dans un Fast Element)
  * et ce que montrent ses propres Fast Elements ; un clic ouvre l'élément, Ctrl clic ou clic molette dans un autre onglet.
+ * Un rétrolien s'ouvre là où l'objet est cité : les lignes de la note, les Fast Elements du tableau.
  */
 const props = defineProps<{ links: BoardLinksDTO | null; loading: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
 const router = useRouter();
-const { openNode, openTicket } = useDocLinks(
+const { openTicket } = useDocLinks(
   () => [],
   () => undefined,
 );
@@ -27,9 +29,7 @@ const groups = computed(() => [
 ]);
 const count = (group: BoardLinksDTO['backlinks']): number => group.notes.length + group.tickets.length + group.boards.length;
 
-function openBoard(id: number): void {
-  void router.push(boardRoute(id));
-}
+const open = (to: ReturnType<typeof linkedNoteRoute>): void => void router.push(to);
 </script>
 
 <template>
@@ -43,15 +43,16 @@ function openBoard(id: number): void {
       <section v-for="group in groups" :key="group.key" class="group">
         <h4>{{ group.label }} <span class="muted">{{ count(group) }}</span></h4>
         <p v-if="!count(group) && links" class="muted small">{{ group.empty }}</p>
-        <button v-for="note in group.notes" :key="`n${note.id}`" type="button" v-open-route="noteRoute(note.id)" class="entry" :title="note.path" @click="openNode(note.id)">
+        <button v-for="note in group.notes" :key="`n${note.id}`" type="button" v-open-route="linkedNoteRoute(note)" class="entry" :title="note.path" :data-note="note.id" @click="open(linkedNoteRoute(note))">
           <i class="pi pi-file"></i>
           <span class="names"><strong class="truncate">{{ note.title }}</strong><small class="muted truncate">{{ note.spaceName }} · {{ note.path }}</small></span>
+          <small v-if="note.lines?.length" class="where muted">{{ linkedLinesHint(note.lines) }}</small>
         </button>
         <button v-for="ticket in group.tickets" :key="`t${ticket.id}`" type="button" v-open-route="ticketRoute(ticket)" class="entry" :data-ticket="ticket.id" @click="openTicket(ticket.id)">
           <i class="pi pi-ticket"></i>
           <span class="names"><strong class="truncate">{{ ticket.key }}</strong><small class="muted truncate">{{ ticket.title }}</small></span>
         </button>
-        <button v-for="board in group.boards" :key="`b${board.id}`" type="button" v-open-route="boardRoute(board.id)" class="entry" :data-board="board.id" @click="openBoard(board.id)">
+        <button v-for="board in group.boards" :key="`b${board.id}`" type="button" v-open-route="linkedBoardRoute(board)" class="entry" :data-board="board.id" @click="open(linkedBoardRoute(board))">
           <i class="pi pi-objects-column"></i>
           <span class="names"><strong class="truncate">{{ board.title }}</strong><small class="muted truncate">{{ board.spaceName }} · {{ board.path }}</small></span>
         </button>
@@ -131,6 +132,11 @@ function openBoard(id: number): void {
   flex: 1;
   flex-direction: column;
   min-width: 0;
+}
+.where {
+  flex: none;
+  font-size: 0.72rem;
+  white-space: nowrap;
 }
 @media (max-width: 760px) {
   .links-panel {
