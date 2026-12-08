@@ -9,6 +9,7 @@ import FollowPill from '@/components/common/FollowPill.vue';
 import { SNAP_LIMITS, snapMove, snapResize, type SnapGuide } from '@shared/boardSnap';
 import { spellcheck } from '@/theme/themeManager';
 import { anchor, anchorOf, attachAt, boundsOf, contains as rectContains, connectorGeometry, connectorStroke, crossingsOf, lineLength, shiftSegment, waypointRank, intersects, mindLink, mindRoot, shapePath, sideToward, textBox, type ConnectorGeometry, type Point, type Rect } from '@shared/boardGeometry';
+import { exportD2 } from '@shared/boardD2';
 import { exportMermaid, mermaidToElements } from '@shared/boardMermaid';
 import { drawioImageData, drawioImageName, looksLikeDrawio, type DrawioImage } from '@shared/boardDrawio';
 import { MOCKUP_SPECS, mockupSvg } from '@shared/boardMockup';
@@ -64,6 +65,7 @@ import { bodyStyle, connectorHeadStyle, connectorLineStyle, exactBox, flipTransf
 import BoardExportDialog from './BoardExportDialog.vue';
 import BoardFastCard from './BoardFastCard.vue';
 import BoardFastPicker from './BoardFastPicker.vue';
+import BoardD2Dialog from './BoardD2Dialog.vue';
 import BoardMermaidDialog from './BoardMermaidDialog.vue';
 import BoardQuickAdd from './BoardQuickAdd.vue';
 import BoardSelectionBar from './BoardSelectionBar.vue';
@@ -2016,6 +2018,9 @@ function runAction(action: SelectionAction): void {
     case 'mermaid':
       openExport();
       break;
+    case 'd2':
+      openD2Export();
+      break;
     case 'section':
       wrapInSection();
       break;
@@ -2079,6 +2084,7 @@ function onContextMenu(event: MouseEvent): void {
           : []),
         { label: t('Exporter la sélection…'), icon: 'pi pi-image', command: openExportImage },
         { label: t('Exporter en Mermaid'), icon: 'pi pi-share-alt', command: openExport },
+        { label: t('Exporter en D2'), icon: 'pi pi-code', command: openD2Export },
         ...(write && templatesOn.value
           ? [
               { separator: true },
@@ -2165,6 +2171,7 @@ function onContextMenu(event: MouseEvent): void {
         { separator: true },
         { label: t('Exporter le tableau…'), icon: 'pi pi-image', disabled: !elements.value.length, command: openExportImage },
         { label: t('Exporter le tableau en Mermaid'), icon: 'pi pi-share-alt', disabled: !elements.value.length, command: openExport },
+        { label: t('Exporter le tableau en D2'), icon: 'pi pi-code', disabled: !elements.value.length, command: openD2Export },
       ];
   menu.value?.show(event);
 }
@@ -2193,6 +2200,23 @@ function openExport(): void {
   mermaidText.value = text;
   mermaidMode.value = 'export';
   mermaidOpen.value = true;
+}
+
+// --- D2 -------------------------------------------------------------------------------------------------------------------
+
+const d2Open = ref(false);
+const d2Text = ref('');
+
+/** Export D2 de la sélection, ou de tout le tableau sans sélection. */
+function openD2Export(): void {
+  const ids = selection.value.size ? new Set(selection.value) : undefined;
+  const text = exportD2(elements.value, ids);
+  if (!text.trim()) {
+    notify('warn', t('Rien à exporter : choisissez des formes, des post-it ou une carte mentale.'));
+    return;
+  }
+  d2Text.value = text;
+  d2Open.value = true;
 }
 
 function openImport(): void {
@@ -3521,7 +3545,12 @@ defineExpose({ fit, openImport, openDrawio, openExportImage, renderImage });
         imageExportOpen = false;
         openExport();
       "
+      @d2="
+        imageExportOpen = false;
+        openD2Export();
+      "
     />
+    <BoardD2Dialog v-model:visible="d2Open" :text="d2Text" :title="boardTitle" />
     <BoardMermaidDialog v-model:visible="mermaidOpen" :mode="mermaidMode" :text="mermaidText" :title="boardTitle" @import="(text) => importMermaid(text) && (mermaidOpen = false)" />
     <BoardFastPicker v-model:visible="pickerOpen" @pick="onPick" />
     <BoardChartDialog v-if="chartElement" :element="chartElement" :source="chartSource ?? null" :editable="editable" @close="chartEditing = null" @save="saveChart" @save-source="(rows) => chartSource && saveTable(chartSource.id, rows)" />

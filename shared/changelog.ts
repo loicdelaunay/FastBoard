@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.63.1';
+export const APP_VERSION = '2.64.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,11 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.64.0',
+    date: '2026-12-08',
+    changes: [{ category: 'Nouveauté', text: 'Tableaux blancs : un tableau ou une sélection s’exporte aussi en D2 (clic droit, barre de sélection ou fenêtre d’export), comme en Mermaid : formes, sections imbriquées, liens et couleurs du tableau, à copier ou à télécharger en .d2.' }],
+  },
   {
     version: '2.63.1',
     date: '2026-12-08',

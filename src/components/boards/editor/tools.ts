@@ -16,6 +16,7 @@ export type SelectionAction =
   | 'group'
   | 'ungroup'
   | 'mermaid'
+  | 'd2'
   | 'section'
   | 'add-row'
   | 'add-column'

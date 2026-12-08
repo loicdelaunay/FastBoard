@@ -592,9 +592,10 @@ export function parseMermaid(text: string): MermaidGraph {
 // Écriture
 // ---------------------------------------------------------------------------------------------------------------------
 
-type NodeElement = ShapeElement | StickyElement | TextElement | MindElement | FastElement;
+/** Ce qui devient un nœud d'un diagramme exporté. */
+export type NodeElement = ShapeElement | StickyElement | TextElement | MindElement | FastElement;
 
-const isNode = (element: BoardElement): element is NodeElement =>
+export const isNode = (element: BoardElement): element is NodeElement =>
   element.type === 'shape' || element.type === 'sticky' || element.type === 'text' || element.type === 'mind' || element.type === 'fast';
 
 const SHAPE_SYNTAX: Record<ShapeKind, readonly [string, string]> = {
@@ -633,29 +634,38 @@ function edgeLabel(text: string): string {
   return /^[\p{L}\p{N} .,:!?'’\/+*@_]+$/u.test(clean) ? `|${clean}|` : `|${quotedText(clean)}|`;
 }
 
-interface ExportEdge {
+/** Un lien à écrire : extrémités (identifiants d'éléments), libellé, style et position pour choisir le sens. */
+export interface ExportEdge {
   from: string;
   to: string;
   label: string;
   dashed: boolean;
   arrowStart: boolean;
   arrowEnd: boolean;
+  /** Couleur et apparence exacte du lien ; absentes : branche de carte mentale. */
+  color?: ConnectorElement['color'];
+  look?: ConnectorElement['look'];
   a: Point;
   b: Point;
   order: number;
 }
 
-function edgeLine(edge: ExportEdge): string {
-  // Mermaid n'a pas de flèche vers l'arrière seule (`<--`) : on retourne le lien.
-  const reversed = edge.arrowStart && !edge.arrowEnd;
-  const [from, to] = reversed ? [edge.to, edge.from] : [edge.from, edge.to];
-  const end = edge.arrowEnd || reversed;
-  const both = edge.arrowStart && edge.arrowEnd;
-  const arrow = edge.dashed ? (both ? '<-.->' : end ? '-.->' : '-.-') : both ? '<-->' : end ? '-->' : '---';
-  return `${from} ${arrow}${edgeLabel(edge.label)} ${to}`;
+/**
+ * Graphe d'une sélection, commun aux exports Mermaid et D2 : nœuds dans l'ordre de lecture et numérotés (`n1`…),
+ * sections qui en contiennent, imbriquées et numérotées (`g1`…), liens entre eux et sens général.
+ */
+export interface ExportGraph {
+  horizontal: boolean;
+  /** Contenu d'une section (`null` : la racine), dans l'ordre d'écriture. */
+  content: (frame: string | null) => Array<NodeElement | FrameElement>;
+  /** Nom court d'un nœud ou d'une section. */
+  key: (id: string) => string;
+  /** Sections qui contiennent un nœud ou une section, de la plus grande à la plus proche. */
+  ancestors: (id: string) => string[];
+  edges: ExportEdge[];
 }
 
-function flowchartText(nodes: readonly NodeElement[], frames: readonly FrameElement[], connectors: readonly ConnectorElement[]): string {
+export function exportGraph(nodes: readonly NodeElement[], frames: readonly FrameElement[], connectors: readonly ConnectorElement[]): ExportGraph {
   const ordered = readingOrder(nodes);
   const nodeKey = new Map(ordered.map((node, index) => [node.id, `n${index + 1}`]));
   const nodeOrder = new Map(ordered.map((node, index) => [node.id, index]));
@@ -672,7 +682,7 @@ function flowchartText(nodes: readonly NodeElement[], frames: readonly FrameElem
     for (let frame = frameOf.get(node.id) ?? null; frame && !used.has(frame); frame = parentOf.get(frame) ?? null) used.add(frame);
   }
   const kept = candidates.filter((frame) => used.has(frame.id));
-  // Un bloc `subgraph` s'écrit à la place de son premier nœud dans l'ordre de lecture.
+  // Une section s'écrit à la place de son premier nœud dans l'ordre de lecture.
   const firstRank = new Map<string, number>();
   for (const node of ordered) {
     for (let frame = frameOf.get(node.id) ?? null; frame && !firstRank.has(frame); frame = parentOf.get(frame) ?? null) firstRank.set(frame, nodeOrder.get(node.id)!);
@@ -691,25 +701,25 @@ function flowchartText(nodes: readonly NodeElement[], frames: readonly FrameElem
   };
   numberFrames(null);
   const rects = new Map<string, Rect>([...nodes, ...kept].map((element) => [element.id, element]));
-  const key = (id: string | null): string | null => (id ? (nodeKey.get(id) ?? frameKey.get(id) ?? null) : null);
+  const known = (id: string | null): id is string => Boolean(id && (nodeKey.has(id) || frameKey.has(id)));
   const rank = (id: string): number => nodeOrder.get(id) ?? nodes.length + kept.findIndex((frame) => frame.id === id);
 
   const edges: ExportEdge[] = [];
   const nodeIds = new Set(nodes.map((node) => node.id));
   for (const connector of connectors) {
-    const from = key(connector.from.id);
-    const to = key(connector.to.id);
-    if (!from || !to) continue;
-    const { label, dashed, arrowStart, arrowEnd } = connector;
-    const a = center(rects.get(connector.from.id!)!);
-    const b = center(rects.get(connector.to.id!)!);
-    edges.push({ from, to, label, dashed, arrowStart, arrowEnd, a, b, order: rank(connector.from.id!) * (nodes.length + kept.length) + rank(connector.to.id!) });
+    const from = connector.from.id;
+    const to = connector.to.id;
+    if (!known(from) || !known(to)) continue;
+    const { label, dashed, arrowStart, arrowEnd, color, look } = connector;
+    const a = center(rects.get(from)!);
+    const b = center(rects.get(to)!);
+    edges.push({ from, to, label, dashed, arrowStart, arrowEnd, color, ...(look ? { look } : {}), a, b, order: rank(from) * (nodes.length + kept.length) + rank(to) });
   }
   for (const node of nodes) {
     if (node.type !== 'mind' || !node.parent || !nodeIds.has(node.parent)) continue;
     const a = center(rects.get(node.parent)!);
     const order = rank(node.parent) * (nodes.length + kept.length) + rank(node.id);
-    edges.push({ from: key(node.parent)!, to: key(node.id)!, label: '', dashed: false, arrowStart: false, arrowEnd: false, a, b: center(node), order });
+    edges.push({ from: node.parent, to: node.id, label: '', dashed: false, arrowStart: false, arrowEnd: false, a, b: center(node), order });
   }
   edges.sort((a, b) => a.order - b.order);
 
@@ -723,22 +733,41 @@ function flowchartText(nodes: readonly NodeElement[], frames: readonly FrameElem
     horizontal = Math.max(...xs) - Math.min(...xs) > Math.max(...ys) - Math.min(...ys);
   }
 
-  const lines = [`flowchart ${horizontal ? 'LR' : 'TD'}`];
+  const ancestors = (id: string): string[] => {
+    const chain: string[] = [];
+    for (let frame = frameOf.get(id) ?? parentOf.get(id) ?? null; frame; frame = parentOf.get(frame) ?? null) chain.unshift(frame);
+    return chain;
+  };
+  return { horizontal, content, key: (id) => nodeKey.get(id) ?? frameKey.get(id)!, ancestors, edges };
+}
+
+function edgeLine(graph: ExportGraph, edge: ExportEdge): string {
+  // Mermaid n'a pas de flèche vers l'arrière seule (`<--`) : on retourne le lien.
+  const reversed = edge.arrowStart && !edge.arrowEnd;
+  const [from, to] = reversed ? [edge.to, edge.from] : [edge.from, edge.to];
+  const end = edge.arrowEnd || reversed;
+  const both = edge.arrowStart && edge.arrowEnd;
+  const arrow = edge.dashed ? (both ? '<-.->' : end ? '-.->' : '-.-') : both ? '<-->' : end ? '-->' : '---';
+  return `${graph.key(from)} ${arrow}${edgeLabel(edge.label)} ${graph.key(to)}`;
+}
+
+function flowchartText(graph: ExportGraph): string {
+  const lines = [`flowchart ${graph.horizontal ? 'LR' : 'TD'}`];
   const indent = (depth: number): string => '    '.repeat(depth);
   const emit = (frame: string | null, depth: number): void => {
-    for (const item of content(frame)) {
+    for (const item of graph.content(frame)) {
       if (item.type === 'frame') {
-        lines.push(`${indent(depth)}subgraph ${frameKey.get(item.id)} [${quotedText(item.title.trim())}]`);
+        lines.push(`${indent(depth)}subgraph ${graph.key(item.id)} [${quotedText(item.title.trim())}]`);
         emit(item.id, depth + 1);
         lines.push(`${indent(depth)}end`);
         continue;
       }
       const [open, close] = SHAPE_SYNTAX[item.type === 'shape' ? item.shape : 'rect'];
-      lines.push(`${indent(depth)}${nodeKey.get(item.id)}${open}${quotedText(elementText(item).trim())}${close}`);
+      lines.push(`${indent(depth)}${graph.key(item.id)}${open}${quotedText(elementText(item).trim())}${close}`);
     }
   };
   emit(null, 1);
-  for (const edge of edges) lines.push(`${indent(1)}${edgeLine(edge)}`);
+  for (const edge of graph.edges) lines.push(`${indent(1)}${edgeLine(graph, edge)}`);
   return lines.join('\n');
 }
 
@@ -795,7 +824,7 @@ export function exportMermaid(elements: readonly BoardElement[], ids?: ReadonlyS
     if (tree && !linked) return mindmapText(tree.root, tree.children);
   }
   const frames = elements.filter((element): element is FrameElement => element.type === 'frame' && picked(element));
-  return flowchartText(nodes, frames, connectors);
+  return flowchartText(exportGraph(nodes, frames, connectors));
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

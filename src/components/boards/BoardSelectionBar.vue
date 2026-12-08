@@ -313,6 +313,7 @@ function toggle(menu: Menu): void {
 
     <div class="group">
       <button v-if="exportable" v-tooltip.top="$t('Exporter en Mermaid')" type="button" class="item" :aria-label="$t('Exporter en Mermaid')" @click="emit('action', 'mermaid')"><i class="pi pi-share-alt"></i></button>
+      <button v-if="exportable" v-tooltip.top="$t('Exporter en D2')" type="button" class="item" :aria-label="$t('Exporter en D2')" data-test="export-d2" @click="emit('action', 'd2')"><i class="pi pi-code"></i></button>
       <template v-if="editable">
         <button v-if="canGroup" v-tooltip.top="$t('Grouper (Ctrl G)')" type="button" class="item" :aria-label="$t('Grouper')" @click="emit('action', 'group')"><i class="pi pi-box"></i></button>
         <button v-if="canUngroup" v-tooltip.top="$t('Dégrouper (Ctrl Maj G)')" type="button" class="item" :aria-label="$t('Dégrouper')" @click="emit('action', 'ungroup')"><i class="pi pi-objects-column"></i></button>

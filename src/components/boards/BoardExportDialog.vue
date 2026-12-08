@@ -12,7 +12,7 @@ import type { ExportFormat } from './editor/exportImage';
 
 /**
  * Export du tableau, comme dans Whimsical : PNG, WebP, SVG ou PDF, de tout le tableau ou de la sélection, à l'échelle
- * choisie et avec ou sans fond ; ou en Mermaid (le texte du diagramme). À droite, l'aperçu de ce qui sera enregistré.
+ * choisie et avec ou sans fond ; ou en Mermaid ou en D2 (le texte du diagramme). À droite, l'aperçu de ce qui sera enregistré.
  *
  * L'image est dessinée dans le thème par défaut de l'application, pour être la même quel que soit le thème de chacun ; on
  * peut choisir un autre thème (prédéfini ou à soi), ou celui affiché à l'écran.
@@ -24,6 +24,7 @@ const emit = defineEmits<{
   export: [options: { format: ExportFormat; scale: number; transparent: boolean; selection: boolean; theme: string | null }];
   copy: [options: { scale: number; transparent: boolean; selection: boolean; theme: string | null }];
   mermaid: [];
+  d2: [];
 }>();
 const visible = defineModel<boolean>('visible', { required: true });
 
@@ -196,6 +197,7 @@ function copy(): void {
     </div>
     <template #footer>
       <Button :label="$t('Mermaid…')" icon="pi pi-share-alt" text severity="secondary" class="mermaid" @click="emit('mermaid')" />
+      <Button :label="$t('D2…')" icon="pi pi-code" text severity="secondary" class="d2" data-test="export-dialog-d2" @click="emit('d2')" />
       <Button :label="$t('Copier l’image')" icon="pi pi-copy" severity="secondary" outlined :disabled="busy" @click="copy" />
       <Button :label="$t('Télécharger')" icon="pi pi-download" :loading="busy" @click="run" />
     </template>
@@ -287,7 +289,8 @@ function copy(): void {
   gap: 0.5rem;
   cursor: pointer;
 }
-.mermaid {
+/* Exports en texte à gauche, téléchargement de l'image à droite. */
+.d2 {
   margin-right: auto;
 }
 @media (max-width: 46rem) {
