@@ -1,17 +1,21 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
 import Select from 'primevue/select';
+import SelectButton from 'primevue/selectbutton';
 import Slider from 'primevue/slider';
+import ToggleSwitch from 'primevue/toggleswitch';
 import { useConfirm } from 'primevue/useconfirm';
-import { BOARD_LIMITS, diffElements, type BoardElement, type BoardNodeDTO, type BoardVersionDTO } from '@shared/boards';
+import { BOARD_LIMITS, BOARD_VERSION_IMAGE_FORMATS, diffElements, type BoardElement, type BoardNodeDTO, type BoardVersionDTO, type BoardVersionImageFormat } from '@shared/boards';
+import { DEFAULT_THEME_ID } from '@shared/themes';
 import type { UserSummaryDTO } from '@shared/types';
 import { VERSION_TAG_LIMITS } from '@shared/versionTags';
 import { api } from '@/api';
 import { t } from '@/i18n';
 import { BoardSnapshotSession, type BoardSessionLike } from '@/realtime/boardSession';
+import { formatBytes } from '@/utils/files';
 import { formatDateTime, formatRelative } from '@/utils/format';
 import { notify, notifyError } from '@/utils/notify';
 import BoardCanvas from './BoardCanvas.vue';
@@ -36,7 +40,7 @@ const emit = defineEmits<{ close: []; forked: [node: BoardNodeDTO] }>();
 const confirm = useConfirm();
 
 /** Arrêt de la frise : une version, ou l'état actuel quand il n'est pas encore noté dans l'historique. */
-type Stop = BoardVersionDTO | { id: null; createdAt: null; userId: null; kind: 'edit'; elementCount: number; tag: null; taggedAt: null };
+type Stop = BoardVersionDTO | { id: null; createdAt: null; userId: null; kind: 'edit'; elementCount: number; tag: null; taggedAt: null; image: null };
 
 const liveElements = (): BoardElement[] => [...props.session.elements.values()];
 const snapshot = new BoardSnapshotSession(props.boardId, liveElements());
@@ -71,7 +75,7 @@ async function load(keep: number | null = null): Promise<void> {
     const history = await api.boardVersions(props.boardId);
     currentVersionId.value = history.currentVersionId;
     // L'état à l'écran n'est pas encore une version (modification en cours d'enregistrement) : il ferme la frise.
-    const now: Stop[] = history.currentVersionId === null ? [{ id: null, createdAt: null, userId: null, kind: 'edit', elementCount: props.session.elements.size, tag: null, taggedAt: null }] : [];
+    const now: Stop[] = history.currentVersionId === null ? [{ id: null, createdAt: null, userId: null, kind: 'edit', elementCount: props.session.elements.size, tag: null, taggedAt: null, image: null }] : [];
     stops.value = [...history.versions, ...now];
     const wanted = keep ?? props.initialVersion ?? null;
     const at = wanted === null ? -1 : stops.value.findIndex((entry) => entry.id === wanted);
@@ -129,7 +133,7 @@ function stopPlay(): void {
 
 function onKey(event: KeyboardEvent): void {
   const target = event.target as HTMLElement | null;
-  if (forkOpen.value || tagOpen.value || target?.closest('input, textarea, [contenteditable="true"], .p-dialog, .p-confirmdialog')) return;
+  if (forkOpen.value || tagOpen.value || imageOpen.value || target?.closest('input, textarea, [contenteditable="true"], .p-dialog, .p-confirmdialog')) return;
   if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
     event.preventDefault();
     stopPlay();
@@ -173,18 +177,136 @@ async function saveTag(): Promise<void> {
   const entry = stop.value;
   const name = tagName.value.trim();
   if (!entry || !name) return;
+  // L'image ne se propose qu'à la pose d'une étiquette (un renommage garde celle qui existe).
+  const withImage = !entry.tag && keepImage.value;
   busy.value = true;
   try {
     // L'arrêt « Maintenant » n'est pas encore une version : le serveur la crée.
     const { version } = entry.id !== null && entry.tag ? await api.boardSetVersionTag(props.boardId, entry.id, name) : await api.boardTagVersion(props.boardId, name, entry.id);
     tagOpen.value = false;
-    notify('success', t('Version étiquetée « {name} »', { name }), t('Elle reste dans l’historique avec ses images, et se cite avec @.'));
     await load(version.id);
+    if (!withImage) {
+      notify('success', t('Version étiquetée « {name} »', { name }), t('Elle reste dans l’historique avec ses images, et se cite avec @.'));
+      return;
+    }
+    const kept = await storeImage(version.id, imageFormat.value);
+    if (kept) notify('success', t('Version étiquetée « {name} »', { name }), t('Elle reste dans l’historique avec ses images et une image du tableau ({format}, {size}), et se cite avec @.', kept));
+    else notify('warn', t('Version étiquetée « {name} »', { name }), t('L’image du tableau n’a pas pu être gardée : réessayez avec « Garder une image ».'));
   } catch (error) {
     notifyError(error, t('Étiquette non enregistrée'));
   } finally {
     busy.value = false;
   }
+}
+
+// --- Image d'une version étiquetée : le tableau tel qu'il était dessiné, gardé avec son état ---
+const IMAGE_CHOICE_KEY = 'fastboard.boardTagImage';
+/** Le choix de la dernière étiquette (garder une image, et son format), retenu sur l'appareil. */
+function readImageChoice(): { keep: boolean; format: BoardVersionImageFormat } {
+  try {
+    const saved = JSON.parse(localStorage.getItem(IMAGE_CHOICE_KEY) ?? 'null') as { keep?: unknown; format?: unknown } | null;
+    const format = BOARD_VERSION_IMAGE_FORMATS.find((entry) => entry === saved?.format) ?? 'svg';
+    return { keep: saved?.keep === true, format };
+  } catch {
+    return { keep: false, format: 'svg' };
+  }
+}
+const savedChoice = readImageChoice();
+const keepImage = ref(savedChoice.keep);
+const imageFormat = ref<BoardVersionImageFormat>(savedChoice.format);
+watch([keepImage, imageFormat], ([keep, format]) => {
+  try {
+    localStorage.setItem(IMAGE_CHOICE_KEY, JSON.stringify({ keep, format }));
+  } catch {
+    // Stockage indisponible (navigation privée) : le choix vaut pour cette fois.
+  }
+});
+const formatOptions = computed(() => [
+  { value: 'svg', label: 'SVG', hint: t('Net à tout zoom (recommandé)') },
+  { value: 'webp', label: 'WebP', hint: t('Une image en pixels, de bonne qualité') },
+]);
+const formatLabel = (format: BoardVersionImageFormat): string => (format === 'svg' ? 'SVG' : 'WebP');
+
+const canvas = ref<InstanceType<typeof BoardCanvas> | null>(null);
+const imaging = ref(false);
+/**
+ * Dessine la version `versionId` (tout le tableau, dans le thème par défaut, le même pour tous) et la garde avec son
+ * étiquette. Rend le format et la taille de l'image gardée, ou `null` (erreur déjà signalée, ou tableau vide).
+ */
+async function storeImage(versionId: number, format: BoardVersionImageFormat): Promise<{ format: string; size: string } | null> {
+  const entry = stops.value.find((item) => item.id === versionId);
+  if (!entry) return null;
+  stopPlay();
+  imaging.value = true;
+  try {
+    // La version à l'écran est bien celle-ci (la frise peut encore être en train de la charger).
+    snapshot.show(await elementsOf(entry));
+    await nextTick();
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const image = await canvas.value?.renderImage({ format, theme: DEFAULT_THEME_ID });
+    if (!image) {
+      notify('info', t('Pas d’image'), t('Cette version est vide : il n’y a rien à dessiner.'));
+      return null;
+    }
+    const { version } = await api.boardSetVersionImage(props.boardId, versionId, image.blob);
+    stops.value = stops.value.map((item) => (item.id === version.id ? version : item));
+    return { format: formatLabel(format), size: formatBytes(image.blob.size) };
+  } catch (error) {
+    notifyError(error, t('Image non gardée'));
+    return null;
+  } finally {
+    imaging.value = false;
+  }
+}
+async function addImage(): Promise<void> {
+  const entry = stop.value;
+  if (!entry || entry.id === null || !entry.tag) return;
+  busy.value = true;
+  try {
+    const kept = await storeImage(entry.id, imageFormat.value);
+    if (kept) notify('success', t('Image gardée avec l’étiquette'), t('{format}, {size}.', kept));
+  } finally {
+    busy.value = false;
+  }
+}
+
+/** Adresse de l'image d'une version (la taille change l'adresse quand l'image est remplacée). */
+const imageUrl = (entry: Stop | undefined, download = false): string =>
+  entry?.id && entry.image ? `/api/boards/nodes/${props.boardId}/versions/${entry.id}/image?${download ? 'download&' : ''}s=${entry.image.size}` : '';
+const imageOpen = ref(false);
+const imageSize = ref<{ width: number; height: number } | null>(null);
+watch(imageOpen, (open) => {
+  if (open) imageSize.value = null;
+});
+function onImageLoad(event: Event): void {
+  const image = event.target as HTMLImageElement;
+  imageSize.value = { width: image.naturalWidth, height: image.naturalHeight };
+}
+function removeImage(): void {
+  const entry = stop.value;
+  if (!entry || entry.id === null || !entry.image) return;
+  confirm.require({
+    header: t('Retirer l’image de cette version ?'),
+    message: t('L’étiquette « {tag} » et l’état de la version restent ; seule l’image gardée part.', { tag: entry.tag ?? '' }),
+    icon: 'pi pi-image',
+    acceptLabel: t('Retirer'),
+    rejectLabel: t('Annuler'),
+    acceptProps: { severity: 'danger' },
+    rejectProps: { severity: 'secondary', text: true },
+    accept: async () => {
+      busy.value = true;
+      try {
+        const { version } = await api.boardRemoveVersionImage(props.boardId, entry.id);
+        stops.value = stops.value.map((item) => (item.id === version.id ? version : item));
+        imageOpen.value = false;
+        notify('info', t('Image retirée'), t('L’étiquette et l’état de la version restent.'));
+      } catch (error) {
+        notifyError(error, t('Image non retirée'));
+      } finally {
+        busy.value = false;
+      }
+    },
+  });
 }
 async function untag(): Promise<void> {
   const entry = stop.value;
@@ -264,7 +386,7 @@ async function fork(): Promise<void> {
 
 <template>
   <div class="timeline-mode">
-    <BoardCanvas :session="snapshot" :can-edit="false" :users="users" :board-title="title" :changes="showChanges ? changes : null" />
+    <BoardCanvas ref="canvas" :session="snapshot" :can-edit="false" :users="users" :board-title="title" :changes="showChanges ? changes : null" />
 
     <div class="banner board-ui" role="status">
       <i class="pi pi-history"></i>
@@ -275,6 +397,9 @@ async function fork(): Promise<void> {
         <span v-if="author" class="muted">· {{ author }}</span>
         <span v-if="stop.kind === 'restore'" class="chip restore"><i class="pi pi-replay"></i> {{ $t('Restauration') }}</span>
         <span v-if="stop.tag" v-tooltip.bottom="$t('Version étiquetée : jamais effacée de l’historique')" class="chip tagged"><i class="pi pi-tag"></i> {{ stop.tag }}</span>
+        <button v-if="stop.tag && stop.image" v-tooltip.bottom="$t('Voir l’image gardée avec l’étiquette')" type="button" class="chip image" data-test="version-image" @click="imageOpen = true">
+          <i class="pi pi-image"></i> {{ $t('Image {format}', { format: formatLabel(stop.image.format) }) }}
+        </button>
         <span v-if="isCurrent" class="chip current">{{ $t('Version actuelle') }}</span>
         <template v-if="changes">
           <span v-if="changes.added.size" class="chip added">{{ $t('+{n} ajouté|+{n} ajoutés', { n: changes.added.size }) }}</span>
@@ -307,6 +432,7 @@ async function fork(): Promise<void> {
           <template v-if="canEdit">
             <Button v-if="!stop?.tag" :label="$t('Étiqueter…')" icon="pi pi-tag" size="small" severity="secondary" text :disabled="busy" @click="askTag" />
             <template v-else>
+              <Button v-if="!stop.image" v-tooltip.top="$t('Garder une image du tableau tel qu’il est dessiné dans cette version ({format})', { format: formatLabel(imageFormat) })" :label="$t('Garder une image')" icon="pi pi-image" size="small" severity="secondary" text :loading="imaging" :disabled="busy" data-test="version-image-add" @click="addImage" />
               <Button :label="$t('Renommer l’étiquette…')" icon="pi pi-pencil" size="small" severity="secondary" text :disabled="busy" @click="askTag" />
               <Button v-tooltip.top="$t('Retirer l’étiquette')" icon="pi pi-times" size="small" severity="secondary" text :aria-label="$t('Retirer l’étiquette')" :disabled="busy" @click="untag" />
             </template>
@@ -329,10 +455,36 @@ async function fork(): Promise<void> {
         <label for="board-tag-name">{{ $t('Nom de l’étiquette') }}</label>
         <InputText id="board-tag-name" v-model="tagName" :maxlength="VERSION_TAG_LIMITS.nameMax" :placeholder="$t('v1.0, Validé client…')" autofocus fluid />
         <small class="muted">{{ $t('Une version étiquetée n’est jamais effacée de l’historique, et ses images et icônes ajoutées sont figées avec elle. Citez-la avec @ (son nom ou celui du tableau) : le lien l’ouvre ici, telle qu’elle était.') }}</small>
+        <div v-if="!stop?.tag" class="image-choice">
+          <label class="image-toggle">
+            <ToggleSwitch v-model="keepImage" input-id="board-tag-image" data-test="tag-keep-image" />
+            <span>{{ $t('Garder aussi une image du tableau') }}</span>
+          </label>
+          <small class="muted">{{ $t('Gardée avec l’état de la version : si une version future de FastBoard ne dessinait plus ce tableau de la même façon, l’image le montre tel qu’il était.') }}</small>
+          <div v-if="keepImage" class="image-format">
+            <SelectButton v-model="imageFormat" :options="formatOptions" option-label="label" option-value="value" :allow-empty="false" size="small" :aria-label="$t('Format de l’image')" data-test="tag-image-format" />
+            <small class="muted">{{ formatOptions.find((option) => option.value === imageFormat)?.hint }}</small>
+          </div>
+        </div>
       </form>
       <template #footer>
         <Button :label="$t('Annuler')" severity="secondary" text @click="tagOpen = false" />
         <Button :label="$t('Étiqueter')" icon="pi pi-tag" :loading="busy" :disabled="!tagName.trim()" @click="saveTag" />
+      </template>
+    </Dialog>
+
+    <Dialog v-model:visible="imageOpen" modal :header="$t('Image de la version « {tag} »', { tag: stop?.tag ?? '' })" :style="{ width: 'min(72rem, calc(100vw - 2rem))' }" data-test="version-image-dialog">
+      <p class="muted small image-intro">{{ $t('Le tableau tel qu’il était dessiné quand l’étiquette a été posée, gardé avec elle : si une version future de FastBoard le dessinait autrement, cette image fait foi.') }}</p>
+      <a v-if="stop?.image" class="image-frame" :href="imageUrl(stop)" target="_blank" rel="noopener" :title="$t('Ouvrir dans un onglet')">
+        <img :src="imageUrl(stop)" :alt="$t('Image de la version « {tag} »', { tag: stop.tag ?? '' })" @load="onImageLoad" />
+      </a>
+      <p v-if="stop?.image" class="muted small image-meta">
+        {{ formatLabel(stop.image.format) }} · {{ formatBytes(stop.image.size) }}<template v-if="imageSize"> · {{ $t('{width} × {height} px', imageSize) }}</template>
+      </p>
+      <template #footer>
+        <Button v-if="canEdit" :label="$t('Retirer l’image')" icon="pi pi-trash" severity="danger" text :disabled="busy" @click="removeImage" />
+        <Button :label="$t('Ouvrir dans un onglet')" icon="pi pi-external-link" severity="secondary" text as="a" :href="imageUrl(stop)" target="_blank" rel="noopener" />
+        <Button :label="$t('Télécharger')" icon="pi pi-download" as="a" :href="imageUrl(stop, true)" />
       </template>
     </Dialog>
 
@@ -491,5 +643,64 @@ async function fork(): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+}
+button.chip.image {
+  border: 0;
+  background: var(--fb-accent-soft);
+  color: var(--fb-accent);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+button.chip.image:hover {
+  background: color-mix(in srgb, var(--fb-accent) 22%, transparent);
+}
+.image-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin-top: 0.75rem;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--fb-border);
+  border-radius: 10px;
+  background: var(--fb-panel-alt);
+}
+.image-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.image-format {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.2rem;
+}
+.image-intro {
+  margin-top: 0;
+}
+.image-frame {
+  display: flex;
+  justify-content: center;
+  max-height: min(70vh, 48rem);
+  overflow: auto;
+  padding: 0.75rem;
+  border: 1px solid var(--fb-border);
+  border-radius: 10px;
+  background: repeating-conic-gradient(var(--fb-panel-alt) 0% 25%, transparent 0% 50%) 50% / 16px 16px;
+}
+.image-frame img {
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+.image-meta {
+  margin: 0.5rem 0 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 </style>

@@ -44,6 +44,8 @@ export interface BoardVersionDTO {
   /** Étiquette : version nommée, jamais effacée de l'historique. */
   tag: string | null;
   taggedAt: string | null;
+  /** Image gardée avec l'étiquette (le tableau tel qu'il était dessiné), en SVG ou en WebP ; `null` : aucune. */
+  image: { size: number; format: BoardVersionImageFormat } | null;
 }
 
 /** Ce qui change entre deux états d'un tableau : identifiants ajoutés, modifiés et retirés. */
@@ -618,6 +620,26 @@ export function boardTitle(path: string): string {
 // ---------------------------------------------------------------------------------------------------------------------
 // Icônes et fichiers des tableaux
 // ---------------------------------------------------------------------------------------------------------------------
+
+/** Format de l'image d'une version étiquetée : SVG (net à tout zoom, par défaut) ou WebP (une image matricielle). */
+export const BOARD_VERSION_IMAGE_FORMATS = ['svg', 'webp'] as const;
+export type BoardVersionImageFormat = (typeof BOARD_VERSION_IMAGE_FORMATS)[number];
+
+/**
+ * Image d'une version étiquetée : le tableau dessiné au moment de l'étiquette, autonome (styles, images et polices
+ * intégrés), gardé à côté de son état au cas où une version future de FastBoard ne le dessinerait plus de la même façon.
+ */
+export const BOARD_VERSION_IMAGE = {
+  /** Sa référence parmi les fichiers figés de la version. */
+  ref: 'render',
+  /** Taille maximale de l'image envoyée. */
+  bytes: 64 * 1024 * 1024,
+  /** WebP : pixels par point du tableau (réduit pour un très grand tableau, que le navigateur ne saurait pas dessiner). */
+  scale: 2,
+  /** WebP : qualité de la compression. */
+  quality: 0.92,
+  mimes: { svg: 'image/svg+xml', webp: 'image/webp' } satisfies Record<BoardVersionImageFormat, string>,
+} as const;
 
 export const BOARD_ASSET_LIMITS = {
   /** Taille d'une image ou d'un SVG envoyé dans un espace. */

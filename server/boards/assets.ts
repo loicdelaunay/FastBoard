@@ -52,6 +52,35 @@ export function checkSvg(text: string, maxBytes: number): string {
   return text.trim();
 }
 
+/** Éléments qui exécutent ou chargent quelque chose : refusés dans l'image d'une version. */
+const FORBIDDEN_TAGS = new Set(['script', 'iframe', 'frame', 'frameset', 'embed', 'object', 'applet', 'base', 'meta', 'link', 'handler', 'listener']);
+/** Une balise ouvrante et ses attributs (valeurs entre guillemets comprises, même avec un `>`). */
+const TAG = /<([A-Za-z][\w:.-]*)((?:\s+[^\s=/>]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+))?)*)\s*\/?>/g;
+const ATTRIBUTE = /([^\s=/>]+)(?:\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]+))?/g;
+const SCRIPT_URL = /(javascript|vbscript)\s*(:|&#0*58;?|&#x0*3a;?|&colon;)/i;
+
+/**
+ * Image SVG d'une version étiquetée, dessinée par l'interface : ses textes sont du HTML (`foreignObject`) et ses images
+ * et polices sont intégrées (`data:`). Elle ne doit rien exécuter : ni script ou cadre, ni attribut d'évènement, ni
+ * lien `javascript:`, ni entité. Seules les balises sont examinées (un `<` du texte est échappé) : un texte du tableau qui
+ * parle de JavaScript passe. Elle est en plus servie dans un bac à sable qui n'autorise que les images et polices intégrées.
+ */
+export function checkRenderedSvg(text: string): void {
+  if (!looksLikeSvg(text)) throw badRequest('Ce fichier n’est pas un SVG.');
+  const refuse = (): never => {
+    throw badRequest('Image refusée : ce SVG contient du script ou un renvoi vers un autre contenu.');
+  };
+  if (/<!ENTITY/i.test(text) || /<\s*\/?\s*(script|iframe|embed|object)\b/i.test(text)) refuse();
+  for (const [, name, attributes] of text.matchAll(TAG)) {
+    if (FORBIDDEN_TAGS.has(name!.toLowerCase().replace(/^.*:/, ''))) refuse();
+    for (const [, attribute, value] of attributes!.matchAll(ATTRIBUTE)) {
+      if (/^on/i.test(attribute!.replace(/^.*:/, ''))) refuse();
+      if (value && SCRIPT_URL.test(value)) refuse();
+    }
+  }
+  for (const [, css] of text.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)) if (/@import|(javascript|vbscript)\s*:/i.test(css!)) refuse();
+}
+
 // --- Images d'un espace ----------------------------------------------------------------------------------------------
 
 export function listAssets(db: Db, spaceId: number): BoardAssetDTO[] {

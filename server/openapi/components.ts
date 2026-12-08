@@ -363,6 +363,7 @@ export const componentSchemas: Record<string, Schema> = {
     elementCount: int(),
     tag: nullable(str('Étiquette : version nommée, jamais effacée de l’historique.')),
     taggedAt: nullable(dateTime()),
+    image: nullable(obj({ size: int('Taille en octets.'), format: str('', { enum: ['svg', 'webp'] }) }, [], 'Image gardée avec l’étiquette (`GET …/versions/{versionId}/image`).')),
   }),
   BoardNode: obj({
     id: int('Identifiant stable : il survit aux renommages et déplacements.'),

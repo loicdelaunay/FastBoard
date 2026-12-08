@@ -452,6 +452,8 @@ export const api = {
   /** Étiquette une version (`versionId`) ou l'état actuel du tableau. */
   boardTagVersion: (nodeId: number, name: string, versionId?: number | null) => http<{ version: BoardVersionDTO }>('POST', `/boards/nodes/${nodeId}/tags`, { body: versionId ? { name, versionId } : { name } }),
   boardSetVersionTag: (nodeId: number, versionId: number, name: string | null) => http<{ version: BoardVersionDTO }>('PUT', `/boards/nodes/${nodeId}/versions/${versionId}/tag`, { body: { name } }),
+  boardSetVersionImage: (nodeId: number, versionId: number, image: Blob) => http<{ version: BoardVersionDTO }>('PUT', `/boards/nodes/${nodeId}/versions/${versionId}/image`, { rawBody: image, contentType: image.type || 'image/svg+xml' }),
+  boardRemoveVersionImage: (nodeId: number, versionId: number) => http<{ version: BoardVersionDTO }>('DELETE', `/boards/nodes/${nodeId}/versions/${versionId}/image`),
   boardTags: (q: string) => http<{ tags: VersionTagHitDTO[] }>('GET', `/boards/tags?q=${encodeURIComponent(q)}`),
   // Accueil et espaces favoris
   home: () => http<{ home: HomeDTO }>('GET', '/me/home'),

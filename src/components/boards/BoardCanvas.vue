@@ -21,11 +21,13 @@ import {
   newElementId,
   shiftConnector,
   withGroup,
+  BOARD_VERSION_IMAGE,
   type AnimationSpeed,
   type BoardAssetDTO,
   type BoardColor,
   type BoardElement,
   type BoardNodeDTO,
+  type BoardVersionImageFormat,
   type IconElement,
   type ImageElement,
   type ChartElement,
@@ -3054,7 +3056,19 @@ async function copyImage(options: { scale: number; transparent: boolean; selecti
   }
 }
 
-defineExpose({ fit, openImport, openDrawio, openExportImage });
+/**
+ * Image de tout le tableau, fond compris, dans le thème `theme` (`null` : celui de la page) : celle qu'une version
+ * étiquetée garde avec son état (mode Historique). SVG autonome (net à tout zoom) ou WebP de bonne qualité. `null` :
+ * tableau vide.
+ */
+async function renderImage(options: { format: BoardVersionImageFormat; theme: string | null }): Promise<{ blob: Blob; width: number; height: number } | null> {
+  const captured = await captureSvg(false, false, options.theme);
+  if (!captured) return null;
+  if (options.format === 'svg') return { blob: new Blob([captured.svg], { type: BOARD_VERSION_IMAGE.mimes.svg }), width: captured.width, height: captured.height };
+  return rasterize(captured.svg, captured.width, captured.height, BOARD_VERSION_IMAGE.scale, 'image/webp', BOARD_VERSION_IMAGE.quality);
+}
+
+defineExpose({ fit, openImport, openDrawio, openExportImage, renderImage });
 </script>
 
 <template>

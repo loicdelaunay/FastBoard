@@ -1,11 +1,13 @@
-import { boardTitle, type BoardVersionDTO } from '../../shared/boards.ts';
+import { BOARD_VERSION_IMAGE, boardTitle, type BoardVersionDTO } from '../../shared/boards.ts';
+import { sniffImageMime } from '../../shared/attachments.ts';
 import { cleanTagName, VERSION_TAG_LIMITS, type VersionTagHitDTO } from '../../shared/versionTags.ts';
 import type { Actor, AppContext } from '../context.ts';
 import { badRequest, conflict, notFound } from '../http/errors.ts';
 import type { AuthUser } from '../services/access.ts';
 import { foldText } from '../services/tickets.ts';
 import { boardsEnabled, listBoardSpaces, readBoardElements, type BoardNodeRow } from './store.ts';
-import { freezeBoardFiles, thawBoardFiles } from './assets.ts';
+import { checkRenderedSvg, freezeBoardFiles, looksLikeSvg, thawBoardFiles } from './assets.ts';
+import { collectFrozen, freezeBytes, readFrozen } from '../services/frozenFiles.ts';
 import { boardVersionById, currentBoardVersion, readBoardVersion, setBoardVersionTag } from './versions.ts';
 
 /**
@@ -28,6 +30,69 @@ export function tagBoardVersion(ctx: AppContext, actor: Actor, node: BoardNodeRo
   else if (name === null && before.tag !== null) thawBoardFiles(ctx, id);
   ctx.logger.info('boards', name ? `Version étiquetée « ${name} » : ${node.path}` : `Étiquette retirée : ${node.path}`, { boardId: node.id, versionId: id }, actor.userId);
   return boardVersionById(ctx.db, node.id, id)!;
+}
+
+// --- Image d'une version étiquetée ---------------------------------------------------------------------------------------
+
+/** La version étiquetée `versionId` du tableau, sinon une erreur claire. */
+function requireTaggedVersion(ctx: AppContext, node: BoardNodeRow, versionId: number): BoardVersionDTO & { tag: string } {
+  const version = boardVersionById(ctx.db, node.id, versionId);
+  if (!version) throw notFound('Version introuvable.');
+  if (!version.tag) throw badRequest('Seule une version étiquetée garde une image.');
+  return version as BoardVersionDTO & { tag: string };
+}
+
+/** Type de l'image d'une version d'après son contenu : un WebP, ou un SVG sans rien d'exécutable. */
+function versionImageMime(data: Buffer): string {
+  if (sniffImageMime(data.subarray(0, 16)) === 'image/webp') return BOARD_VERSION_IMAGE.mimes.webp;
+  const text = data.toString('utf8');
+  if (!looksLikeSvg(text)) throw badRequest('L’image d’une version doit être un SVG ou un WebP.');
+  checkRenderedSvg(text);
+  return BOARD_VERSION_IMAGE.mimes.svg;
+}
+
+/**
+ * Garde avec une version étiquetée son image, en SVG (par défaut, net à tout zoom) ou en WebP : le tableau tel qu'il était
+ * dessiné, dessiné par l'interface (le serveur ne dessine pas), au cas où une version future de FastBoard ne le
+ * dessinerait plus de la même façon. L'image est figée comme les autres fichiers de la version (`uploads/frozen`) et part
+ * avec l'étiquette. Une nouvelle image remplace l'ancienne.
+ */
+export function setBoardVersionImage(ctx: AppContext, actor: Actor, node: BoardNodeRow, versionId: number, data: Buffer): BoardVersionDTO {
+  const version = requireTaggedVersion(ctx, node, versionId);
+  if (data.length === 0) throw badRequest('Fichier vide.');
+  const hash = freezeBytes(ctx, data, versionImageMime(data));
+  const replaced = ctx.db.get<{ hash: string }>('SELECT hash FROM board_version_files WHERE version_id = ? AND ref = ?', versionId, BOARD_VERSION_IMAGE.ref);
+  ctx.db.run(
+    'INSERT INTO board_version_files (version_id, ref, name, hash) VALUES (?, ?, ?, ?) ON CONFLICT (version_id, ref) DO UPDATE SET hash = excluded.hash',
+    versionId,
+    BOARD_VERSION_IMAGE.ref,
+    '',
+    hash,
+  );
+  if (replaced && replaced.hash !== hash) collectFrozen(ctx);
+  ctx.logger.info('boards', `Image gardée avec l’étiquette « ${version.tag} » : ${node.path}`, { boardId: node.id, versionId, bytes: data.length }, actor.userId);
+  return boardVersionById(ctx.db, node.id, versionId)!;
+}
+
+/** Retire l'image d'une version étiquetée (l'étiquette et l'état restent). */
+export function removeBoardVersionImage(ctx: AppContext, actor: Actor, node: BoardNodeRow, versionId: number): BoardVersionDTO {
+  const version = requireTaggedVersion(ctx, node, versionId);
+  if (ctx.db.run('DELETE FROM board_version_files WHERE version_id = ? AND ref = ?', versionId, BOARD_VERSION_IMAGE.ref).changes) {
+    collectFrozen(ctx);
+    ctx.logger.info('boards', `Image retirée de l’étiquette « ${version.tag} » : ${node.path}`, { boardId: node.id, versionId }, actor.userId);
+  }
+  return boardVersionById(ctx.db, node.id, versionId)!;
+}
+
+/** L'image d'une version étiquetée, son type et son nom de fichier (« Tableau · v2.svg »), ou `null` s'il n'y en a pas. */
+export function boardVersionImage(ctx: AppContext, node: BoardNodeRow, versionId: number): { data: Buffer; mime: string; name: string } | null {
+  const version = boardVersionById(ctx.db, node.id, versionId);
+  if (!version?.tag || !version.image) return null;
+  const row = ctx.db.get<{ hash: string }>('SELECT hash FROM board_version_files WHERE version_id = ? AND ref = ?', versionId, BOARD_VERSION_IMAGE.ref);
+  const frozen = row ? readFrozen(ctx, row.hash) : null;
+  if (!frozen) return null;
+  const name = `${boardTitle(node.path)} · ${version.tag}.${version.image.format}`.replace(/[\\/:*?"<>|]+/g, ' ');
+  return { data: frozen.data, mime: frozen.mime, name };
 }
 
 /** Étiquettes des tableaux des espaces de la personne, par leur nom ou celui du tableau (`@`). */

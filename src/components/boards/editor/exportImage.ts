@@ -228,8 +228,8 @@ export async function buildExportSvg(content: SVGGElement, bounds: Rect, ids: Re
   return { svg, width: Math.ceil(view.w), height: Math.ceil(view.h) };
 }
 
-/** Image matricielle (PNG, WebP) du SVG, à l'échelle demandée (réduite au besoin). */
-export async function rasterize(svg: string, width: number, height: number, scale: number, type: 'image/png' | 'image/webp'): Promise<ExportedImage> {
+/** Image matricielle (PNG, WebP) du SVG, à l'échelle demandée (réduite au besoin) ; `quality` : celle du WebP. */
+export async function rasterize(svg: string, width: number, height: number, scale: number, type: 'image/png' | 'image/webp', quality = 0.92): Promise<ExportedImage> {
   let factor = Math.max(0.1, scale);
   while ((width * factor > MAX_SIDE || height * factor > MAX_SIDE || width * height * factor * factor > MAX_AREA) && factor > 0.1) factor *= 0.8;
   const image = new Image();
@@ -245,7 +245,7 @@ export async function rasterize(svg: string, width: number, height: number, scal
   const context = canvas.getContext('2d');
   if (!context) throw new Error('canvas');
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.92));
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
   if (!blob) throw new Error('blob');
   return { blob, width: canvas.width, height: canvas.height, reduced: factor < scale };
 }

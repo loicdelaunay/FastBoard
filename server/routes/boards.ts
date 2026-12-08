@@ -69,7 +69,8 @@ import { listSpaceGroups } from '../services/groupRows.ts';
 import { removeSpaceGroup, setSpaceGroup } from '../services/groups.ts';
 import { appInfo } from '../services/appSettings.ts';
 import { forgetRagSources, setRagScope } from '../rag/index.ts';
-import { searchBoardTags, tagBoardVersion } from '../boards/tags.ts';
+import { boardVersionImage, removeBoardVersionImage, searchBoardTags, tagBoardVersion } from '../boards/tags.ts';
+import { contentDisposition } from '../services/attachments.ts';
 import { readReactions, toggleReaction } from '../services/reactions.ts';
 import { versionFromQuery } from '../../shared/citations.ts';
 
@@ -332,6 +333,27 @@ export function boardsRouter(ctx: AppContext): Router {
   router.put('/boards/nodes/:id/versions/:versionId/tag', (req, res) => {
     const { node } = requireBoard(ctx, currentUser(res), idParam(req.params.id), 'editor');
     res.json({ version: tagBoardVersion(ctx, actorOf(req, res), node, idParam(req.params.versionId), parse(versionTagUpdateSchema, req.body).name) });
+  });
+
+  // Image (SVG ou WebP) gardée avec une version étiquetée (envoyée par `PUT …/image`, voir `boardUploadRouter`).
+  router.get('/boards/nodes/:id/versions/:versionId/image', (req, res) => {
+    const { node } = requireBoard(ctx, currentUser(res), idParam(req.params.id));
+    const image = boardVersionImage(ctx, node, idParam(req.params.versionId));
+    if (!image) throw notFound('Cette version n’a pas d’image.');
+    res.set({
+      'Content-Type': image.mime,
+      // Un SVG ouvert seul n'exécute rien et ne charge que ce qu'il intègre (images et polices en `data:`).
+      'Content-Security-Policy': "default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; sandbox",
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-cache',
+      'Content-Disposition': contentDisposition(image.name, req.query.download === undefined),
+    });
+    res.send(image.data);
+  });
+
+  router.delete('/boards/nodes/:id/versions/:versionId/image', (req, res) => {
+    const { node } = requireBoard(ctx, currentUser(res), idParam(req.params.id), 'editor');
+    res.json({ version: removeBoardVersionImage(ctx, actorOf(req, res), node, idParam(req.params.versionId)) });
   });
 
   router.get('/boards/tags', (req, res) => {

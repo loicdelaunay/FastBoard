@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.62.0';
+export const APP_VERSION = '2.63.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,11 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.63.0',
+    date: '2026-12-08',
+    changes: [{ category: 'Nouveauté', text: 'Tableaux blancs : en étiquetant une version, « Garder aussi une image du tableau » garde avec son état une image autonome du tableau tel qu’il est dessiné, en SVG (net à tout zoom, par défaut) ou en WebP, au cas où une version future de FastBoard ne le dessinerait plus de la même façon. Elle se voit, s’ouvre et se télécharge depuis l’historique, et « Garder une image » l’ajoute à une version déjà étiquetée.' }],
+  },
   {
     version: '2.62.0',
     date: '2026-12-06',

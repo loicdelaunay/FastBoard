@@ -1,11 +1,12 @@
 import express, { type Router } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { BOARD_ASSET_LIMITS } from '../../shared/boards.ts';
+import { BOARD_ASSET_LIMITS, BOARD_VERSION_IMAGE } from '../../shared/boards.ts';
 import { FILE_NAME_HEADER } from '../../shared/constants.ts';
 import { assetByKey, assetFile, iconSvg, storeAsset } from '../boards/assets.ts';
 import { frozenBoardFile } from '../services/frozenFiles.ts';
-import { requireBoardSpace, requireBoardsEnabled } from '../boards/store.ts';
+import { requireBoard, requireBoardSpace, requireBoardsEnabled } from '../boards/store.ts';
+import { setBoardVersionImage } from '../boards/tags.ts';
 import type { AppContext } from '../context.ts';
 import { badRequest, notFound } from '../http/errors.ts';
 import { actorOf, csrfGuard, currentUser, requireAuth } from '../http/middleware.ts';
@@ -37,6 +38,13 @@ export function boardUploadRouter(ctx: AppContext): Router {
     const body = req.body as unknown;
     if (!Buffer.isBuffer(body) || body.length === 0) throw badRequest('Fichier vide.');
     res.status(201).json({ asset: storeAsset(ctx, actorOf(req, res), spaceId, decodedName(req.get(FILE_NAME_HEADER)), body) });
+  });
+  // Image (SVG ou WebP) d'une version étiquetée, dessinée par l'interface : le corps est l'image.
+  router.put('/boards/nodes/:id/versions/:versionId/image', csrfGuard(ctx), requireAuth(ctx), express.raw({ type: () => true, limit: BOARD_VERSION_IMAGE.bytes }), (req, res) => {
+    const { node } = requireBoard(ctx, currentUser(res), idParam(req.params.id), 'editor');
+    const body = req.body as unknown;
+    if (!Buffer.isBuffer(body) || body.length === 0) throw badRequest('Fichier vide.');
+    res.json({ version: setBoardVersionImage(ctx, actorOf(req, res), node, idParam(req.params.versionId), body) });
   });
   return router;
 }

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { BOARD_VERSION_LIMITS, type BoardElement, type BoardVersionDTO, type BoardVersionKind } from '../../shared/boards.ts';
+import { BOARD_VERSION_IMAGE, BOARD_VERSION_LIMITS, type BoardElement, type BoardVersionDTO, type BoardVersionKind } from '../../shared/boards.ts';
 import { nowIso, type Db } from '../db/database.ts';
 import { sanitizeElements } from './elements.ts';
 
@@ -20,11 +20,25 @@ interface VersionRow {
   created_at: string;
   tag: string | null;
   tagged_at: string | null;
+  image_size: number | null;
+  image_mime: string | null;
 }
 
-const COLUMNS = 'id, board_id, user_id, kind, element_count, hash, created_at, tag, tagged_at';
+/** L'image gardée avec l'étiquette (`BOARD_VERSION_IMAGE`), s'il y en a une : sa taille et son type. */
+const imageColumn = (column: 'size' | 'mime'): string =>
+  `(SELECT f.${column} FROM board_version_files bf JOIN frozen_files f ON f.hash = bf.hash WHERE bf.version_id = board_versions.id AND bf.ref = '${BOARD_VERSION_IMAGE.ref}') AS image_${column}`;
+const COLUMNS = `id, board_id, user_id, kind, element_count, hash, created_at, tag, tagged_at, ${imageColumn('size')}, ${imageColumn('mime')}`;
 
-const toDTO = (row: VersionRow): BoardVersionDTO => ({ id: row.id, createdAt: row.created_at, userId: row.user_id, kind: row.kind, elementCount: row.element_count, tag: row.tag, taggedAt: row.tagged_at });
+const toDTO = (row: VersionRow): BoardVersionDTO => ({
+  id: row.id,
+  createdAt: row.created_at,
+  userId: row.user_id,
+  kind: row.kind,
+  elementCount: row.element_count,
+  tag: row.tag,
+  taggedAt: row.tagged_at,
+  image: row.image_size === null ? null : { size: row.image_size, format: row.image_mime === BOARD_VERSION_IMAGE.mimes.webp ? 'webp' : 'svg' },
+});
 
 /** Empreinte du contenu d'un tableau, quel que soit l'ordre de ses éléments (une salle d'édition a le sien). */
 export function elementsHash(json: string): string {

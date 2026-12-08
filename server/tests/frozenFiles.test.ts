@@ -12,6 +12,8 @@ const HEADER = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806
 /** Une image PNG reconnaissable : l'en-tête, puis un octet qui la distingue des autres. */
 const png = (mark: number): Buffer => Buffer.concat([HEADER, Buffer.from([mark])]);
 const pause = () => new Promise((resolve) => setTimeout(resolve, 5));
+/** Une image WebP reconnaissable (en-tête RIFF/WEBP, puis un octet qui la distingue des autres). */
+const webp = (mark: number): Buffer => Buffer.concat([Buffer.from('RIFF\x10\0\0\0WEBPVP8 ', 'latin1'), Buffer.from([0, 0, 0, 0, mark])]);
 
 describe('pièces jointes figées des versions étiquetées', () => {
   let app: Booted;
@@ -189,5 +191,91 @@ describe('pièces jointes figées des versions étiquetées', () => {
     await bob.request('PUT', `/api/boards/nodes/${board.id}/versions/${tagged.id}/tag`, { name: null });
     assert.equal((await anyone.raw('GET', `/api/board-icons/${icon.id}`)).status, 404);
     assert.equal((await anyone.raw('GET', `/api/board-assets/${asset.key}`)).status, 200, 'l’image, revenue dans l’espace, reste');
+  });
+
+  it('tableaux : une version étiquetée garde son image (SVG ou WebP), qui part avec l’étiquette', async () => {
+    const space = (await bob.post('/api/boards/spaces', { name: 'Rendus' })).body.space.id as number;
+    const shape = { id: 'a', type: 'shape', z: 1, x: 0, y: 0, w: 160, h: 80, shape: 'rect', text: 'Serveur', color: 'default', fill: 'solid', size: 'm' };
+    const board = (await bob.post(`/api/boards/spaces/${space}/nodes`, { path: 'Dossier/Architecture', elements: [shape] })).body.node as { id: number };
+    const versions = async () => (await bob.get(`/api/boards/nodes/${board.id}/versions`)).body.versions as Array<{ id: number; tag: string | null; image: { size: number; format: string } | null }>;
+    const first = (await versions()).at(-1)!;
+    assert.equal(first.image, null);
+    const url = (versionId: number) => `/api/boards/nodes/${board.id}/versions/${versionId}/image`;
+    const send = (client: TestClient, versionId: number, body: Buffer) => client.raw('PUT', url(versionId), body, { 'Content-Type': 'image/webp', 'X-Requested-With': 'fetch' });
+
+    // Pas d'image sans étiquette.
+    assert.equal((await send(bob, first.id, webp(1))).status, 400);
+    const tagged = (await bob.post(`/api/boards/nodes/${board.id}/tags`, { name: 'v1' })).body.version as { id: number };
+    assert.equal(tagged.id, first.id);
+
+    // Seuls un SVG ou un WebP sont acceptés, par un éditeur de l'espace.
+    assert.equal((await send(bob, tagged.id, png(1))).status, 400, 'ni SVG ni WebP');
+    assert.equal((await send(eve, tagged.id, webp(1))).status === 200, false, 'sans accès à l’espace');
+    await bob.post(`/api/boards/spaces/${space}/members`, { userId: ids().vera, role: 'reader' });
+    assert.equal((await send(vera, tagged.id, webp(1))).status, 403, 'lectrice');
+
+    const sent = await send(bob, tagged.id, webp(1));
+    assert.equal(sent.status, 200, JSON.stringify(sent.json));
+    assert.deepEqual(sent.json.version.image, { size: webp(1).length, format: 'webp' });
+    assert.deepEqual((await versions()).find((entry) => entry.id === tagged.id)!.image, { size: webp(1).length, format: 'webp' });
+
+    // Lisible par les membres, en ligne ou en téléchargement, sous le nom du tableau et de l'étiquette.
+    const shown = await vera.raw('GET', url(tagged.id));
+    assert.equal(shown.status, 200);
+    assert.equal(shown.headers.get('content-type'), 'image/webp');
+    assert.deepEqual(shown.bytes, webp(1));
+    assert.match(shown.headers.get('content-disposition') ?? '', /^inline;.*Architecture%20%C2%B7%20v1\.webp/);
+    assert.match((await vera.raw('GET', `${url(tagged.id)}?download`)).headers.get('content-disposition') ?? '', /^attachment;/);
+    assert.notEqual((await eve.raw('GET', url(tagged.id))).status, 200);
+
+    // Une nouvelle image remplace l'ancienne, dont la copie figée disparaît ; renommer l'étiquette garde l'image.
+    const db = app.running.ctx.db;
+    const frozen = () => db.all<{ hash: string }>("SELECT f.hash FROM frozen_files f JOIN board_version_files b ON b.hash = f.hash WHERE b.ref = 'render'").length;
+    await send(bob, tagged.id, webp(2));
+    assert.deepEqual((await bob.raw('GET', url(tagged.id))).bytes, webp(2));
+    assert.equal(frozen(), 1);
+
+    // Le SVG (le format par défaut de l'interface) : textes en HTML, images et polices intégrées ; rien d'exécutable.
+    const svg = (body: string) =>
+      Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"><defs><style>@font-face{font-family:Inter;src:url(data:font/woff2;base64,AAAA)}</style></defs><rect width="100" height="50" fill="#fff"/>${body}</svg>`, 'utf8');
+    const text = '<foreignObject width="100" height="50"><div xmlns="http://www.w3.org/1999/xhtml" style="color: red; font-family: Inter">Un onglet = "x" &lt;script&gt; javascript: <a href="https://exemple.fr">lien</a></div></foreignObject><image href="data:image/png;base64,iVBORw0KGgo=" width="10" height="10"/>';
+    const accepted = await send(bob, tagged.id, svg(text));
+    assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
+    assert.deepEqual(accepted.json.version.image, { size: svg(text).length, format: 'svg' });
+    const shownSvg = await vera.raw('GET', url(tagged.id));
+    assert.equal(shownSvg.headers.get('content-type'), 'image/svg+xml');
+    assert.match(shownSvg.headers.get('content-security-policy') ?? '', /default-src 'none'.*sandbox/);
+    assert.match(shownSvg.headers.get('content-disposition') ?? '', /Architecture%20%C2%B7%20v1\.svg/);
+    assert.deepEqual(shownSvg.bytes, svg(text));
+    for (const bad of [
+      '<script>alert(1)</script>',
+      '<rect width="1" height="1" onclick="alert(1)"/>',
+      '<rect title=">" onload="alert(1)"/>',
+      '<a href="javascript:alert(1)"><text>x</text></a>',
+      '<a xlink:href="JavaScript&#58;alert(1)"><text>x</text></a>',
+      '<foreignObject><iframe xmlns="http://www.w3.org/1999/xhtml" src="https://exemple.fr"></iframe></foreignObject>',
+      '<style>@import url(https://exemple.fr/x.css);</style>',
+    ])
+      assert.equal((await send(bob, tagged.id, svg(bad))).status, 400, bad);
+    assert.equal((await send(bob, tagged.id, Buffer.from('<!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg">&x;</svg>'))).status, 400, 'entité');
+    assert.deepEqual((await bob.raw('GET', url(tagged.id))).bytes, svg(text), 'les images refusées ne remplacent rien');
+    await send(bob, tagged.id, webp(2));
+    await bob.request('PUT', `/api/boards/nodes/${board.id}/versions/${tagged.id}/tag`, { name: 'v1 validée' });
+    assert.match((await bob.raw('GET', url(tagged.id))).headers.get('content-disposition') ?? '', /v1%20valid%C3%A9e\.webp/);
+    const count = () => db.get<{ n: number }>('SELECT COUNT(*) AS n FROM frozen_files')!.n;
+
+    // Retirer l'image garde l'étiquette ; retirer l'étiquette emporte l'image.
+    assert.equal((await vera.request('DELETE', url(tagged.id))).status, 403);
+    const before = count();
+    const removed = await bob.request('DELETE', url(tagged.id));
+    assert.equal(removed.status, 200);
+    assert.equal(removed.body.version.image, null);
+    assert.equal(removed.body.version.tag, 'v1 validée');
+    assert.equal(count(), before - 1, 'la copie figée part');
+    assert.equal((await bob.raw('GET', url(tagged.id))).status, 404);
+    await send(bob, tagged.id, webp(3));
+    await bob.request('PUT', `/api/boards/nodes/${board.id}/versions/${tagged.id}/tag`, { name: null });
+    assert.equal((await bob.raw('GET', url(tagged.id))).status, 404);
+    assert.equal(frozen(), 0, 'plus aucune image figée');
   });
 });

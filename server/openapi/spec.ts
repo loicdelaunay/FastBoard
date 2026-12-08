@@ -1169,6 +1169,28 @@ const OPERATIONS: Operation[] = [
     ok: obj({ version: ref('BoardVersion') }),
   },
   { method: 'put', path: '/boards/nodes/{id}/versions/{versionId}/tag', tag: 'Tableaux blancs', permission: 'éditeur de l’espace', summary: 'Renommer ou retirer l’étiquette d’une version', params: { ...BOARD_ID, versionId: 'Identifiant de la version.' }, body: S.versionTagUpdateSchema, ok: obj({ version: ref('BoardVersion') }) },
+  {
+    method: 'put',
+    path: '/boards/nodes/{id}/versions/{versionId}/image',
+    tag: 'Tableaux blancs',
+    permission: 'éditeur de l’espace',
+    summary: 'Garder une image (SVG ou WebP) avec une version étiquetée',
+    description:
+      "**Le corps de la requête est l'image**, SVG ou WebP (64 Mo maximum) : le tableau dessiné tel qu'il était, gardé avec l'étiquette au cas où une version future de FastBoard ne le dessinerait plus de la même façon. Le serveur ne dessine pas : c'est l'interface (ou le script) qui envoie l'image ; l'interface envoie un SVG autonome par défaut (textes en HTML dans des `foreignObject`, images et polices intégrées en `data:`). Un SVG qui contient du script, un attribut d'évènement, un lien `javascript:`, un cadre, une entité ou un `@import` est refusé. Une nouvelle image remplace l'ancienne ; elle part avec l'étiquette. Seulement pour une version étiquetée.",
+    params: { ...BOARD_ID, versionId: 'Identifiant de la version.' },
+    rawBody: { contentType: 'image/svg+xml', description: 'L’image : SVG (`image/svg+xml`) ou WebP (`image/webp`).' },
+    ok: obj({ version: ref('BoardVersion') }),
+  },
+  {
+    method: 'get',
+    path: '/boards/nodes/{id}/versions/{versionId}/image',
+    tag: 'Tableaux blancs',
+    summary: 'Lire l’image d’une version étiquetée',
+    description: 'Affichée dans le navigateur ; avec `?download`, proposée au téléchargement (« Tableau · v2.svg »). Servie dans un bac à sable : un SVG ouvert seul n’exécute rien et ne charge que ce qu’il intègre. 404 si la version n’a pas d’image.',
+    params: { ...BOARD_ID, versionId: 'Identifiant de la version.' },
+    okRaw: { contentType: 'image/svg+xml', description: 'L’image, SVG ou WebP (`image/webp`).' },
+  },
+  { method: 'delete', path: '/boards/nodes/{id}/versions/{versionId}/image', tag: 'Tableaux blancs', permission: 'éditeur de l’espace', summary: 'Retirer l’image d’une version étiquetée', description: 'L’étiquette et l’état de la version restent.', params: { ...BOARD_ID, versionId: 'Identifiant de la version.' }, ok: obj({ version: ref('BoardVersion') }) },
   { method: 'get', path: '/boards/tags', tag: 'Tableaux blancs', summary: 'Chercher les versions étiquetées des tableaux', description: 'Dans les espaces de la personne, par le nom de l’étiquette ou celui du tableau.', query: S.tagSearchSchema, ok: obj({ tags: arr(ref('VersionTagHit')) }) },
   {
     method: 'post',
