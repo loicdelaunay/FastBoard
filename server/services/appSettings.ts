@@ -108,6 +108,7 @@ export function appInfo(db: Db): AppInfoDTO {
     docs: readSetting<{ enabled?: boolean }>(db, 'docs')?.enabled === true,
     // Activés d'office : l'administrateur peut les couper.
     boards: readSetting<{ enabled?: boolean }>(db, 'boards')?.enabled !== false,
+    tests: readSetting<{ enabled?: boolean }>(db, 'tests')?.enabled !== false,
     rag: ragOn(db),
     signup: signupOpen(db),
   };

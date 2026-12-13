@@ -1118,6 +1118,262 @@ const MIGRATIONS: ReadonlyArray<(db: Db) => void> = [
       db.run('INSERT OR IGNORE INTO board_template_versions (template_id, version, elements, created_at) VALUES (?, ?, ?, ?)', template.id, template.updated_at, gzipSync(template.elements || '[]'), now);
     }
   },
+  // 43 — Module Tests (façon Squash TM) : espaces avec membres et groupes (vue test_access), arbre de dossiers, de
+  // procédures et de modèles (`content` : la procédure en JSON, `links` : ce qu'elle cite), images et GIF de l'espace,
+  // historique des versions, commentaires en fil, campagnes (liées au besoin à une livraison), exécutions (la procédure
+  // copiée à leur lancement) et résultats par item. Les favoris, étiquettes d'espace et réactions acceptent désormais
+  // les tests : leurs tables sont refaites pour élargir leur liste (CHECK), leurs lignes recopiées. Les fichiers des
+  // étiquettes d'espace dépendent de leur étiquette : refaits d'abord, pour qu'aucune suppression ne parte en cascade.
+  (db) => {
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS test_spaces (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        name        TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at  TEXT NOT NULL,
+        updated_at  TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS test_members (
+        space_id   INTEGER NOT NULL REFERENCES test_spaces(id) ON DELETE CASCADE,
+        user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        role       TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (space_id, user_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_test_members_user ON test_members (user_id);
+      CREATE TABLE IF NOT EXISTS test_space_groups (
+        space_id   INTEGER NOT NULL REFERENCES test_spaces(id) ON DELETE CASCADE,
+        group_id   INTEGER NOT NULL REFERENCES user_groups(id) ON DELETE CASCADE,
+        role       TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (space_id, group_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_test_space_groups_group ON test_space_groups (group_id);
+      CREATE VIEW IF NOT EXISTS test_access AS
+        SELECT space_id, user_id, role, NULL AS group_id FROM test_members
+        UNION ALL
+        SELECT g.space_id, m.user_id, g.role, g.group_id FROM test_space_groups g JOIN user_group_members m ON m.group_id = g.group_id;
+      CREATE TABLE IF NOT EXISTS test_nodes (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        space_id      INTEGER NOT NULL REFERENCES test_spaces(id) ON DELETE CASCADE,
+        path          TEXT NOT NULL,
+        kind          TEXT NOT NULL,
+        content       TEXT NOT NULL DEFAULT '',
+        revision      INTEGER NOT NULL DEFAULT 0,
+        status        TEXT NOT NULL DEFAULT 'draft',
+        priority      TEXT NOT NULL DEFAULT 'medium',
+        chapter_count INTEGER NOT NULL DEFAULT 0,
+        item_count    INTEGER NOT NULL DEFAULT 0,
+        search_text   TEXT NOT NULL DEFAULT '',
+        links         TEXT NOT NULL DEFAULT '{}',
+        created_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        updated_by    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at    TEXT NOT NULL,
+        updated_at    TEXT NOT NULL,
+        deleted_at    TEXT
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_test_nodes_path ON test_nodes (space_id, kind = 'template', path COLLATE NOCASE) WHERE deleted_at IS NULL;
+      CREATE TABLE IF NOT EXISTS test_assets (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        space_id   INTEGER NOT NULL REFERENCES test_spaces(id) ON DELETE CASCADE,
+        key        TEXT NOT NULL UNIQUE,
+        name       TEXT NOT NULL,
+        mime       TEXT NOT NULL,
+        size       INTEGER NOT NULL,
+        width      INTEGER NOT NULL DEFAULT 0,
+        height     INTEGER NOT NULL DEFAULT 0,
+        created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_test_assets_space ON test_assets (space_id);
+      CREATE TABLE IF NOT EXISTS test_versions (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        node_id    INTEGER NOT NULL REFERENCES test_nodes(id) ON DELETE CASCADE,
+        user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        kind       TEXT NOT NULL DEFAULT 'edit',
+        item_count INTEGER NOT NULL DEFAULT 0,
+        hash       TEXT NOT NULL,
+        content    BLOB NOT NULL,
+        created_at TEXT NOT NULL,
+        tag        TEXT,
+        tagged_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        tagged_at  TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_test_versions_node ON test_versions (node_id, id);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_test_versions_tag ON test_versions (node_id, tag COLLATE NOCASE) WHERE tag IS NOT NULL;
+      CREATE TABLE IF NOT EXISTS test_comments (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        node_id     INTEGER NOT NULL REFERENCES test_nodes(id) ON DELETE CASCADE,
+        target      TEXT NOT NULL DEFAULT '',
+        parent_id   INTEGER REFERENCES test_comments(id) ON DELETE CASCADE,
+        user_id     INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        body        TEXT NOT NULL,
+        resolved_at TEXT,
+        resolved_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at  TEXT NOT NULL,
+        updated_at  TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_test_comments_node ON test_comments (node_id, id);
+      CREATE TABLE IF NOT EXISTS test_campaigns (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        space_id    INTEGER NOT NULL REFERENCES test_spaces(id) ON DELETE CASCADE,
+        name        TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        version     TEXT NOT NULL DEFAULT '',
+        status      TEXT NOT NULL DEFAULT 'planned',
+        project_id  INTEGER REFERENCES projects(id) ON DELETE SET NULL,
+        delivery_id INTEGER REFERENCES deliveries(id) ON DELETE SET NULL,
+        starts_on   TEXT,
+        ends_on     TEXT,
+        created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at  TEXT NOT NULL,
+        updated_at  TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_test_campaigns_space ON test_campaigns (space_id);
+      CREATE INDEX IF NOT EXISTS idx_test_campaigns_delivery ON test_campaigns (delivery_id);
+      CREATE TABLE IF NOT EXISTS test_runs (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        space_id    INTEGER NOT NULL REFERENCES test_spaces(id) ON DELETE CASCADE,
+        campaign_id INTEGER REFERENCES test_campaigns(id) ON DELETE CASCADE,
+        node_id     INTEGER REFERENCES test_nodes(id) ON DELETE SET NULL,
+        title       TEXT NOT NULL,
+        procedure   TEXT NOT NULL,
+        assignee_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        status      TEXT NOT NULL DEFAULT 'todo',
+        counts      TEXT NOT NULL DEFAULT '{}',
+        total       INTEGER NOT NULL DEFAULT 0,
+        position    INTEGER NOT NULL DEFAULT 0,
+        started_at  TEXT,
+        finished_at TEXT,
+        created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at  TEXT NOT NULL,
+        updated_at  TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_test_runs_campaign ON test_runs (campaign_id, position);
+      CREATE INDEX IF NOT EXISTS idx_test_runs_node ON test_runs (node_id, id);
+      CREATE INDEX IF NOT EXISTS idx_test_runs_space ON test_runs (space_id);
+      CREATE TABLE IF NOT EXISTS test_results (
+        run_id     INTEGER NOT NULL REFERENCES test_runs(id) ON DELETE CASCADE,
+        item_id    TEXT NOT NULL,
+        status     TEXT NOT NULL,
+        comment    TEXT NOT NULL DEFAULT '',
+        media      TEXT NOT NULL DEFAULT '[]',
+        tickets    TEXT NOT NULL DEFAULT '[]',
+        user_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (run_id, item_id)
+      );
+    `);
+    grantSystemRoles(db, 'global', { admin: ['tests.create', 'tests.manage'], member: ['tests.create'] });
+
+    // Favoris : « tests » en plus.
+    db.exec(`
+      CREATE TABLE space_favorites_v43 (
+        user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        kind       TEXT NOT NULL CHECK (kind IN ('docs', 'boards', 'project', 'tests')),
+        space_id   INTEGER NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (user_id, kind, space_id)
+      );
+      INSERT INTO space_favorites_v43 (user_id, kind, space_id, created_at) SELECT user_id, kind, space_id, created_at FROM space_favorites;
+      DROP TABLE space_favorites;
+      ALTER TABLE space_favorites_v43 RENAME TO space_favorites;
+      CREATE INDEX IF NOT EXISTS idx_space_favorites_space ON space_favorites (kind, space_id);
+    `);
+
+    // Étiquettes d'espace : leurs fichiers (qui en dépendent) d'abord mis de côté, puis les deux tables refaites.
+    db.exec(`
+      CREATE TABLE space_snapshot_files_v43 (
+        snapshot_id INTEGER NOT NULL,
+        hash        TEXT NOT NULL,
+        ref         TEXT NOT NULL DEFAULT '',
+        name        TEXT NOT NULL DEFAULT ''
+      );
+      INSERT INTO space_snapshot_files_v43 (snapshot_id, hash, ref, name) SELECT snapshot_id, hash, ref, name FROM space_snapshot_files;
+      DROP TABLE space_snapshot_files;
+      CREATE TABLE space_snapshots_v43 (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind        TEXT NOT NULL CHECK (kind IN ('docs', 'boards', 'project', 'tests')),
+        space_id    INTEGER NOT NULL,
+        name        TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        space_name  TEXT NOT NULL,
+        manifest    TEXT NOT NULL REFERENCES frozen_files(hash),
+        items       INTEGER NOT NULL DEFAULT 0,
+        files       INTEGER NOT NULL DEFAULT 0,
+        bytes       INTEGER NOT NULL DEFAULT 0,
+        created_by  INTEGER REFERENCES users(id) ON DELETE SET NULL,
+        created_at  TEXT NOT NULL
+      );
+      INSERT INTO space_snapshots_v43 (id, kind, space_id, name, description, space_name, manifest, items, files, bytes, created_by, created_at)
+        SELECT id, kind, space_id, name, description, space_name, manifest, items, files, bytes, created_by, created_at FROM space_snapshots;
+      DROP TABLE space_snapshots;
+      ALTER TABLE space_snapshots_v43 RENAME TO space_snapshots;
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_space_snapshots_name ON space_snapshots (kind, space_id, name COLLATE NOCASE);
+      CREATE TABLE space_snapshot_files (
+        snapshot_id INTEGER NOT NULL REFERENCES space_snapshots(id) ON DELETE CASCADE,
+        hash        TEXT NOT NULL REFERENCES frozen_files(hash),
+        ref         TEXT NOT NULL DEFAULT '',
+        name        TEXT NOT NULL DEFAULT '',
+        PRIMARY KEY (snapshot_id, hash, ref)
+      );
+      INSERT INTO space_snapshot_files (snapshot_id, hash, ref, name) SELECT snapshot_id, hash, ref, name FROM space_snapshot_files_v43;
+      DROP TABLE space_snapshot_files_v43;
+      CREATE INDEX IF NOT EXISTS idx_space_snapshot_files_hash ON space_snapshot_files (hash);
+      CREATE INDEX IF NOT EXISTS idx_space_snapshot_files_ref ON space_snapshot_files (ref);
+    `);
+
+    // Réactions : sur les procédures (`test`) et leurs commentaires (`testComment`) aussi.
+    db.exec(`
+      DROP TRIGGER IF EXISTS reactions_ticket_gone;
+      DROP TRIGGER IF EXISTS reactions_doc_gone;
+      DROP TRIGGER IF EXISTS reactions_board_gone;
+      DROP TRIGGER IF EXISTS reactions_comment_gone;
+      DROP TRIGGER IF EXISTS reactions_doc_comment_gone;
+      CREATE TABLE reactions_v43 (
+        target_kind TEXT NOT NULL CHECK (target_kind IN ('ticket', 'doc', 'board', 'comment', 'docComment', 'test', 'testComment')),
+        target_id   INTEGER NOT NULL,
+        user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        emoji       TEXT NOT NULL,
+        created_at  TEXT NOT NULL,
+        PRIMARY KEY (target_kind, target_id, user_id, emoji)
+      );
+      INSERT INTO reactions_v43 (target_kind, target_id, user_id, emoji, created_at)
+        SELECT target_kind, target_id, user_id, emoji, created_at FROM reactions ORDER BY rowid;
+      DROP TABLE reactions;
+      ALTER TABLE reactions_v43 RENAME TO reactions;
+      CREATE INDEX IF NOT EXISTS idx_reactions_target ON reactions (target_kind, target_id, created_at);
+      CREATE TRIGGER reactions_ticket_gone AFTER DELETE ON tickets
+        BEGIN
+          DELETE FROM reactions WHERE target_kind = 'ticket' AND target_id = OLD.id;
+        END;
+      CREATE TRIGGER reactions_doc_gone AFTER DELETE ON doc_nodes
+        BEGIN
+          DELETE FROM reactions WHERE target_kind = 'doc' AND target_id = OLD.id;
+        END;
+      CREATE TRIGGER reactions_board_gone AFTER DELETE ON board_nodes
+        BEGIN
+          DELETE FROM reactions WHERE target_kind = 'board' AND target_id = OLD.id;
+        END;
+      CREATE TRIGGER reactions_comment_gone AFTER DELETE ON ticket_comments
+        BEGIN
+          DELETE FROM reactions WHERE target_kind = 'comment' AND target_id = OLD.id;
+        END;
+      CREATE TRIGGER reactions_doc_comment_gone AFTER DELETE ON doc_comments
+        BEGIN
+          DELETE FROM reactions WHERE target_kind = 'docComment' AND target_id = OLD.id;
+        END;
+      CREATE TRIGGER reactions_test_gone AFTER DELETE ON test_nodes
+        BEGIN
+          DELETE FROM reactions WHERE target_kind = 'test' AND target_id = OLD.id;
+        END;
+      CREATE TRIGGER reactions_test_comment_gone AFTER DELETE ON test_comments
+        BEGIN
+          DELETE FROM reactions WHERE target_kind = 'testComment' AND target_id = OLD.id;
+        END;
+    `);
+  },
 ];
 
 /** Ajoute des permissions aux rôles système existants (une seule fois : l'administrateur peut ensuite les retirer). */

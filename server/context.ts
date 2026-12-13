@@ -1,6 +1,7 @@
 import type { AppConfig } from './config.ts';
 import type { BoardRooms } from './boards/collab.ts';
 import type { DocRooms } from './docs/collab.ts';
+import type { TestRooms } from './testing/rooms.ts';
 import type { Db } from './db/database.ts';
 import type { Logger } from './monitoring/logger.ts';
 import type { Metrics } from './monitoring/metrics.ts';
@@ -22,6 +23,8 @@ export interface AppContext {
   docRooms: DocRooms;
   /** Salles d'édition collaborative des tableaux blancs. */
   boardRooms: BoardRooms;
+  /** Temps réel du module Tests (arbre, procédures, campagnes, qui modifie quoi). */
+  testRooms: TestRooms;
   /** Chiffre les secrets réaffichables (jetons d'API). */
   secrets: SecretBox;
   /** Serveur HTTPS optionnel (réglages d'administration « HTTP / HTTPS ») ; absent avant le démarrage du serveur. */

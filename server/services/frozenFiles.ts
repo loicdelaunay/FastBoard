@@ -63,7 +63,7 @@ export function collectFrozen(ctx: AppContext): number {
 }
 
 /** L'espace (ou le projet) est supprimé : ses étiquettes d'espace partent avec lui, et leurs copies devenues inutiles. */
-export function dropSnapshots(ctx: AppContext, kind: 'docs' | 'boards' | 'project', spaceId: number): void {
+export function dropSnapshots(ctx: AppContext, kind: 'docs' | 'boards' | 'project' | 'tests', spaceId: number): void {
   if (ctx.db.run('DELETE FROM space_snapshots WHERE kind = ? AND space_id = ?', kind, spaceId).changes) collectFrozen(ctx);
 }
 

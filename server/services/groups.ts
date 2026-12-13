@@ -4,6 +4,7 @@ import { boardRole, boardsEnabled } from '../boards/store.ts';
 import type { Actor, AppContext } from '../context.ts';
 import { nowIso, type Db } from '../db/database.ts';
 import { docRole, docsEnabled } from '../docs/store.ts';
+import { testRole, testsEnabled } from '../testing/store.ts';
 import { badRequest, conflict, forbidden, notFound } from '../http/errors.ts';
 import { getAuthUser, resolveProjectAccess, type AuthUser } from './access.ts';
 import { grantsOfGroup, groupMemberIds, type GroupGrants } from './groupRows.ts';
@@ -101,18 +102,18 @@ export function groupAccess(ctx: AppContext, viewer: AuthUser, groupId: number):
     )
     .filter((row) => resolveProjectAccess(db, viewer, row.id) !== null)
     .map((row) => ({ kind: 'project' as const, ...row }));
-  const spaces = (kind: 'docs' | 'boards'): GroupAccessDTO[] => {
-    if (kind === 'docs' ? !docsEnabled(db) : !boardsEnabled(db)) return [];
-    const [table, spaces] = kind === 'docs' ? ['doc_space_groups', 'doc_spaces'] : ['board_space_groups', 'board_spaces'];
+  const spaces = (kind: 'docs' | 'boards' | 'tests'): GroupAccessDTO[] => {
+    if (kind === 'docs' ? !docsEnabled(db) : kind === 'boards' ? !boardsEnabled(db) : !testsEnabled(db)) return [];
+    const [table, spaces] = kind === 'docs' ? ['doc_space_groups', 'doc_spaces'] : kind === 'boards' ? ['board_space_groups', 'board_spaces'] : ['test_space_groups', 'test_spaces'];
     return db
       .all<{ id: number; name: string; role: string }>(
         `SELECT s.id, s.name, sg.role FROM ${table} sg JOIN ${spaces} s ON s.id = sg.space_id WHERE sg.group_id = ? ORDER BY s.name COLLATE NOCASE`,
         groupId,
       )
-      .filter((row) => (kind === 'docs' ? docRole(db, viewer, row.id) : boardRole(db, viewer, row.id)) !== null)
+      .filter((row) => (kind === 'docs' ? docRole(db, viewer, row.id) : kind === 'boards' ? boardRole(db, viewer, row.id) : testRole(db, viewer, row.id)) !== null)
       .map((row) => ({ kind, ...row }));
   };
-  return [...projects, ...spaces('docs'), ...spaces('boards')];
+  return [...projects, ...spaces('docs'), ...spaces('boards'), ...spaces('tests')];
 }
 
 // --- Propagation des droits ------------------------------------------------------------------------------------------
@@ -139,8 +140,12 @@ export function propagateAccess(ctx: AppContext, actor: Actor, grants: GroupGran
     for (const userId of people) ctx.boardRooms.refreshAccess(spaceId, userId);
     ctx.boardRooms.refreshSpace(spaceId);
   }
+  for (const spaceId of grants.testSpaces ?? []) {
+    for (const userId of people) ctx.testRooms.refreshAccess(spaceId, userId);
+    ctx.testRooms.refreshSpace(spaceId);
+  }
   if (grants.projects.length) ctx.hub.refreshProjectLists(people);
-  if (grants.docSpaces.length || grants.boardSpaces.length) ctx.hub.refreshSpaces(people);
+  if (grants.docSpaces.length || grants.boardSpaces.length || grants.testSpaces?.length) ctx.hub.refreshSpaces(people);
 }
 
 /** Le groupe a changé (nom, membres) : chacun relit la liste des groupes. */
@@ -272,10 +277,11 @@ export function removeProjectGroup(ctx: AppContext, actor: Actor, projectId: num
   propagateAccess(ctx, actor, { ...NO_GRANTS, projects: [projectId] }, groupMemberIds(db, groupId));
 }
 
-const SPACE_TABLES = { docs: 'doc_space_groups', boards: 'board_space_groups' } as const;
+const SPACE_TABLES = { docs: 'doc_space_groups', boards: 'board_space_groups', tests: 'test_space_groups' } as const;
+const GRANT_KEYS = { docs: 'docSpaces', boards: 'boardSpaces', tests: 'testSpaces' } as const;
 
 /** Ajoute un groupe à un espace de documentation ou de tableaux blancs, ou change son rôle (lecteur ou éditeur). */
-export function setSpaceGroup(ctx: AppContext, actor: Actor, kind: 'docs' | 'boards', spaceId: number, groupId: number, role: GroupSpaceRole): void {
+export function setSpaceGroup(ctx: AppContext, actor: Actor, kind: 'docs' | 'boards' | 'tests', spaceId: number, groupId: number, role: GroupSpaceRole): void {
   const { db } = ctx;
   requireGroupRow(db, groupId);
   db.run(
@@ -285,13 +291,13 @@ export function setSpaceGroup(ctx: AppContext, actor: Actor, kind: 'docs' | 'boa
     role,
     nowIso(),
   );
-  propagateAccess(ctx, actor, { ...NO_GRANTS, [kind === 'docs' ? 'docSpaces' : 'boardSpaces']: [spaceId] }, groupMemberIds(db, groupId));
+  propagateAccess(ctx, actor, { ...NO_GRANTS, [GRANT_KEYS[kind]]: [spaceId] }, groupMemberIds(db, groupId));
 }
 
-export function removeSpaceGroup(ctx: AppContext, actor: Actor, kind: 'docs' | 'boards', spaceId: number, groupId: number): void {
+export function removeSpaceGroup(ctx: AppContext, actor: Actor, kind: 'docs' | 'boards' | 'tests', spaceId: number, groupId: number): void {
   const { db } = ctx;
   const table = SPACE_TABLES[kind];
   if (!db.get(`SELECT 1 FROM ${table} WHERE space_id = ? AND group_id = ?`, spaceId, groupId)) throw notFound('Ce groupe n’a pas accès à cet espace.');
   db.run(`DELETE FROM ${table} WHERE space_id = ? AND group_id = ?`, spaceId, groupId);
-  propagateAccess(ctx, actor, { ...NO_GRANTS, [kind === 'docs' ? 'docSpaces' : 'boardSpaces']: [spaceId] }, groupMemberIds(db, groupId));
+  propagateAccess(ctx, actor, { ...NO_GRANTS, [GRANT_KEYS[kind]]: [spaceId] }, groupMemberIds(db, groupId));
 }

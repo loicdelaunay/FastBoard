@@ -17,7 +17,7 @@ export function mentionedUserIds(text: string): Set<number> {
 
 /** Extrait autour de la première mention, sans le balisage des mentions. */
 function excerptAround(text: string, userId: number): string {
-  const plain = text.replace(/@\[([^\]\n]{1,80})\]\((?:user|ticket|doc|board|project):\d+(?:#[A-Za-z0-9:,_-]{1,400})?\)/g, '@$1').replace(/\s+/g, ' ').trim();
+  const plain = text.replace(/@\[([^\]\n]{1,80})\]\((?:user|ticket|doc|board|project|test):\d+(?:#[A-Za-z0-9:,_-]{1,400})?\)/g, '@$1').replace(/\s+/g, ' ').trim();
   const marker = text.match(new RegExp(`@\\[([^\\]\\n]{1,80})\\]\\(user:${userId}\\)`))?.[1];
   const index = marker ? plain.indexOf(`@${marker}`) : 0;
   const start = Math.max(0, index - 60);
@@ -139,7 +139,7 @@ interface NotificationRow {
 }
 
 function toDTO(row: NotificationRow): NotificationDTO {
-  const data = JSON.parse(row.data) as { activity: ActivityData | null; excerpt: string | null; doc?: { nodeId: number; title: string } };
+  const data = JSON.parse(row.data) as { activity: ActivityData | null; excerpt: string | null; doc?: { nodeId: number; title: string }; test?: { nodeId: number; title: string } };
   const activity = data.activity;
   const ticket = activity && (activity.kind === 'ticket' || activity.kind === 'comment') ? activity : null;
   return {
@@ -157,6 +157,7 @@ function toDTO(row: NotificationRow): NotificationDTO {
     activity,
     excerpt: data.excerpt,
     doc: data.doc ?? null,
+    test: data.test ?? null,
     createdAt: row.created_at,
     readAt: row.read_at,
   };
@@ -210,6 +211,20 @@ function insert(ctx: AppContext, userId: number, type: NotificationType, project
 }
 
 /** Prévient une personne qu'elle vient d'être mentionnée dans un fichier de documentation. */
+/** Mention dans un commentaire d'une procédure de test. */
+export function notifyTestMention(ctx: AppContext, actor: Actor, userId: number, nodeId: number, title: string, content: string): void {
+  const { lastInsertRowid } = ctx.db.run(
+    "INSERT INTO notifications (user_id, type, actor_id, via, data, created_at) VALUES (?, 'mention', ?, ?, ?, ?)",
+    userId,
+    actor.userId,
+    actor.via ?? null,
+    JSON.stringify({ activity: null, excerpt: excerptAround(content, userId), test: { nodeId, title } }),
+    nowIso(),
+  );
+  const row = ctx.db.get<NotificationRow>(`${SELECT} WHERE n.id = ?`, lastInsertRowid);
+  if (row) ctx.hub.sendToUser(userId, { t: 'notification', notification: toDTO(row), ...totals(ctx.db, userId) });
+}
+
 export function notifyDocMention(ctx: AppContext, actor: Actor, userId: number, nodeId: number, title: string, content: string): void {
   const { lastInsertRowid } = ctx.db.run(
     "INSERT INTO notifications (user_id, type, actor_id, via, data, created_at) VALUES (?, 'mention', ?, ?, ?, ?)",

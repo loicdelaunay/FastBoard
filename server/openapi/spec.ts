@@ -73,6 +73,10 @@ const DOC_SPACE_ID = { id: 'Identifiant de l’espace.' };
 const DOC_NODE_ID = { id: 'Identifiant du fichier ou du dossier.' };
 const BOARD_SPACE_ID = { id: 'Identifiant de l’espace de tableaux.' };
 const BOARD_NODE_ID = { id: 'Identifiant du tableau ou du dossier.' };
+const TEST_SPACE_ID = { id: 'Identifiant de l’espace de tests.' };
+const TEST_NODE_ID = { id: 'Identifiant de la procédure, du modèle ou du dossier.' };
+const TEST_RUN_ID = { id: 'Identifiant de l’exécution.' };
+const TEST_CAMPAIGN_ID = { id: 'Identifiant de la campagne.' };
 const BOARD_ID = { id: 'Identifiant du tableau.' };
 /** Thème de la bibliothèque du site. */
 const SHARED_THEME = obj({ id: str(), theme: { type: 'object', description: 'label, mode, preset, primary, surface, colors, fonts' }, authorId: nullable(int()), authorName: str(), createdAt: str() });
@@ -1235,6 +1239,93 @@ const OPERATIONS: Operation[] = [
       version: z.number().int().positive().optional().describe('Dessiner une version de l’historique (version étiquetée citée) au lieu de l’état actuel.'),
     }), okRaw: { contentType: 'image/svg+xml', description: 'Image SVG du tableau.' } },
 
+  // --- Module Tests -----------------------------------------------------------------------------------------------------
+  { method: 'get', path: '/admin/tests', tag: 'Administration', access: 'session', permission: 'tests.manage', summary: 'Réglages du module Tests', ok: obj({ enabled: bool(), spaces: int(), procedures: int(), campaigns: int() }) },
+  { method: 'put', path: '/admin/tests', tag: 'Administration', access: 'session', permission: 'tests.manage', summary: 'Activer ou couper le module Tests', description: 'Coupé, l’entrée « Tests » disparaît et les données restent en base.', body: S.testSettingsSchema, ok: obj({ enabled: bool(), app: ref('AppInfo') }) },
+  { method: 'get', path: '/tests/spaces', tag: 'Tests', summary: 'Espaces de tests accessibles', ok: obj({ spaces: arr(ref('TestSpace')) }) },
+  { method: 'post', path: '/tests/spaces', tag: 'Tests', permission: 'tests.create', summary: 'Créer un espace de tests', body: S.testSpaceSchema, status: 201, ok: obj({ space: ref('TestSpace') }) },
+  { method: 'get', path: '/tests/spaces/{id}', tag: 'Tests', summary: 'Espace et son arbre', description: 'Dossiers, procédures et modèles de l’espace, avec le rôle de la personne.', params: TEST_SPACE_ID, ok: obj({ space: ref('TestSpace'), role: str(), nodes: arr(ref('TestNode')), members: arr(ref('DocMember')), groups: arr(ref('SpaceGroup')) }) },
+  { method: 'patch', path: '/tests/spaces/{id}', tag: 'Tests', permission: 'propriétaire de l’espace', summary: 'Renommer ou décrire un espace de tests', params: TEST_SPACE_ID, body: S.testSpaceUpdateSchema, ok: obj({ space: ref('TestSpace') }) },
+  { method: 'delete', path: '/tests/spaces/{id}', tag: 'Tests', permission: 'propriétaire de l’espace', summary: 'Supprimer un espace et tout son contenu', description: 'Procédures, campagnes, exécutions et images.', params: TEST_SPACE_ID, ok: obj({ ok: bool() }) },
+  { method: 'get', path: '/tests/spaces/{id}/members', tag: 'Tests', summary: 'Membres d’un espace de tests', params: TEST_SPACE_ID, ok: obj({ members: arr(ref('DocMember')) }) },
+  { method: 'post', path: '/tests/spaces/{id}/members', tag: 'Tests', permission: 'propriétaire de l’espace', summary: 'Ajouter un membre', params: TEST_SPACE_ID, body: S.testMemberSchema, ok: obj({ members: arr(ref('DocMember')) }) },
+  { method: 'put', path: '/tests/spaces/{id}/members/{userId}', tag: 'Tests', permission: 'propriétaire de l’espace', summary: 'Changer le rôle d’un membre', params: { ...TEST_SPACE_ID, userId: 'Identifiant de la personne.' }, body: S.testMemberRoleSchema, ok: obj({ members: arr(ref('DocMember')) }) },
+  { method: 'delete', path: '/tests/spaces/{id}/members/{userId}', tag: 'Tests', summary: 'Retirer un membre (ou quitter l’espace)', description: 'Retirer quelqu’un d’autre est réservé aux propriétaires.', params: { ...TEST_SPACE_ID, userId: 'Identifiant de la personne.' }, ok: obj({ members: arr(ref('DocMember')) }) },
+  { method: 'put', path: '/tests/spaces/{id}/groups/{groupId}', tag: 'Tests', permission: 'propriétaire de l’espace', summary: 'Ajouter un groupe à l’espace, ou changer son rôle', params: { ...TEST_SPACE_ID, groupId: 'Identifiant du groupe.' }, body: S.spaceGroupSchema, ok: obj({ groups: arr(ref('SpaceGroup')) }) },
+  { method: 'delete', path: '/tests/spaces/{id}/groups/{groupId}', tag: 'Tests', permission: 'propriétaire de l’espace', summary: 'Retirer un groupe de l’espace', params: { ...TEST_SPACE_ID, groupId: 'Identifiant du groupe.' }, ok: obj({ groups: arr(ref('SpaceGroup')) }) },
+  { method: 'get', path: '/tests/spaces/{id}/assets', tag: 'Tests', summary: 'Images, GIF et vidéos de l’espace', params: TEST_SPACE_ID, ok: obj({ assets: arr(ref('TestAsset')) }) },
+  {
+    method: 'post',
+    path: '/tests/spaces/{id}/assets',
+    tag: 'Tests',
+    permission: 'lecteur de l’espace',
+    summary: 'Envoyer une image, un GIF ou une vidéo',
+    description: "**Le corps de la requête est le fichier** (PNG, JPEG, WebP, GIF, MP4, WebM, 40 Mo maximum) ; son nom passe par l'en-tête `X-File-Name`, ses dimensions par `X-Media-Size` (`1280x720`, facultatif). Le fichier se montre ensuite dans un item (`media`) par sa clé.",
+    params: TEST_SPACE_ID,
+    rawBody: { contentType: 'image/* | video/*', description: 'Contenu binaire du fichier.' },
+    status: 201,
+    ok: obj({ asset: ref('TestAsset') }),
+  },
+  { method: 'get', path: '/test-assets/{key}', tag: 'Tests', summary: 'Lire une image ou une vidéo d’un espace de tests', description: 'Il faut pouvoir lire l’espace.', params: { key: 'Clé du fichier.' }, stringParams: ['key'], okRaw: { contentType: 'image/* | video/*', description: 'Le fichier.' } },
+  { method: 'post', path: '/tests/spaces/{id}/nodes', tag: 'Tests', permission: 'éditeur de l’espace', summary: 'Créer une procédure, un modèle ou un dossier', description: 'Les dossiers manquants du chemin sont créés. Une procédure peut partir d’un contenu donné ou d’un modèle de l’espace (`templateId`).', params: TEST_SPACE_ID, body: S.testNodeSchema, status: 201, ok: obj({ node: ref('TestNode') }) },
+  { method: 'get', path: '/tests/spaces/{id}/trash', tag: 'Tests', summary: 'Corbeille de l’espace', description: 'Procédures supprimées depuis moins de 15 jours.', params: TEST_SPACE_ID, ok: obj({ nodes: arr(ref('TestNode')) }) },
+  { method: 'patch', path: '/tests/nodes/{id}', tag: 'Tests', permission: 'éditeur de l’espace', summary: 'Renommer ou déplacer', description: 'Un dossier emmène tout son contenu.', params: TEST_NODE_ID, body: S.testMoveSchema, ok: obj({ node: ref('TestNode') }) },
+  { method: 'delete', path: '/tests/nodes/{id}', tag: 'Tests', permission: 'éditeur de l’espace', summary: 'Mettre à la corbeille', description: 'Un dossier y part avec son contenu.', params: TEST_NODE_ID, ok: obj({ ok: bool() }) },
+  { method: 'post', path: '/tests/nodes/{id}/restore', tag: 'Tests', permission: 'éditeur de l’espace', summary: 'Sortir de la corbeille', params: TEST_NODE_ID, ok: obj({ node: ref('TestNode') }) },
+  { method: 'post', path: '/tests/nodes/{id}/duplicate', tag: 'Tests', permission: 'éditeur de l’espace', summary: 'Dupliquer une procédure ou un modèle', description: 'Aussi : enregistrer une procédure comme modèle (`kind: template`), ou tirer une procédure d’un modèle (`kind: procedure`).', params: TEST_NODE_ID, body: S.testDuplicateSchema, status: 201, ok: obj({ node: ref('TestNode') }) },
+  { method: 'get', path: '/tests/search', tag: 'Tests', summary: 'Chercher une procédure', description: 'Par son nom, son chemin ou son texte, dans les espaces accessibles.', query: S.testSearchSchema, ok: obj({ procedures: arr(obj({ id: int(), title: str(), path: str(), spaceId: int(), spaceName: str(), status: str(), snippet: str() })) }) },
+  { method: 'get', path: '/tests/nodes/{id}', tag: 'Tests', summary: 'Lire une procédure', description: '`revision` avance de 1 à chaque modification : les opérations reçues en temps réel s’appliquent dans l’ordre.', params: TEST_NODE_ID, ok: obj({ node: ref('TestNode'), space: obj({ id: int(), name: str() }), role: str(), revision: int(), procedure: ref('TestProcedure') }) },
+  {
+    method: 'post',
+    path: '/tests/nodes/{id}/ops',
+    tag: 'Tests',
+    permission: 'éditeur de l’espace',
+    summary: 'Modifier une procédure par opérations',
+    description:
+      'Ajouter, modifier, déplacer ou retirer un chapitre ou une étape, ou changer l’en-tête, sans toucher au reste : ce que d’autres modifient en même temps est gardé. Une opération dont la cible n’existe plus est ignorée ; un ajout dont l’identifiant existe déjà aussi.',
+    params: TEST_NODE_ID,
+    body: S.testOpsSchema,
+    ok: obj({ revision: int() }),
+  },
+  { method: 'put', path: '/tests/nodes/{id}/procedure', tag: 'Tests', permission: 'éditeur de l’espace', summary: 'Remplacer tout le contenu d’une procédure', description: 'Les pages ouvertes relisent la procédure.', params: TEST_NODE_ID, body: S.testProcedureSchema, ok: obj({ revision: int(), procedure: ref('TestProcedure') }) },
+  { method: 'get', path: '/tests/nodes/{id}/versions', tag: 'Tests', summary: 'Historique d’une procédure', params: TEST_NODE_ID, ok: obj({ versions: arr(ref('TestVersion')), currentVersionId: nullable(int()) }) },
+  { method: 'get', path: '/tests/nodes/{id}/versions/{versionId}', tag: 'Tests', summary: 'Lire une version d’une procédure', params: { ...TEST_NODE_ID, versionId: 'Identifiant de la version.' }, ok: obj({ version: ref('TestVersion'), procedure: ref('TestProcedure') }) },
+  { method: 'post', path: '/tests/nodes/{id}/versions/{versionId}/restore', tag: 'Tests', permission: 'éditeur de l’espace', summary: 'Revenir à une version', description: 'L’état d’avant reste dans l’historique.', params: { ...TEST_NODE_ID, versionId: 'Identifiant de la version.' }, ok: obj({ revision: int(), procedure: ref('TestProcedure') }) },
+  { method: 'post', path: '/tests/nodes/{id}/tags', tag: 'Tests', permission: 'éditeur de l’espace', summary: 'Étiqueter une version (ou l’état actuel)', params: TEST_NODE_ID, body: S.versionTagSchema, status: 201, ok: obj({ version: ref('TestVersion') }) },
+  { method: 'put', path: '/tests/nodes/{id}/versions/{versionId}/tag', tag: 'Tests', permission: 'éditeur de l’espace', summary: 'Renommer ou retirer l’étiquette d’une version', params: { ...TEST_NODE_ID, versionId: 'Identifiant de la version.' }, body: S.versionTagUpdateSchema, ok: obj({ version: ref('TestVersion') }) },
+  { method: 'get', path: '/tests/nodes/{id}/comments', tag: 'Tests', summary: 'Commentaires d’une procédure', params: TEST_NODE_ID, ok: obj({ comments: arr(ref('TestComment')) }) },
+  { method: 'post', path: '/tests/nodes/{id}/comments', tag: 'Tests', summary: 'Commenter une procédure, un chapitre ou une étape', description: 'Il suffit de pouvoir lire la procédure. Une personne mentionnée est notifiée.', params: TEST_NODE_ID, body: S.testCommentSchema, status: 201, ok: obj({ comment: ref('TestComment') }) },
+  { method: 'patch', path: '/tests/comments/{id}', tag: 'Tests', summary: 'Corriger un commentaire, ou résoudre son fil', description: 'Le texte : son auteur seulement.', params: { id: 'Identifiant du commentaire.' }, body: S.testCommentUpdateSchema, ok: obj({ comment: ref('TestComment') }) },
+  { method: 'delete', path: '/tests/comments/{id}', tag: 'Tests', summary: 'Supprimer un commentaire', description: 'Son auteur ou un propriétaire de l’espace ; les réponses partent avec lui.', params: { id: 'Identifiant du commentaire.' }, ok: obj({ ok: bool() }) },
+  { method: 'get', path: '/tests/nodes/{id}/reactions', tag: 'Tests', summary: 'Réactions d’une procédure', params: TEST_NODE_ID, ok: obj({ reactions: arr(ref('Reaction')) }) },
+  { method: 'put', path: '/tests/nodes/{id}/reactions', tag: 'Tests', summary: 'Ajouter ou retirer sa réaction sur une procédure', params: TEST_NODE_ID, body: S.reactionSchema, ok: obj({ reactions: arr(ref('Reaction')) }) },
+  { method: 'get', path: '/tests/spaces/{id}/campaigns', tag: 'Tests', summary: 'Campagnes de l’espace', params: TEST_SPACE_ID, ok: obj({ campaigns: arr(ref('TestCampaign')) }) },
+  { method: 'post', path: '/tests/spaces/{id}/campaigns', tag: 'Tests', permission: 'éditeur de l’espace', summary: 'Créer une campagne', description: 'Avec, au besoin, une livraison d’un projet à valider et les procédures à passer (une exécution chacune).', params: TEST_SPACE_ID, body: S.testCampaignSchema, status: 201, ok: obj({ campaign: ref('TestCampaign'), runs: arr(ref('TestRun')) }) },
+  { method: 'get', path: '/tests/campaigns/{id}', tag: 'Tests', summary: 'Lire une campagne et ses exécutions', params: TEST_CAMPAIGN_ID, ok: obj({ campaign: ref('TestCampaign'), runs: arr(ref('TestRun')) }) },
+  { method: 'patch', path: '/tests/campaigns/{id}', tag: 'Tests', permission: 'éditeur de l’espace', summary: 'Modifier une campagne', params: TEST_CAMPAIGN_ID, body: S.testCampaignUpdateSchema, ok: obj({ campaign: ref('TestCampaign'), runs: arr(ref('TestRun')) }) },
+  { method: 'delete', path: '/tests/campaigns/{id}', tag: 'Tests', permission: 'éditeur de l’espace', summary: 'Supprimer une campagne et ses exécutions', params: TEST_CAMPAIGN_ID, ok: obj({ ok: bool() }) },
+  { method: 'post', path: '/tests/campaigns/{id}/runs', tag: 'Tests', permission: 'éditeur de l’espace', summary: 'Ajouter des procédures à passer', description: 'Chaque exécution copie la procédure telle qu’elle est.', params: TEST_CAMPAIGN_ID, body: S.testRunsSchema, status: 201, ok: obj({ runs: arr(ref('TestRun')) }) },
+  { method: 'get', path: '/tests/deliveries/{id}/campaigns', tag: 'Tests', summary: 'Campagnes qui valident une livraison', description: 'Parmi les espaces de tests que la personne voit.', params: { id: 'Identifiant de la livraison.' }, ok: obj({ campaigns: arr(ref('TestCampaign')) }) },
+  { method: 'get', path: '/tests/my-runs', tag: 'Tests', summary: 'Mes exécutions à finir', description: 'Celles dont la personne est le testeur.', ok: obj({ runs: arr(ref('TestRun')) }) },
+  { method: 'get', path: '/tests/nodes/{id}/runs', tag: 'Tests', summary: 'Passages d’une procédure', description: 'Les 100 plus récents, toutes campagnes confondues.', params: TEST_NODE_ID, ok: obj({ runs: arr(ref('TestRun')) }) },
+  { method: 'post', path: '/tests/nodes/{id}/runs', tag: 'Tests', permission: 'éditeur de l’espace', summary: 'Passer une procédure seule', description: 'Exécution sans campagne.', params: TEST_NODE_ID, body: S.testRunSchema, status: 201, ok: obj({ run: ref('TestRun') }) },
+  { method: 'get', path: '/tests/runs/{id}', tag: 'Tests', summary: 'Lire une exécution', description: 'La procédure telle qu’elle était à son lancement, et les résultats.', params: TEST_RUN_ID, ok: ref('TestRunDetail') },
+  { method: 'patch', path: '/tests/runs/{id}', tag: 'Tests', permission: 'éditeur de l’espace', summary: 'Changer le testeur ou le rang d’une exécution', params: TEST_RUN_ID, body: S.testRunUpdateSchema, ok: obj({ run: ref('TestRun') }) },
+  { method: 'delete', path: '/tests/runs/{id}', tag: 'Tests', permission: 'éditeur de l’espace', summary: 'Supprimer une exécution', params: TEST_RUN_ID, ok: obj({ ok: bool() }) },
+  { method: 'post', path: '/tests/runs/{id}/refresh', tag: 'Tests', permission: 'éditeur de l’espace', summary: 'Reprendre la dernière version de la procédure', description: 'Les résultats des items toujours présents sont gardés.', params: TEST_RUN_ID, ok: ref('TestRunDetail') },
+  {
+    method: 'put',
+    path: '/tests/runs/{id}/results/{itemId}',
+    tag: 'Tests',
+    permission: 'éditeur de l’espace, ou testeur assigné',
+    summary: 'Poser le résultat d’un item',
+    description: 'Réussi, échoué, bloqué ou non applicable, avec ce qui a été constaté, des captures et les tickets ouverts. L’exécution et sa campagne suivent.',
+    params: { ...TEST_RUN_ID, itemId: 'Identifiant de l’item.' },
+    stringParams: ['itemId'],
+    body: S.testResultSchema,
+    ok: obj({ run: ref('TestRun'), result: ref('TestResult') }),
+  },
+
   // --- Lignes d'avancement et dépendances -------------------------------------------------------------------------------
   {
     method: 'post',
@@ -1795,6 +1886,7 @@ export function buildOpenApiDocument(): Schema {
       { name: 'Tickets' },
       { name: 'Espaces de documentation' },
       { name: 'Tableaux blancs' },
+      { name: 'Tests', description: 'Procédures de test (chapitres, items, images annotées), campagnes et exécutions, à la façon de Squash TM.' },
       { name: 'Pièces jointes' },
       { name: 'Commentaires' },
       { name: 'Activité' },

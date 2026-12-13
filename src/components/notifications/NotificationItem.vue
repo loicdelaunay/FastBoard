@@ -22,6 +22,7 @@ const emit = defineEmits<{ open: [item: NotificationDTO]; remove: [item: Notific
           <strong>{{ item.actorName ?? $t('Quelqu’un') }}</strong>
           {{ sentence(item) }}
           <span v-if="item.doc" class="key">{{ item.doc.title }}</span>
+          <span v-if="item.test" class="key">{{ item.test.title }}</span>
           <span v-if="item.ticketKey" class="key">{{ item.ticketKey }}</span>
           <span v-if="item.ticketTitle" class="muted"> « {{ item.ticketTitle }} »</span>
         </span>

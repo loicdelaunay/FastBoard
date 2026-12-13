@@ -11,6 +11,9 @@ import { purgeExpiredSessions } from './auth/sessions.ts';
 import { DocRooms } from './docs/collab.ts';
 import { BoardRooms } from './boards/collab.ts';
 import { purgeBoards } from './boards/store.ts';
+import { TestRooms } from './testing/rooms.ts';
+import { purgeTests } from './testing/store.ts';
+import { testingRouter, testingFilesRouter, testingUploadRouter } from './routes/testing.ts';
 import { purgeDocs, reindexDocs } from './docs/store.ts';
 import { boardsRouter } from './routes/boards.ts';
 import { boardFilesRouter, boardUploadRouter } from './routes/boardFiles.ts';
@@ -131,6 +134,7 @@ export async function startServer(overrides: Partial<AppConfig> = {}): Promise<R
   const ctx = { config, db, hub, logger, metrics, uploadsDir, docsDir, secrets: new SecretBox(config.dbPath) } as AppContext;
   ctx.docRooms = new DocRooms(ctx);
   ctx.boardRooms = new BoardRooms(ctx);
+  ctx.testRooms = new TestRooms(ctx);
   rooms = ctx;
   db.onSlowQuery = (sql, ms) => logger.warn('db', `Requête SQL lente (${Math.round(ms)} ms)`, { sql: sql.replace(/\s+/g, ' ').slice(0, 300), ms: Math.round(ms) });
   logger.start();
@@ -155,10 +159,11 @@ export async function startServer(overrides: Partial<AppConfig> = {}): Promise<R
   api.use(attachmentUploadRouter(ctx));
   api.use(documentationUploadRouter(ctx));
   api.use(boardUploadRouter(ctx));
+  api.use(testingUploadRouter(ctx));
   const json = express.json({ limit: '1mb' });
   const largeJson = express.json({ limit: '16mb' });
   // Assistant IA : images jointes et conversations enregistrées. Documentation : texte d'un fichier, décisions d'import.
-  api.use((req, res, next) => (req.path === '/ai/chat' || req.path === '/admin/app/icons' || req.path.startsWith('/ai/renders/') || req.path.startsWith('/ai/conversations/') || req.path.startsWith('/documentation/') || req.path.startsWith('/boards/') ? largeJson : json)(req, res, next));
+  api.use((req, res, next) => (req.path === '/ai/chat' || req.path === '/admin/app/icons' || req.path.startsWith('/ai/renders/') || req.path.startsWith('/ai/conversations/') || req.path.startsWith('/documentation/') || req.path.startsWith('/boards/') || req.path.startsWith('/tests/') ? largeJson : json)(req, res, next));
   api.use(csrfGuard(ctx));
   api.get('/health', (_req, res) => {
     res.json({ status: 'ok' });
@@ -169,6 +174,7 @@ export async function startServer(overrides: Partial<AppConfig> = {}): Promise<R
   api.use(boardSharesRouter(ctx));
   api.use(boardFilesRouter(ctx));
   api.use(requireAuth(ctx));
+  api.use(testingFilesRouter(ctx));
   api.use(accountRouter(ctx));
   api.use(adminRouter(ctx));
   api.use(projectsRouter(ctx));
@@ -177,6 +183,7 @@ export async function startServer(overrides: Partial<AppConfig> = {}): Promise<R
   api.use(attachmentsRouter(ctx));
   api.use(documentationRouter(ctx));
   api.use(boardsRouter(ctx));
+  api.use(testingRouter(ctx));
   api.use(groupsRouter(ctx));
   api.use(savedFiltersRouter(ctx));
   api.use(snapshotsRouter(ctx));
@@ -230,12 +237,14 @@ export async function startServer(overrides: Partial<AppConfig> = {}): Promise<R
   purgeNotifications(db);
   purgeDocs(ctx);
   purgeBoards(ctx);
+  purgeTests(ctx);
   reindexDocs(ctx);
   const purge = setInterval(() => {
     purgeExpiredSessions(ctx);
     purgeNotifications(db);
     purgeDocs(ctx);
     purgeBoards(ctx);
+    purgeTests(ctx);
   }, 60 * 60 * 1000);
   purge.unref();
   const stopBackups = startBackupScheduler(ctx);
@@ -252,6 +261,7 @@ export async function startServer(overrides: Partial<AppConfig> = {}): Promise<R
       stopRag();
       ctx.docRooms.close();
       ctx.boardRooms.close();
+      ctx.testRooms.close();
       hub.close();
       await httpsManager.close();
       server.closeAllConnections();

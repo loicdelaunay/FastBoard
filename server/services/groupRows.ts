@@ -6,7 +6,7 @@ import type { Db } from '../db/database.ts';
  * les lisent pour leurs listes de membres, et les services des groupes s'appuient sur eux).
  */
 
-export type SpaceGroupTable = 'doc_space_groups' | 'board_space_groups';
+export type SpaceGroupTable = 'doc_space_groups' | 'board_space_groups' | 'test_space_groups';
 
 /** Membres de chaque groupe demandé. */
 export function membersByGroup(db: Db, groupIds: number[]): Map<number, number[]> {
@@ -51,6 +51,8 @@ export interface GroupGrants {
   projects: number[];
   docSpaces: number[];
   boardSpaces: number[];
+  /** Espaces de tests (absent : aucun). */
+  testSpaces?: number[];
 }
 
 export function grantsOfGroup(db: Db, groupId: number): GroupGrants {
@@ -58,5 +60,6 @@ export function grantsOfGroup(db: Db, groupId: number): GroupGrants {
     projects: db.all<{ project_id: number }>('SELECT project_id FROM project_groups WHERE group_id = ?', groupId).map((row) => row.project_id),
     docSpaces: db.all<{ space_id: number }>('SELECT space_id FROM doc_space_groups WHERE group_id = ?', groupId).map((row) => row.space_id),
     boardSpaces: db.all<{ space_id: number }>('SELECT space_id FROM board_space_groups WHERE group_id = ?', groupId).map((row) => row.space_id),
+    testSpaces: db.all<{ space_id: number }>('SELECT space_id FROM test_space_groups WHERE group_id = ?', groupId).map((row) => row.space_id),
   };
 }

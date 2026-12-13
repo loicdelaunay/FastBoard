@@ -563,6 +563,8 @@ export interface AppInfoDTO {
   docs: boolean;
   /** Les tableaux blancs sont activés sur le site. */
   boards: boolean;
+  /** Le module Tests (procédures et campagnes) est activé sur le site. */
+  tests: boolean;
   /** Recherche sémantique (RAG) en service : les projets et espaces peuvent l'activer pour l'assistant IA. */
   rag: boolean;
   /** Inscription ouverte : la page de connexion propose de créer son compte. */
@@ -593,6 +595,8 @@ export interface NotificationDTO {
   excerpt: string | null;
   /** Fichier de documentation où l'on vous mentionne. */
   doc: { nodeId: number; title: string } | null;
+  /** Procédure de test où l'on vous mentionne (commentaire). */
+  test?: { nodeId: number; title: string } | null;
   createdAt: string;
   readAt: string | null;
 }

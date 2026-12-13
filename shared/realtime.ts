@@ -10,6 +10,7 @@ import type { FavoriteSpaceDTO } from './home.ts';
 import type { HomeLayout } from './homeLayout.ts';
 import type { SavedFilterDTO } from './ticketFilters.ts';
 import type { ReactionDTO } from './reactions.ts';
+import type { TestCommentDTO, TestNodeDTO, TestOp, TestPresenceDTO, TestResultDTO, TestRunDTO } from './testing.ts';
 import type { NotificationCategory, NotificationCounts } from './notificationCategories.ts';
 import type {
   ActivityCommentDTO,
@@ -129,6 +130,26 @@ export type ServerMessage =
   | { t: 'board.saved'; boardId: number; at: string }
   /** `changed` : les droits ont changé, se raccorder ; `moved` : tableau déplacé vers un autre espace (`spaceId`). */
   | { t: 'board.closed'; boardId: number; reason: 'deleted' | 'revoked' | 'changed' | 'moved'; spaceId?: number }
+  /** Arborescence d'un espace de tests modifiée. */
+  | { t: 'tests.tree'; spaceId: number; nodes: TestNodeDTO[] }
+  /** Rôle ou réglages changés dans un espace de tests : relire ses droits. */
+  | { t: 'tests.access'; spaceId: number }
+  | { t: 'tests.revoked'; spaceId: number }
+  /**
+   * Opérations appliquées à une procédure (`revision` : celle d'après). Le client les applique s'il en est à
+   * `revision - 1`, sinon il relit la procédure. `replaced` : tout le contenu a changé (restauration, import) : la relire.
+   */
+  | { t: 'tests.ops'; spaceId: number; nodeId: number; revision: number; ops: TestOp[]; replaced?: boolean; actorId: number | null; origin: string | null }
+  /** Qui modifie quoi dans l'espace (procédure et chapitre ou étape en cours d'édition). */
+  | { t: 'tests.presence'; spaceId: number; editors: TestPresenceDTO[] }
+  /** Campagnes de l'espace créées, modifiées ou supprimées : leur liste se relit. */
+  | { t: 'tests.campaigns'; spaceId: number }
+  /** Exécution créée ou modifiée (`results` : ceux qui viennent de changer), ou supprimée (`deleted`). */
+  | { t: 'tests.run'; spaceId: number; run: TestRunDTO; results?: TestResultDTO[]; deleted?: boolean }
+  /** Commentaires d'une procédure, après un ajout, une réponse, une résolution ou une suppression. */
+  | { t: 'tests.comments'; spaceId: number; nodeId: number; comments: TestCommentDTO[] }
+  /** Réactions emoji d'une procédure, après un ajout ou un retrait. */
+  | { t: 'tests.reactions'; spaceId: number; nodeId: number; reactions: ReactionDTO[] }
   /** Espaces favoris de la personne changés (depuis un autre onglet ou par l'API). */
   | { t: 'favorites.changed'; favorites: FavoriteSpaceDTO[] }
   /** Disposition de l'Accueil de la personne changée (depuis un autre onglet ou par l'API). */
@@ -157,4 +178,8 @@ export type ClientMessage =
   | { t: 'board.join'; boardId: number; stateVector: string; share?: { slug: string; token: string | null } }
   | { t: 'board.update'; boardId: number; update: string }
   | { t: 'board.awareness'; boardId: number; update: string }
-  | { t: 'board.leave'; boardId: number };
+  | { t: 'board.leave'; boardId: number }
+  /** Suit un espace de tests : son arbre, ses procédures, ses campagnes (`null` : plus aucun). */
+  | { t: 'tests.watch'; spaceId: number | null }
+  /** Ce que la personne modifie dans l'espace suivi : une procédure et son chapitre, son étape ou `meta` (`null` : rien). */
+  | { t: 'tests.focus'; nodeId: number | null; target: string | null };

@@ -115,6 +115,7 @@ export class Hub {
       this.#clients.delete(client);
       this.#ctx?.docRooms.drop(client.peer);
       this.#ctx?.boardRooms.drop(client.peer);
+      this.#ctx?.testRooms.drop(client.peer);
       // Fin de présence en direct : c'est la dernière activité connue de la personne.
       if (this.#ctx && !token && !guest) markSeen(this.#ctx, userId, true);
       this.#ctx?.logger.debug('realtime', 'WebSocket déconnecté', { clients: this.#clients.size }, userId);
@@ -175,6 +176,10 @@ export class Hub {
       case 'board.awareness':
       case 'board.leave':
         this.#ctx?.boardRooms.onMessage(client.peer, message);
+        break;
+      case 'tests.watch':
+      case 'tests.focus':
+        this.#ctx?.testRooms.onMessage(client.peer, message);
         break;
       default:
         break;

@@ -3,8 +3,8 @@
  * d'un clic ; tout le monde voit le compte et qui a réagi, en temps réel.
  */
 
-/** `comment` : commentaire d'un ticket ; `docComment` : commentaire d'une note. */
-export const REACTION_TARGETS = ['ticket', 'doc', 'board', 'comment', 'docComment'] as const;
+/** `comment` : commentaire d'un ticket ; `docComment` : commentaire d'une note ; `test` : procédure de test ; `testComment` : son commentaire. */
+export const REACTION_TARGETS = ['ticket', 'doc', 'board', 'comment', 'docComment', 'test', 'testComment'] as const;
 export type ReactionTarget = (typeof REACTION_TARGETS)[number];
 
 /** Une réaction et les personnes qui l'ont donnée (dans l'ordre où elles l'ont donnée). */

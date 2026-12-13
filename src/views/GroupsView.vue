@@ -181,11 +181,12 @@ function askDelete(): void {
 }
 
 // --- Accès du groupe ---
-const ACCESS_ICONS: Record<GroupAccessDTO['kind'], string> = { project: 'pi pi-th-large', docs: 'pi pi-book', boards: 'pi pi-objects-column' };
+const ACCESS_ICONS: Record<GroupAccessDTO['kind'], string> = { project: 'pi pi-th-large', docs: 'pi pi-book', boards: 'pi pi-objects-column', tests: 'pi pi-verified' };
 const accessRole = (entry: GroupAccessDTO) => (entry.kind === 'project' ? t(entry.role) : t(DOC_ROLE_LABELS[entry.role as DocRole] ?? entry.role));
 function openAccess(entry: GroupAccessDTO): void {
   if (entry.kind === 'project') void router.push({ name: 'project', params: { projectId: entry.id } });
   else if (entry.kind === 'docs') void router.push({ name: 'doc-space', params: { spaceId: entry.id } });
+  else if (entry.kind === 'tests') void router.push({ name: 'test-space', params: { spaceId: entry.id } });
   else void router.push({ name: 'board-space', params: { spaceId: entry.id } });
 }
 

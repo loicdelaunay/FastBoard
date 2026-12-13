@@ -9,6 +9,8 @@ import { commentNode, listComments as listDocComments } from '../docs/comments.t
 import { commentDTO, countComments, requireComment } from './comments.ts';
 import { requireTicket } from './tickets.ts';
 import { listReactions } from './reactionList.ts';
+import { requireProcedure, requireTestSpace } from '../testing/store.ts';
+import { listTestComments, testCommentNode } from '../testing/comments.ts';
 
 export { listReactions };
 
@@ -49,6 +51,17 @@ function access(ctx: AppContext, user: AuthUser, kind: ReactionTarget, id: numbe
     requireSpace(ctx, user, node.space_id, 'reader');
     if (node.deleted_at || (node.kind !== 'markdown' && node.kind !== 'template')) throw notFound('Fichier introuvable.');
     return () => ctx.docRooms.publishReactions(node.space_id, id, listReactions(ctx.db, 'doc', id));
+  }
+  if (kind === 'test') {
+    const { node } = requireProcedure(ctx, user, id, 'reader');
+    return () => ctx.testRooms.publishReactions(node.space_id, id, listReactions(ctx.db, 'test', id));
+  }
+  if (kind === 'testComment') {
+    // Commentaire d'une procédure : il suffit de pouvoir la lire.
+    const node = testCommentNode(ctx.db, id);
+    requireTestSpace(ctx, user, node.space_id, 'reader');
+    if (node.deleted_at) throw notFound('Commentaire introuvable.');
+    return () => ctx.testRooms.publishComments(node.space_id, node.id, listTestComments(ctx.db, node.id));
   }
   const { node } = requireBoard(ctx, user, id, 'reader');
   return () => ctx.boardRooms.publishReactions(node.space_id, id, listReactions(ctx.db, 'board', id));

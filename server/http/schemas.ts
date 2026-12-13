@@ -25,6 +25,7 @@ import { CUSTOM_FIELD_LIMITS, CUSTOM_FIELD_TYPES, TICKET_FIELDS } from '../../sh
 import { APPEARANCE_LIMITS, READING_WIDTHS, SURFACE_PALETTES, THEME_COLORS, THEME_PRESETS, isFontFamily, isThemeId, type ThemeColorKey } from '../../shared/themes.ts';
 import { GROUP_LIMITS, GROUP_MEMBER_ROLES, GROUP_SPACE_ROLES } from '../../shared/groups.ts';
 import { SAVED_FILTER_LIMITS, TICKET_FILTER_LIMITS } from '../../shared/ticketFilters.ts';
+import { TEST_CAMPAIGN_STATUSES, TEST_LIMITS, TEST_RESULT_STATUSES } from '../../shared/testing.ts';
 import { z } from './validate.ts';
 
 // --- Briques communes -----------------------------------------------------------------------------------------------
@@ -1007,3 +1008,81 @@ export const logQuerySchema = z.object({
 export type TicketQuery = z.infer<typeof ticketQuerySchema>;
 export type LogQueryParams = z.infer<typeof logQuerySchema>;
 export type ActivityQueryParams = z.infer<typeof activityQuerySchema>;
+
+// --- Module Tests -----------------------------------------------------------------------------------------------------
+
+export const testSettingsSchema = z.object({ enabled: z.boolean() });
+export const testSpaceSchema = z.object({
+  name: z.string().trim().min(1, 'Donnez un nom à l’espace.').max(TEST_LIMITS.nameMax),
+  description: z.string().trim().max(TEST_LIMITS.descriptionMax).default(''),
+});
+export const testSpaceUpdateSchema = testSpaceSchema.partial();
+export const testMemberRoleSchema = docMemberRoleSchema;
+export const testMemberSchema = docMemberSchema;
+const testProcedureBody = z
+  .record(z.string(), z.unknown())
+  .describe(
+    'Procédure : `{ description, prerequisites, status, priority, requirements, chapters: [{ id, title, intro, steps: [{ type: "item", id, action, expected, media, notes } | { type: "note", id, kind, text }] }] }` (voir le guide de l’API). Ce qui est illisible est ignoré, les identifiants manquants sont créés.',
+  );
+export const testNodeSchema = z.object({
+  path: z.string().min(1).max(TEST_LIMITS.pathMax).describe('Chemin dans l’espace, ex. `Recette/Connexion` ; les dossiers manquants sont créés.'),
+  kind: z.enum(['folder', 'procedure', 'template']).default('procedure').describe('`template` : modèle de l’espace (un nom sans dossier), à copier ou dont on insère des chapitres.'),
+  procedure: testProcedureBody.optional().describe('Contenu de départ d’une procédure ou d’un modèle.'),
+  templateId: id.optional().describe('Modèle de l’espace dont la nouvelle procédure reprend le contenu.'),
+});
+export const testMoveSchema = z.object({ path: z.string().min(1).max(TEST_LIMITS.pathMax).describe('Nouveau chemin (renommage ou déplacement).') });
+export const testDuplicateSchema = z.object({
+  path: z.string().min(1).max(TEST_LIMITS.pathMax).optional().describe('Chemin de la copie ; absent : « Nom (copie) » à côté.'),
+  kind: z.enum(['procedure', 'template']).optional().describe('`template` : enregistrer comme modèle ; `procedure` : procédure tirée d’un modèle.'),
+});
+export const testOpsSchema = z.object({
+  ops: z
+    .array(z.record(z.string(), z.unknown()))
+    .min(1)
+    .max(TEST_LIMITS.ops)
+    .describe(
+      'Opérations, appliquées dans l’ordre : `meta` (`patch` : description, prérequis, statut, priorité, exigences), `chapter.add` (`index`, `chapter`), `chapter.update` (`id`, `patch` : title, intro), `chapter.move` (`id`, `index`), `chapter.remove` (`id`), `step.add` (`chapterId`, `index`, `step`), `step.update` (`id`, `patch` : action, expected, media, notes, kind, text), `step.move` (`id`, `chapterId`, `index`), `step.remove` (`id`).',
+    ),
+});
+export const testProcedureSchema = z.object({ procedure: testProcedureBody });
+export const testSearchSchema = z.object({ q: z.string().trim().max(100).default(''), limit: z.coerce.number().int().min(1).max(50).default(10) });
+const isoDay = z
+  .string()
+  .refine(isISODate, 'Date invalide (AAAA-MM-JJ).')
+  .nullable();
+export const testCampaignSchema = z.object({
+  name: z.string().trim().min(1, 'Donnez un nom à la campagne.').max(TEST_LIMITS.nameMax),
+  description: z.string().trim().max(TEST_LIMITS.descriptionMax).default(''),
+  version: z.string().trim().max(TEST_LIMITS.versionMax).default('').describe('Version testée (« 2.3.0-rc1 »).'),
+  status: z.enum(TEST_CAMPAIGN_STATUSES).default('planned').describe('`planned` : planifiée ; `running` : en cours ; `done` : terminée.'),
+  deliveryId: id.nullable().optional().describe('Livraison (release) d’un projet que la campagne valide ; il faut voir son projet.'),
+  startsOn: isoDay.optional(),
+  endsOn: isoDay.optional(),
+  nodeIds: z.array(id).max(TEST_LIMITS.runsPerCampaign).default([]).describe('Procédures à passer : une exécution chacune.'),
+  assigneeId: id.nullable().optional().describe('Testeur des exécutions créées.'),
+});
+export const testCampaignUpdateSchema = testCampaignSchema.omit({ nodeIds: true, assigneeId: true }).partial();
+export const testRunsSchema = z.object({
+  nodeIds: z.array(id).min(1).max(TEST_LIMITS.runsPerCampaign).describe('Procédures à ajouter : une exécution chacune.'),
+  assigneeId: id.nullable().optional().describe('Testeur de ces exécutions.'),
+});
+export const testRunSchema = z.object({ assigneeId: id.nullable().optional().describe('Testeur ; `null` : personne.') });
+export const testRunUpdateSchema = z.object({
+  assigneeId: id.nullable().optional().describe('Testeur ; `null` : personne.'),
+  position: z.number().int().min(0).max(TEST_LIMITS.runsPerCampaign).optional().describe('Nouveau rang dans la campagne.'),
+});
+export const testResultSchema = z.object({
+  status: z.enum(TEST_RESULT_STATUSES).optional().describe('`untested`, `passed`, `failed`, `blocked` ou `skipped` (non applicable).'),
+  comment: z.string().max(TEST_LIMITS.textMax).optional().describe('Ce qui a été constaté (Markdown).'),
+  media: z.array(z.record(z.string(), z.unknown())).max(TEST_LIMITS.media).optional().describe('Captures du passage (`{ id, asset, name, mime, width, height, caption, annotations }`).'),
+  ticketIds: z.array(id).max(50).optional().describe('Tickets ouverts depuis ce résultat.'),
+});
+export const testCommentSchema = z.object({
+  body: z.string().trim().min(1).max(TEST_LIMITS.commentMax).describe('Texte ; `@[Nom](user:12)` mentionne une personne.'),
+  target: z.string().max(40).default('').describe('Chapitre ou étape commenté (son identifiant), `meta` pour l’en-tête ; vide : la procédure.'),
+  parentId: id.optional().describe('Commentaire auquel celui-ci répond.'),
+});
+export const testCommentUpdateSchema = z.object({
+  body: z.string().trim().min(1).max(TEST_LIMITS.commentMax).optional(),
+  resolved: z.boolean().optional().describe('Fil résolu ou rouvert (premier commentaire seulement).'),
+});

@@ -44,7 +44,7 @@ export interface GroupDTO {
 
 /** Où un groupe a accès, parmi ce que la personne qui regarde peut voir. */
 export interface GroupAccessDTO {
-  kind: 'project' | 'docs' | 'boards';
+  kind: 'project' | 'docs' | 'boards' | 'tests';
   id: number;
   name: string;
   /** Nom du rôle de projet, ou rôle dans l'espace (`reader`, `editor`). */

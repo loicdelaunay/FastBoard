@@ -8,7 +8,7 @@ import { t } from '@/i18n';
 
 /** Phrase qui suit le nom de l'auteur (« vous a assigné », « a déplacé… »). */
 export function notificationSentence(item: NotificationDTO): string {
-  if (item.doc) return t('vous a mentionné dans');
+  if (item.doc || item.test) return t('vous a mentionné dans');
   if (item.type === 'mention') return item.ticketKey ? t('vous a mentionné sur') : t('vous a mentionné dans l’activité du projet');
   if (item.type === 'assigned') return t('vous a assigné');
   return item.activity ? describeActivity(item.activity).text : t('a modifié');
@@ -23,6 +23,7 @@ export function notificationIcon(item: NotificationDTO): string {
 /** Écran à ouvrir pour une notification : ticket, note de documentation ou journal d'activité du projet. */
 export function notificationRoute(item: NotificationDTO): RouteLocationRaw | null {
   if (item.doc) return { name: 'doc-file', params: { nodeId: item.doc.nodeId } };
+  if (item.test) return { name: 'test-file', params: { nodeId: item.test.nodeId } };
   if (item.projectId && item.ticketId) return { name: 'project', params: { projectId: item.projectId }, query: { ticket: String(item.ticketId) } };
   // Mention dans un commentaire du journal d'activité.
   if (item.projectId && item.type === 'mention') return { name: 'activity', params: { projectId: item.projectId } };
