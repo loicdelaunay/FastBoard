@@ -66,7 +66,7 @@ describe('pièces jointes figées des versions étiquetées', () => {
     assert.equal(old.get<{ n: number }>('SELECT COUNT(*) AS n FROM doc_access')!.n, 0, 'la vue se lit');
     assert.equal(old.get<{ n: number }>('SELECT COUNT(*) AS n FROM frozen_files')!.n, 1, 'les copies figées restent');
     migrate(old);
-    assert.equal(version(old), 42, 'rien de plus au démarrage suivant');
+    assert.equal(version(old), 43, 'rien de plus au démarrage suivant');
     old.close();
 
     // Une base publiée (groupes en 32) reçoit simplement les tables des pièces jointes.

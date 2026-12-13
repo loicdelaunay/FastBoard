@@ -645,6 +645,8 @@ const shownSteps = (chapter: TestChapter): TestStep[] => chapter.steps.filter((s
   min-width: 0;
   overflow-y: auto;
   padding: 1.25rem 1.5rem 4rem;
+  /* La mise en page suit la place laissée par les panneaux (commentaires, liens), pas la fenêtre. */
+  container-type: inline-size;
 }
 .state {
   display: flex;
@@ -763,7 +765,7 @@ const shownSteps = (chapter: TestChapter): TestStep[] => chapter.steps.filter((s
 .layout.no-outline {
   grid-template-columns: minmax(0, 1fr);
 }
-@media (max-width: 1100px) {
+@container (max-width: 860px) {
   .layout {
     grid-template-columns: minmax(0, 1fr);
   }

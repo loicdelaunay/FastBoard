@@ -5,6 +5,37 @@ import { currentLocale } from './index';
  * puis modèles à variables (noms, nombres), puis messages de validation (« champ : message »).
  */
 const EXACT: Record<string, string> = {
+  // 2.67 — Module Tests
+  "Le module Tests n'est pas activé sur ce site.": "The Tests module is not enabled on this site.",
+  "Type d’espace inconnu : docs, boards, tests ou project.": "Unknown space type: docs, boards, tests or project.",
+  "Archive illisible : choisissez un fichier .zip exporté depuis FastBoard.": "Unreadable archive: choose a .zip file exported from FastBoard.",
+  "Campagne introuvable.": "Campaign not found.",
+  "Ce JSON n’est pas un export de tests FastBoard.": "This JSON is not a FastBoard tests export.",
+  "Ce commentaire appartient à une autre procédure.": "This comment belongs to another procedure.",
+  "Cet export vient d’une version plus récente de FastBoard : mettez-la à jour pour l’importer.": "This export comes from a newer version of FastBoard: update it to import.",
+  "Cet item ne fait pas partie de l’exécution.": "This item is not part of the run.",
+  "Cette personne n’a pas accès à l’espace de tests.": "This person has no access to the test space.",
+  "Cette procédure est dans la corbeille.": "This procedure is in the trash.",
+  "Cible du commentaire invalide.": "Invalid comment target.",
+  "Espace de tests introuvable.": "Test space not found.",
+  "Exécution introuvable.": "Run not found.",
+  "Format non pris en charge : envoyez une image (PNG, JPEG, WebP, GIF) ou une vidéo (MP4, WebM).": "Unsupported format: send an image (PNG, JPEG, WebP, GIF) or a video (MP4, WebM).",
+  "Item invalide.": "Invalid item.",
+  "La procédure de cette exécution a été supprimée.": "The procedure of this run has been deleted.",
+  "La procédure de cette exécution est dans la corbeille.": "The procedure of this run is in the trash.",
+  "La procédure doit avoir au moins un chapitre.": "The procedure must have at least one chapter.",
+  "Modèle introuvable dans cet espace.": "Template not found in this space.",
+  "Nom de la procédure manquant.": "Procedure name missing.",
+  "Opération invalide.": "Invalid operation.",
+  "Procédure introuvable dans cet espace.": "Procedure not found in this space.",
+  "Procédure introuvable.": "Procedure not found.",
+  "Procédure trop volumineuse.": "Procedure too large.",
+  "Rien à modifier.": "Nothing to change.",
+  "Seul son auteur peut modifier un commentaire.": "Only its author can edit a comment.",
+  "Un modèle ne se passe pas : créez d’abord une procédure.": "A template cannot be run: create a procedure first.",
+  "Une procédure porte déjà le nom de ce dossier.": "A procedure already has this folder’s name.",
+  "fastboard-tests.json n’est pas un JSON valide.": "fastboard-tests.json is not valid JSON.",
+  "Archive sans fastboard-tests.json : ce n’est pas un export de tests FastBoard.": "Archive without fastboard-tests.json: this is not a FastBoard tests export.",
   // 2.59 — Colonnes ajoutées au Kanban, thème par l'IA
   "L'IA n'a pas renvoyé de thème lisible : reformulez la demande ou réessayez.": "The AI did not return a usable theme: rephrase the request or try again.",
   'Statut inconnu.': 'Unknown status.',
@@ -381,6 +412,10 @@ const FILE_KINDS: Record<string, string> = {
 };
 
 const PATTERNS: Array<[RegExp, (match: RegExpExecArray) => string]> = [
+  [/^Un espace ne peut pas compter plus de (\d+) campagnes\.$/, (m) => `A space cannot hold more than ${m[1]} campaigns.`],
+  [/^Un espace ne peut pas contenir plus de (\d+) procédures et dossiers\.$/, (m) => `A space cannot contain more than ${m[1]} procedures and folders.`],
+  [/^Une campagne ne peut pas compter plus de (\d+) exécutions\.$/, (m) => `A campaign cannot hold more than ${m[1]} runs.`],
+  [/^Identifiant (d’espace|de procédure|de campagne|d’exécution) invalide\.$/, (m) => `Invalid ${{ 'd’espace': 'space', 'de procédure': 'procedure', 'de campagne': 'campaign', 'd’exécution': 'run' }[m[1]!]} id.`],
   [/^Inscription réservée aux adresses (.+)\.$/, (m) => `Sign-up is limited to ${m[1]} addresses.`],
   [/^Vous ne pouvez pas garder plus de (\d+) filtres dans un projet\.$/, (m) => `You cannot keep more than ${m[1]} filters in a project.`],
   [/^Un espace ne peut pas contenir plus de (\d+) éléments\.$/, (m) => `A space cannot contain more than ${m[1]} items.`],

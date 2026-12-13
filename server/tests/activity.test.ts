@@ -213,8 +213,8 @@ describe('migration v2 : reprise de l\'existant', () => {
     assert.equal(JSON.parse(rows[1]!.data).excerpt, 'Bonjour');
 
     const perms = (key: string) => JSON.parse(db.get<{ permissions: string }>("SELECT permissions FROM roles WHERE key = ?", key)!.permissions) as string[];
-    assert.deepEqual(perms('admin'), ['admin.access', 'users.view', 'tokens.create', 'tokens.manage', 'monitoring.view', 'logs.view', 'backups.manage', 'system.manage', 'settings.manage', 'ai.use', 'ai.manage', 'auth.manage', 'docs.create', 'docs.manage', 'boards.create', 'boards.manage', 'groups.create', 'groups.manage']);
-    assert.deepEqual(perms('member'), ['projects.create', 'tokens.create', 'ai.use', 'docs.create', 'boards.create', 'groups.create']);
+    assert.deepEqual(perms('admin'), ['admin.access', 'users.view', 'tokens.create', 'tokens.manage', 'monitoring.view', 'logs.view', 'backups.manage', 'system.manage', 'settings.manage', 'ai.use', 'ai.manage', 'auth.manage', 'docs.create', 'docs.manage', 'boards.create', 'boards.manage', 'groups.create', 'groups.manage', 'tests.create', 'tests.manage']);
+    assert.deepEqual(perms('member'), ['projects.create', 'tokens.create', 'ai.use', 'docs.create', 'boards.create', 'groups.create', 'tests.create']);
     assert.deepEqual(perms('guest'), []);
     assert.deepEqual(perms('editor'), ['ticket.create', 'attachment.create', 'ai.read', 'ai.write']);
     assert.deepEqual(perms('manager'), ['ticket.create', 'attachment.create', 'attachment.moderate', 'ai.read', 'ai.write']);

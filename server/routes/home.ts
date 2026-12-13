@@ -15,7 +15,7 @@ export function homeRouter(ctx: AppContext): Router {
   const router = express.Router();
   const kindOf = (raw: string): FavoriteKind => {
     const parsed = favoriteKindSchema.safeParse(raw);
-    if (!parsed.success) throw badRequest('Type d’espace inconnu : docs, boards ou project.');
+    if (!parsed.success) throw badRequest('Type d’espace inconnu : docs, boards, tests ou project.');
     return parsed.data as FavoriteKind;
   };
 

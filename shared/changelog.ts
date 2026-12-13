@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.66.0';
+export const APP_VERSION = '2.67.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,21 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.67.0',
+    date: '2026-12-13',
+    changes: [
+      { category: 'Nouveauté', text: "Nouvel onglet « Tests » (après Tableaux blancs) : des espaces de procédures de test, avec membres, groupes, dossiers, corbeille, favoris et modèles, activable dans l’administration (Tests)." },
+      { category: 'Nouveauté', text: "Éditeur de procédures : objectif, prérequis, chapitres et items (action à faire, résultat attendu), encarts Info, Astuce, Attention et notes de rédaction visibles seulement en édition ; plusieurs personnes y écrivent en même temps, item par item." },
+      { category: 'Nouveauté', text: "Images, GIF et courtes vidéos dans les items (envoi, glisser-déposer ou collage), annotées sans toucher à l’original : flèches, cadres, ellipses, surlignage, floutage, numéros, texte et dessin à main levée." },
+      { category: 'Nouveauté', text: "Campagnes de test : procédures à passer pour une version, testeurs assignés, avancement en direct et lien avec une livraison d’un projet ; l’exécution se passe item par item au clavier (1 Réussi, 2 Échoué, 3 Bloqué, 4 Non applicable), avec constat et captures." },
+      { category: 'Nouveauté', text: "Depuis un item échoué, « Créer un ticket » prérempli (étapes, attendu, constat, captures) et lié à l’exécution ; une procédure couvre des tickets (exigences), qui montrent leurs tests et le dernier résultat." },
+      { category: 'Nouveauté', text: "Procédures citées avec « @ » dans les notes, tickets, tableaux blancs et autres procédures (jusqu’à un item précis), avec leurs liens et rétroliens, dans la recherche Ctrl K et dans la vue en graphe." },
+      { category: 'Nouveauté', text: "Tests : historique des versions et étiquettes, commentaires en fil sur un item avec mentions, réactions, étiquettes d’espace (lecture seule, téléchargement, nouvel espace) et copie hors ligne d’un espace." },
+      { category: 'Nouveauté', text: "Export d’un espace de tests ou d’une procédure en .zip (JSON lisible, images et Markdown), réimportable dans un espace, un dossier ou un nouvel espace." },
+      { category: 'Nouveauté', text: "Assistant IA : il lit les procédures, les campagnes et les résultats des exécutions, et rédige une procédure de test à partir d’une note, d’un ticket ou d’une demande." },
+    ],
+  },
   {
     version: '2.66.0',
     date: '2026-12-08',

@@ -155,7 +155,9 @@ export function extractDocLinks(text: string): DocLinkTargets {
   }
   // Un tableau blanc peut porter son affichage après son numéro : `board:7#image`.
   const mentioned = (kind: string): number[] => [...new Set([...plain.matchAll(new RegExp(`@\\[[^\\]\\n]{1,80}\\]\\(${kind}:(\\d+)(?:#[A-Za-z0-9:,_-]{1,400})?\\)`, 'g'))].map((match) => Number(match[1])))];
-  return { paths: [...paths], docs: mentioned('doc'), tickets: mentioned('ticket'), boards: mentioned('board'), tests: mentioned('test') };
+  // `tests` seulement quand la note cite une procédure : l'index des notes d'avant le module reste le même.
+  const tests = mentioned('test');
+  return { paths: [...paths], docs: mentioned('doc'), tickets: mentioned('ticket'), boards: mentioned('board'), ...(tests.length ? { tests } : {}) };
 }
 
 /**

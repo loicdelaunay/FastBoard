@@ -162,6 +162,7 @@ function onDrop(event: DragEvent): void {
 .item {
   position: relative;
   display: grid;
+  container-type: inline-size;
   grid-template-columns: 3rem minmax(0, 1fr) auto;
   gap: 0.75rem;
   padding: 0.9rem 0.75rem 0.9rem 0.6rem;
@@ -215,7 +216,8 @@ function onDrop(event: DragEvent): void {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1rem;
 }
-@media (max-width: 900px) {
+/* Action et résultat attendu l'un sous l'autre quand la carte est étroite (petit écran, panneau ouvert). */
+@container (max-width: 560px) {
   .columns {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -176,7 +176,7 @@ describe('réactions emoji', () => {
     db.run("INSERT INTO reactions (target_kind, target_id, user_id, emoji, created_at) VALUES ('docComment', 2, 1, '👀', '2026-12-01T00:00:02.000Z')");
     assert.deepEqual(db.all<{ target_kind: string }>('SELECT target_kind FROM reactions ORDER BY created_at').map((row) => row.target_kind), ['ticket', 'comment', 'docComment']);
     const triggers = db.all<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'reactions_%' ORDER BY name").map((row) => row.name);
-    assert.deepEqual(triggers, ['reactions_board_gone', 'reactions_comment_gone', 'reactions_doc_comment_gone', 'reactions_doc_gone', 'reactions_ticket_gone']);
+    assert.deepEqual(triggers, ['reactions_board_gone', 'reactions_comment_gone', 'reactions_doc_comment_gone', 'reactions_doc_gone', 'reactions_test_comment_gone', 'reactions_test_gone', 'reactions_ticket_gone']);
     migrate(db);
     assert.equal(db.get<{ count: number }>('SELECT COUNT(*) AS count FROM reactions')!.count, 3, 'rien de rejoué');
     db.close();

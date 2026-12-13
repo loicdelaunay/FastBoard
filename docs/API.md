@@ -335,6 +335,49 @@ Déplacer vers un autre espace : `POST /boards/nodes/move` avec `{ "nodeIds": [7
 
 Partager un tableau au-delà des membres de son espace (propriétaire de l'espace) : `PUT /boards/nodes/{id}/share` avec `audience` (`users` : toute personne connectée ; `people` : les personnes de `people` ; `public` : tout le monde, même sans compte), `role` (`reader` ou `editor`) et un `password` facultatif (absent : inchangé ; `null` : retiré). La réponse donne le `slug` de l'adresse `/t/{slug}` ; `GET` lit le partage et `DELETE` le retire (ceux qui sont entrés par l'adresse sortent aussitôt). Côté visiteur, `GET /board-shares/{slug}` décrit le tableau partagé ; s'il est protégé (`401`, code `board_password`), `POST /board-shares/{slug}/unlock` avec le `password` rend un jeton valable 7 jours, à renvoyer dans l'en-tête `X-Board-Share`. `GET /board-shares/{slug}/preview` en donne l'image.
 
+### Tests (procédures, campagnes, exécutions)
+
+Le module Tests (activé d'office, il se coupe dans l'administration : `PUT /admin/tests` avec `{ "enabled": false }` ; ses routes répondent alors `409`, code `tests_disabled`) range des **procédures de test** dans des espaces, comme la documentation : `GET /tests/spaces`, `POST /tests/spaces` (permission `tests.create`), membres et groupes avec les rôles `reader`, `editor`, `owner`. `GET /tests/spaces/{id}` donne l'arbre (`nodes` : dossiers `folder`, procédures `procedure` et modèles `template`, avec leur `status`, leur `itemCount` et leur dernier passage `lastRun`). Une procédure se crée avec `POST /tests/spaces/{id}/nodes` (`path`, `kind`, et un contenu de départ `procedure` ou un modèle `templateId`), se lit avec `GET /tests/nodes/{id}` (`{ node, procedure, revision }`) et se cherche avec `GET /tests/search?q=`.
+
+Une procédure est un document JSON :
+
+```json
+{
+  "description": "Vérifier la connexion.", "prerequisites": "Compte de test `demo`.", "status": "draft", "priority": "high", "requirements": [12],
+  "chapters": [
+    { "id": "ch1", "title": "Connexion", "intro": "", "steps": [
+      { "id": "it1", "type": "item", "action": "Saisir le mot de passe", "expected": "Le tableau de bord s’ouvre", "notes": [],
+        "media": [{ "id": "m1", "asset": "<clé>", "name": "ecran.png", "mime": "image/png", "width": 1280, "height": 720, "caption": "Le bouton",
+                    "annotations": [{ "id": "a1", "type": "arrow", "x1": 0.1, "y1": 0.1, "x2": 0.4, "y2": 0.3, "color": "red" }] }] },
+      { "id": "n1", "type": "note", "kind": "warning", "text": "Ne pas utiliser un vrai compte." }
+    ] }
+  ]
+}
+```
+
+`status` : `draft`, `review`, `approved`, `obsolete` ; `priority` : `low`, `medium`, `high`, `critical` ; un encart (`note`) a le `kind` `info`, `tip`, `warning` ou `editor` (note de rédaction, absente de la lecture et des exécutions). `requirements` : les tickets que la procédure couvre (exigences). Les textes sont en Markdown, avec les mentions `@`. Les annotations ont des coordonnées de 0 à 1 dans l'image : `arrow` (`x1`, `y1`, `x2`, `y2`), `rect`, `ellipse`, `highlight`, `blur` (`x`, `y`, `w`, `h`), `badge` (numéro, `x`, `y`), `text` (`text`, `size` `s`, `m`, `l`), `pen` (`points` : x et y à la suite) ; couleurs `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `black`, `white`. Les images, GIF et vidéos s'envoient avec `POST /tests/spaces/{id}/assets` (le corps est le fichier, nom dans `X-File-Name`) et se lisent à `/test-assets/{clé}`.
+
+Pour modifier une procédure sans écraser ce que d'autres écrivent en même temps : `POST /tests/nodes/{id}/ops` avec une liste d'opérations, appliquées dans l'ordre et sans effet si leur cible a disparu (`meta`, `chapter.add`, `chapter.update`, `chapter.move`, `chapter.remove`, `step.add`, `step.update`, `step.move`, `step.remove`) :
+
+```bash
+curl -s -X POST $FASTBOARD/api/tests/nodes/2/ops -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{ "ops": [ { "op": "step.add", "chapterId": "ch1", "index": 1, "step": { "type": "item", "action": "Se déconnecter", "expected": "Retour à l’accueil" } },
+                 { "op": "meta", "patch": { "status": "review" } } ] }'
+```
+
+`PUT /tests/nodes/{id}/procedure` remplace tout le document. Chaque changement est diffusé (`tests.ops`) et noté dans l'historique : `GET /tests/nodes/{id}/versions`, `…/versions/{versionId}/restore`, étiquettes avec `POST /tests/nodes/{id}/tags`. Commentaires en fil sur un item : `GET`/`POST /tests/nodes/{id}/comments` (`target` : l'`id` d'un item ou d'un chapitre, `meta` pour l'en-tête). Liens et rétroliens : `GET /tests/nodes/{id}/links` ; une procédure se cite avec `@[Connexion](test:2)`, un item précis avec `@[Connexion · 1.1](test:2#i:it1)`, et `GET /tickets/{id}/links` donne dans `backlinks.tests` les procédures qui couvrent le ticket (`covers: true`) avec leur dernier passage.
+
+**Campagnes et exécutions.** `POST /tests/spaces/{id}/campaigns` crée une campagne (`name`, `version`, `deliveryId` pour la relier à une livraison d'un projet visible, `nodeIds` : les procédures à passer, `assigneeId` : le testeur) ; chaque procédure y devient une exécution, qui copie la procédure du moment. `GET /tests/campaigns/{id}` donne la campagne et ses exécutions, `GET /tests/runs/{id}` une exécution (`procedure` copiée, `results`), et le testeur assigné (même lecteur) ou un éditeur pose un résultat par item :
+
+```bash
+curl -s -X PUT $FASTBOARD/api/tests/runs/7/results/it1 -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{ "status": "failed", "comment": "Erreur 500 après validation." }'
+```
+
+`status` : `untested`, `passed`, `failed`, `blocked`, `skipped` ; `ticketIds` relie les tickets ouverts pour l'anomalie. L'état de l'exécution (`todo`, `running`, `passed`, `failed`, `blocked`) et l'avancement de la campagne se calculent seuls. `GET /tests/deliveries/{id}/campaigns` liste les campagnes d'une livraison, `GET /tests/my-runs` vos exécutions à passer.
+
+**Export et import.** `GET /tests/spaces/{id}/export` et `GET /tests/nodes/{id}/export` rendent une archive .zip : `fastboard-tests.json` (format `fastboard-tests`, version 1 : `space`, `nodes` avec le JSON de chaque procédure, `assets`, et pour un espace ses `campaigns` avec leurs résultats), les images dans `images/` et chaque procédure en Markdown dans `procedures/`. `POST /tests/spaces/{id}/import?folder=` (corps : l'archive) recrée dossiers, procédures et modèles avec leurs images, et `POST /tests/import?name=` en fait un nouvel espace. Les étiquettes d'espace marchent aussi pour les tests (`kind: "tests"`).
+
 ### Accueil et espaces favoris
 
 ```bash
@@ -526,9 +569,9 @@ curl -s -X POST $FASTBOARD/api/tickets/12/comments -H "Authorization: Bearer $TO
   -d '{ "body": "Merci, je prépare le correctif.", "parentId": 87 }'
 ```
 
-### Vue en graphe (liens entre notes, tickets et tableaux)
+### Vue en graphe (liens entre notes, tickets, tableaux et tests)
 
-`GET /graph` rend les liens d'un coup, comme la vue en graphe d'Obsidian : `nodes` (notes `doc:12`, tickets `ticket:4`, tableaux `board:7`, avec leur espace ou projet) et `edges` (`link` entre notes, `mention` @, `embed` Fast Element, `dependency`, `parent` d'un sous-ticket). Avec `scope=doc|ticket|board`, c'est le graphe local de l'élément jusqu'à `depth` pas (1 à 3) ; avec `scope=docSpace|boardSpace|project`, tout l'espace, plus ce qui le relie à l'extérieur (`inScope: false`). Utile à un agent pour trouver d'un appel ce qui touche à un élément.
+`GET /graph` rend les liens d'un coup, comme la vue en graphe d'Obsidian : `nodes` (notes `doc:12`, tickets `ticket:4`, tableaux `board:7`, procédures de test `test:3`, avec leur espace ou projet) et `edges` (`link` entre notes, `mention` @, `embed` Fast Element, `dependency`, `parent` d'un sous-ticket, `covers` d'une procédure vers le ticket qu'elle couvre). Avec `scope=doc|ticket|board|test`, c'est le graphe local de l'élément jusqu'à `depth` pas (1 à 3) ; avec `scope=docSpace|boardSpace|testSpace|project`, tout l'espace, plus ce qui le relie à l'extérieur (`inScope: false`). Utile à un agent pour trouver d'un appel ce qui touche à un élément.
 
 ```bash
 curl -s "$FASTBOARD/api/graph?scope=ticket&id=12&depth=2" -H "Authorization: Bearer $TOKEN"

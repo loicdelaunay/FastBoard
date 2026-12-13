@@ -1924,7 +1924,7 @@ export function buildOpenApiDocument(): Schema {
       { name: 'Tickets' },
       { name: 'Espaces de documentation' },
       { name: 'Tableaux blancs' },
-      { name: 'Tests', description: 'Procédures de test (chapitres, items, images annotées), campagnes et exécutions, à la façon de Squash TM.' },
+      { name: 'Tests', description: 'Procédures de test (chapitres, items, images annotées), campagnes et exécutions.' },
       { name: 'Pièces jointes' },
       { name: 'Commentaires' },
       { name: 'Activité' },

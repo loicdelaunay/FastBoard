@@ -39,7 +39,7 @@ async function toggle(enabled: boolean): Promise<void> {
   <div class="page">
     <header class="head">
       <h1 class="page-title">{{ $t('Tests') }}</h1>
-      <p class="muted">{{ $t('Procédures de test écrites chapitre par chapitre et item par item, avec des images annotées, puis passées en campagnes, à la façon de Squash TM.') }}</p>
+      <p class="muted">{{ $t('Procédures de test écrites chapitre par chapitre et item par item, avec des images annotées, puis passées en campagnes.') }}</p>
     </header>
 
     <section v-if="state" class="card block">

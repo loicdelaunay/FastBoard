@@ -3,6 +3,7 @@ import { applyOps, sanitizeOp, type TestNodeDTO, type TestOp, type TestProcedure
 import { api } from '@/api';
 import { clientId } from '@/api/http';
 import { useTestingStore } from '@/stores/testing';
+import { connection } from '@/offline/connection';
 import { notifyError } from '@/utils/notify';
 
 interface Batch {
@@ -64,7 +65,8 @@ export function useProcedure(nodeId: Ref<number | null>) {
       failed.value = true;
       confirmed = null;
       recompute();
-      notifyError(error);
+      // Hors ligne, la page dit déjà que la procédure n'a pas été gardée sur l'appareil.
+      if (!connection.offline) notifyError(error);
     } finally {
       if (mine === generation) loading.value = false;
     }
