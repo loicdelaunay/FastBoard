@@ -120,6 +120,7 @@ export const profileSchema = z.object({
       }),
       reading: z.enum(READING_WIDTHS).default('screen').describe('Largeur du texte des notes : `screen` centré sur l’écran, `column` centré dans sa colonne, `full` sans marges.'),
       spellcheck: z.boolean().default(true).describe('Correcteur orthographique du navigateur dans les zones d’écriture (notes, tickets, commentaires).'),
+      tabDot: z.boolean().default(false).describe('Onglet du navigateur : un rond de la couleur du module (projet, documentation, tableau blanc, test) devant le nom de l’élément.'),
     })
     .optional()
     .describe('Thèmes personnalisés (couleurs, style) et polices de l’interface (remplace l’ensemble).'),

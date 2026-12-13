@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useTabTitle } from '@/utils/tabTitle';
 import Button from 'primevue/button';
 import ToggleSwitch from 'primevue/toggleswitch';
 import { useConfirm } from 'primevue/useconfirm';
@@ -33,6 +34,7 @@ const store = useTestingStore();
 const auth = useAuthStore();
 const confirm = useConfirm();
 const run = ref<TestRunDTO | null>(null);
+useTabTitle(() => (run.value ? { label: t('Exécution · {name}', { name: run.value.title }), kind: 'tests' } : null));
 const procedure = ref<TestProcedure | null>(null);
 const results = ref(new Map<string, TestResultDTO>());
 const failed = ref(false);

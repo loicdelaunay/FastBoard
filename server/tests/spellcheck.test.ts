@@ -35,4 +35,17 @@ describe('correcteur orthographique du navigateur (préférence du compte)', () 
     assert.equal((await admin.patch('/api/me', { appearance: older })).body.user.appearance.spellcheck, true, 'un ancien client qui ne l’envoie pas le rallume (valeur par défaut)');
     assert.equal((await admin.patch('/api/me', { appearance: { ...appearance, spellcheck: 'non' } })).status, 400);
   });
+
+  it('rond de couleur dans l’onglet : coupé par défaut, gardé sur le compte', async () => {
+    assert.equal(normalizeAppearance({}).tabDot, false);
+    assert.equal(normalizeAppearance({ tabDot: true }).tabDot, true);
+    assert.equal(normalizeAppearance({ tabDot: 'oui' }).tabDot, false);
+    const appearance = (await admin.get('/api/me')).body.user.appearance;
+    assert.equal(appearance.tabDot, false);
+    const on = await admin.patch('/api/me', { appearance: { ...appearance, tabDot: true } });
+    assert.equal(on.status, 200, JSON.stringify(on.body));
+    assert.equal((await admin.get('/api/me')).body.user.appearance.tabDot, true, 'gardé sur le compte');
+    assert.equal((await admin.get('/api/me')).body.user.appearance.spellcheck, appearance.spellcheck, 'le reste de l’apparence ne bouge pas');
+    assert.equal((await admin.patch('/api/me', { appearance: { ...appearance, tabDot: 'oui' } })).status, 400);
+  });
 });

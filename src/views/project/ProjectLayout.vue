@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
+import { useTabTitle } from '@/utils/tabTitle';
 import { useRoute, useRouter } from 'vue-router';
 import Button from 'primevue/button';
 import Message from 'primevue/message';
@@ -22,6 +23,7 @@ import { t } from '@/i18n';
 const route = useRoute();
 const router = useRouter();
 const project = useProjectStore();
+useTabTitle(() => (project.project ? { label: project.project.name, kind: 'projects' } : null));
 const ticketFilters = useTicketFilters();
 const ui = useUiStore();
 // Les filtres suivent l'adresse : un lien copié montre la même vue filtrée.

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { useTabTitle } from '@/utils/tabTitle';
 import { useRoute, useRouter } from 'vue-router';
 import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
@@ -71,6 +72,7 @@ const treeNodes = computed(() => store.nodes.filter((node) => node.kind !== 'tem
 const templates = computed(() => store.nodes.filter((node) => node.kind === 'template').sort((a, b) => a.path.localeCompare(b.path, undefined, { sensitivity: 'base' })));
 const procedures = computed(() => store.nodes.filter((node) => node.kind === 'procedure'));
 const opened = computed(() => store.nodes.find((node) => node.id === procedureId.value) ?? null);
+useTabTitle(() => (opened.value ? { label: testTitle(opened.value.path), kind: 'tests' } : store.space ? { label: store.space.name, kind: 'tests' } : null));
 const busyIds = computed(() => new Set(store.editors.filter((editor) => editor.userId !== auth.user?.id && editor.nodeId !== null).map((editor) => editor.nodeId!)));
 const treeHidden = ref(false);
 

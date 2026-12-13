@@ -22,6 +22,7 @@ import ThemePicker from './ThemePicker.vue';
 import FontSettings from './FontSettings.vue';
 import NotificationSettings from './NotificationSettings.vue';
 import ReadingSettings from './ReadingSettings.vue';
+import TabSettings from '@/components/profile/TabSettings.vue';
 import PreferenceSettings from './PreferenceSettings.vue';
 
 import { t } from '@/i18n';
@@ -189,6 +190,7 @@ async function changePassword(): Promise<void> {
             <LanguageSwitch />
           </section>
           <ReadingSettings />
+          <TabSettings />
           <FontSettings />
           <ThemePicker @select="chooseTheme" />
         </TabPanel>

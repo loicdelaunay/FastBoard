@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { graphMenuItem } from '@/composables/useGraphView';
+import { useTabTitle } from '@/utils/tabTitle';
 import ReactionBar from '@/components/common/ReactionBar.vue';
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -82,6 +83,8 @@ const fileId = computed(() => active.value.nodeId);
 /** Notes, images et modèles : tout ce qu'un onglet peut montrer. */
 const allNodes = computed(() => [...store.nodes, ...store.templates]);
 const selected = computed(() => allNodes.value.find((node) => node.id === fileId.value) ?? null);
+// L'onglet du navigateur prend le nom de la note (ou de l'image, de la pièce jointe) ouverte, sinon celui de l'espace.
+useTabTitle(() => (selected.value ? { label: tabTitle(selected.value.id), kind: 'docs' } : store.space ? { label: store.space.name, kind: 'docs' } : null));
 /** Note ou modèle : un texte qui s'écrit. */
 const isText = (node: DocNodeDTO | null | undefined): boolean => node?.kind === 'markdown' || node?.kind === 'template';
 const isTemplate = computed(() => selected.value?.kind === 'template');

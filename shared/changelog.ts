@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.67.0';
+export const APP_VERSION = '2.68.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,14 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.68.0',
+    date: '2026-12-13',
+    changes: [
+      { category: 'Amélioration', text: "L’onglet du navigateur porte le nom de ce qu’on regarde : ticket, note, tableau blanc, procédure de test, campagne ou espace, puis le nom de l’application, pour retrouver vite le bon onglet." },
+      { category: 'Nouveauté', text: "Apparence : option « Rond de couleur selon le type d’élément », par compte : un rond bleu (projets et tickets), vert (documentation), orange (tableaux blancs) ou violet (tests) devant le nom de l’onglet et sur son icône." },
+    ],
+  },
   {
     version: '2.67.0',
     date: '2026-12-13',

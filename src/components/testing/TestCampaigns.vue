@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { useTabTitle } from '@/utils/tabTitle';
 import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
 import Menu from 'primevue/menu';
@@ -31,6 +32,7 @@ const confirm = useConfirm();
 const campaigns = ref<TestCampaignDTO[]>([]);
 const loaded = ref(false);
 const detail = ref<{ campaign: TestCampaignDTO; runs: TestRunDTO[] } | null>(null);
+useTabTitle(() => (detail.value ? { label: detail.value.campaign.name, kind: 'tests' } : null));
 const writable = computed(() => store.canEdit && !connection.offline);
 const userOf = (id: number | null) => props.users.find((user) => user.id === id);
 const testers = computed(() => props.users.filter((user) => user.isActive && store.memberIds.has(user.id)));

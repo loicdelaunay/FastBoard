@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, shallowRef, watch } from 'vue';
+import { useTabTitle } from '@/utils/tabTitle';
 import { useRoute, useRouter } from 'vue-router';
 import Button from 'primevue/button';
 import IconField from 'primevue/iconfield';
@@ -41,6 +42,7 @@ const auth = useAuthStore();
 
 const snapshotId = computed(() => Number(route.params.snapshotId));
 const snapshot = ref<SpaceSnapshotDTO | null>(null);
+useTabTitle(() => (snapshot.value ? { label: `${snapshot.value.spaceName} · ${snapshot.value.name}`, kind: snapshot.value.kind === 'project' ? 'projects' : snapshot.value.kind } : null));
 const content = shallowRef<SnapshotContent | null>(null);
 const failure = ref<string | null>(null);
 const users = ref<UserSummaryDTO[]>([]);

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { endBoardDrag, startBoardDrag } from '@/composables/useBoardDrag';
+import { useTabTitle } from '@/utils/tabTitle';
 import { graphMenuItem } from '@/composables/useGraphView';
 import ReactionBar from '@/components/common/ReactionBar.vue';
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
@@ -53,6 +54,7 @@ const boardId = computed(() => {
   return Number.isInteger(value) && value > 0 ? value : null;
 });
 const board = computed(() => store.nodes.find((node) => node.id === boardId.value && (node.kind === 'board' || node.kind === 'template')) ?? null);
+useTabTitle(() => (board.value ? { label: boardTitle(board.value.path), kind: 'boards' } : store.space ? { label: store.space.name, kind: 'boards' } : null));
 /** Éléments cités (`?elements=a,b`) : le tableau s'ouvre sur eux. */
 const focus = computed(() => citedElementsFromQuery(route.query.elements));
 /** Modèles de l'espace, à part de l'arbre des tableaux. */

@@ -56,7 +56,7 @@ function edit(theme: CustomThemeDef): void {
 }
 
 function appearance(themes: CustomThemeDef[]): AppearanceDTO {
-  return { ...(auth.user?.appearance ?? { fonts: { ...DEFAULT_FONTS }, reading: 'screen', spellcheck: true }), customThemes: themes };
+  return { ...(auth.user?.appearance ?? { fonts: { ...DEFAULT_FONTS }, reading: 'screen', spellcheck: true, tabDot: false }), customThemes: themes };
 }
 
 async function save(theme: CustomThemeDef): Promise<void> {

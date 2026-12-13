@@ -12,16 +12,10 @@ export const useAppStore = defineStore('app', () => {
   const logoUrl = computed(() => (info.value.logoVersion ? `/api/app/logo?v=${info.value.logoVersion}` : '/favicon.svg'));
 
   /**
-   * Applique le nom à l'onglet du navigateur et le logo à son icône ; aussi le nom et l'icône que prend l'application
-   * installée sur iPhone et iPad (lus au moment de l'ajouter à l'écran d'accueil).
+   * Le nom et l'icône que prend l'application installée sur iPhone et iPad (lus au moment de l'ajouter à l'écran
+   * d'accueil). Le titre et l'icône de l'onglet suivent `name` et `logoUrl` (`startTabTitle`, `utils/tabTitle.ts`).
    */
   function applyToDocument(): void {
-    document.title = info.value.name;
-    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-    if (icon) {
-      icon.href = logoUrl.value;
-      icon.type = info.value.logoVersion ? 'image/png' : 'image/svg+xml';
-    }
     const apple = document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]');
     if (apple) apple.href = info.value.iconsVersion ? `/api/app/icons/apple-touch-icon.png?v=${info.value.iconsVersion}` : '/icons/apple-touch-icon.png';
     for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"], meta[name="application-name"]')) meta.content = info.value.name;

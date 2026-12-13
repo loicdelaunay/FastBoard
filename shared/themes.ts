@@ -150,6 +150,8 @@ export interface AppearanceDTO {
   reading: ReadingWidth;
   /** Correcteur orthographique du navigateur dans les zones d'écriture (notes, tickets, commentaires…) ; activé par défaut. */
   spellcheck: boolean;
+  /** Onglet du navigateur : un rond de la couleur du module (projet, documentation, tableau, test) devant le nom ; coupé par défaut. */
+  tabDot: boolean;
 }
 
 export const APPEARANCE_LIMITS = { themes: 20, labelMax: 40, fontMax: 200, sizeMin: 12, sizeMax: 20, docSizeMin: 12, docSizeMax: 26 };
@@ -237,6 +239,7 @@ export function normalizeAppearance(raw: unknown): AppearanceDTO {
     fonts: { body: fontOf(fontsSource, 'body'), heading: fontOf(fontsSource, 'heading'), mono: fontOf(fontsSource, 'mono'), size, doc: fontOf(fontsSource, 'doc'), docSize },
     reading,
     spellcheck: source.spellcheck !== false,
+    tabDot: source.tabDot === true,
   };
 }
 

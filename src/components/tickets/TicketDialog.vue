@@ -14,6 +14,7 @@ import { useAuthStore } from '@/stores/auth';
 import { useProjectStore } from '@/stores/project';
 import { notify } from '@/utils/notify';
 import { ticketKey } from '@/utils/tickets';
+import { useTabTitle } from '@/utils/tabTitle';
 import AiButton from '@/components/ai/AiButton.vue';
 import TicketCreateDialog from './TicketCreateDialog.vue';
 import TicketDetail from './TicketDetail.vue';
@@ -33,6 +34,8 @@ const aiAvailable = computed(() => app.info.ai && auth.can('ai.use'));
 const canDelete = computed(() => project.can('ticket.delete') && !project.archived);
 
 const ticket = computed(() => (openTicketId.value !== null ? project.ticketsById.get(openTicketId.value) : undefined));
+// L'onglet du navigateur prend le nom du ticket ouvert.
+useTabTitle(() => (ticket.value ? { label: `${ticketKey(project.project, ticket.value)} ${ticket.value.title}`, kind: 'projects' } : null));
 const visible = computed(() => openTicketId.value !== null);
 // « Mon tableau » : le ticket ouvert prend les listes, les réglages et les droits de son projet.
 watch(() => ticket.value?.projectId ?? null, (id) => project.setContext('dialog', id), { immediate: true });
