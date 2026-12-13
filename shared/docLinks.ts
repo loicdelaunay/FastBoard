@@ -139,6 +139,8 @@ export interface DocLinkTargets {
   tickets: number[];
   /** Absent des notes indexées avant la 2.4. */
   boards?: number[];
+  /** Procédures de test mentionnées (`@[Nom](test:9)`) ; absent des notes indexées avant la 2.67. */
+  tests?: number[];
 }
 
 /** Liens et mentions d'une note, hors du code ; les images n'en sont pas. */
@@ -153,7 +155,7 @@ export function extractDocLinks(text: string): DocLinkTargets {
   }
   // Un tableau blanc peut porter son affichage après son numéro : `board:7#image`.
   const mentioned = (kind: string): number[] => [...new Set([...plain.matchAll(new RegExp(`@\\[[^\\]\\n]{1,80}\\]\\(${kind}:(\\d+)(?:#[A-Za-z0-9:,_-]{1,400})?\\)`, 'g'))].map((match) => Number(match[1])))];
-  return { paths: [...paths], docs: mentioned('doc'), tickets: mentioned('ticket'), boards: mentioned('board') };
+  return { paths: [...paths], docs: mentioned('doc'), tickets: mentioned('ticket'), boards: mentioned('board'), tests: mentioned('test') };
 }
 
 /**

@@ -7,6 +7,7 @@ import { useDocLinks } from '@/composables/useDocLinks';
 import { t } from '@/i18n';
 import { linkedBoardRoute, linkedLinesHint, linkedNoteRoute } from '@/utils/citations';
 import { ticketRoute, vOpenRoute } from '@/utils/openRoute';
+import TestLinkEntries from '@/components/testing/TestLinkEntries.vue';
 
 /**
  * Rétroliens d'un tableau blanc (notes et tickets qui le mentionnent, tableaux qui le montrent dans un Fast Element)
@@ -27,7 +28,7 @@ const groups = computed(() => [
   { key: 'back', label: t('Rétroliens'), ...(props.links?.backlinks ?? NONE), empty: t('Rien ne cite ce tableau.') },
   { key: 'out', label: t('Liens du tableau'), ...(props.links?.outgoing ?? NONE), empty: t('Ce tableau ne montre aucun Fast Element.') },
 ]);
-const count = (group: BoardLinksDTO['backlinks']): number => group.notes.length + group.tickets.length + group.boards.length;
+const count = (group: BoardLinksDTO['backlinks']): number => group.notes.length + group.tickets.length + group.boards.length + (group.tests?.length ?? 0);
 
 const open = (to: ReturnType<typeof linkedNoteRoute>): void => void router.push(to);
 </script>
@@ -56,6 +57,7 @@ const open = (to: ReturnType<typeof linkedNoteRoute>): void => void router.push(
           <i class="pi pi-objects-column"></i>
           <span class="names"><strong class="truncate">{{ board.title }}</strong><small class="muted truncate">{{ board.spaceName }} · {{ board.path }}</small></span>
         </button>
+        <TestLinkEntries :tests="group.tests ?? []" />
       </section>
     </div>
   </aside>

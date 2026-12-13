@@ -1,6 +1,7 @@
 /** Documentation : espaces collaboratifs de fichiers Markdown, rangés en dossiers sur le serveur (façon coffre Obsidian). */
 
 import type { BoardSearchHitDTO } from './boards.ts';
+import type { TestLinkDTO } from './testing.ts';
 
 export const DOC_ROLES = ['reader', 'editor', 'owner'] as const;
 export type DocRole = (typeof DOC_ROLES)[number];
@@ -219,9 +220,9 @@ export interface DocLinkTicketDTO {
 /** Ce qu'une note cite, et ce qui la cite. */
 export interface DocLinksDTO {
   /** `boards` : tableaux blancs mentionnés. */
-  outgoing: { notes: DocLinkNoteDTO[]; tickets: DocLinkTicketDTO[]; boards: BoardSearchHitDTO[]; broken: string[] };
-  /** `boards` : tableaux blancs qui montrent la note dans un Fast Element. */
-  backlinks: { notes: DocLinkNoteDTO[]; tickets: DocLinkTicketDTO[]; boards: BoardSearchHitDTO[] };
+  outgoing: { notes: DocLinkNoteDTO[]; tickets: DocLinkTicketDTO[]; boards: BoardSearchHitDTO[]; broken: string[]; tests?: TestLinkDTO[] };
+  /** `boards` : tableaux blancs qui montrent la note dans un Fast Element ; `tests` : procédures qui la citent. */
+  backlinks: { notes: DocLinkNoteDTO[]; tickets: DocLinkTicketDTO[]; boards: BoardSearchHitDTO[]; tests?: TestLinkDTO[] };
 }
 
 /**

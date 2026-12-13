@@ -5,6 +5,7 @@ import { boardsCiting, visibleBoards } from '../boards/links.ts';
 import type { AppContext } from '../context.ts';
 import type { AuthUser } from '../services/access.ts';
 import { visibleProjects } from '../services/search.ts';
+import { testsCiting, visibleTests } from '../testing/links.ts';
 import { listNodes, listSpaces, readText, type NodeRow } from './store.ts';
 
 /**
@@ -81,7 +82,7 @@ export function noteLinks(ctx: AppContext, user: AuthUser, node: NodeRow): DocLi
   );
 
   return {
-    outgoing: { notes: [...notes.values()], tickets, boards: visibleBoards(ctx, user, found.boards ?? []), broken },
+    outgoing: { notes: [...notes.values()], tickets, boards: visibleBoards(ctx, user, found.boards ?? []), broken, tests: visibleTests(ctx, user, found.tests ?? []) },
     backlinks: {
       // Avec les lignes où chacune cite la note, pour l'ouvrir à cet endroit.
       notes: citing.slice(0, LIST_MAX).map((row) => ({
@@ -91,6 +92,7 @@ export function noteLinks(ctx: AppContext, user: AuthUser, node: NodeRow): DocLi
       tickets: citingTickets.map(toTicket),
       // Les tableaux qui montrent la note dans un Fast Element.
       boards: boardsCiting(ctx, user, 'note', node.id),
+      tests: testsCiting(ctx, user, 'docs', node.id),
     },
   };
 }

@@ -30,10 +30,12 @@ import {
   type TestStepPatch,
 } from '@shared/testing';
 import type { UserSummaryDTO } from '@shared/types';
+import type { BoardLinksDTO } from '@shared/boards';
 import { api } from '@/api';
 import ReactionBar from '@/components/common/ReactionBar.vue';
 import UserAvatarGroup from '@/components/common/UserAvatarGroup.vue';
 import { useProcedure } from '@/composables/useProcedure';
+import { graphMenuItem } from '@/composables/useGraphView';
 import { t } from '@/i18n';
 import { connection } from '@/offline/connection';
 import { useAuthStore } from '@/stores/auth';
@@ -42,6 +44,7 @@ import { copyText } from '@/utils/docRender';
 import { formatRelative } from '@/utils/format';
 import { notify, notifyError } from '@/utils/notify';
 import TestCommentsPanel from './TestCommentsPanel.vue';
+import TestLinksPanel from './TestLinksPanel.vue';
 import TestItemCard from './TestItemCard.vue';
 import TestNoteCard from './TestNoteCard.vue';
 import TestRequirements from './TestRequirements.vue';
@@ -288,7 +291,35 @@ const targetLabels = computed(() => {
 function showComments(target: string | null): void {
   commentTarget.value = target;
   commentsOpen.value = true;
+  linksOpen.value = false;
 }
+
+// --- Liens et rétroliens ---
+const linksOpen = ref(false);
+const links = ref<BoardLinksDTO | null>(null);
+async function loadLinks(): Promise<void> {
+  const id = props.nodeId;
+  links.value = null;
+  try {
+    const result = await api.testLinks(id);
+    if (id === props.nodeId) links.value = result;
+  } catch {
+    if (id === props.nodeId) links.value = { backlinks: { notes: [], tickets: [], boards: [], tests: [] }, outgoing: { notes: [], tickets: [], boards: [], tests: [] } };
+  }
+}
+function toggleLinks(): void {
+  linksOpen.value = !linksOpen.value;
+  if (linksOpen.value) {
+    commentsOpen.value = false;
+    void loadLinks();
+  }
+}
+watch(
+  () => props.nodeId,
+  () => {
+    if (linksOpen.value) void loadLinks();
+  },
+);
 function reveal(target: string): void {
   const element = document.getElementById(`item-${target}`) ?? document.getElementById(`chapter-${target}`);
   element?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -357,6 +388,7 @@ const templateMenu = ref<InstanceType<typeof Menu> | null>(null);
 const moreItems = computed<MenuItem[]>(() => [
   { label: t('Copier le lien'), icon: 'pi pi-link', command: copyLink },
   { label: t('Historique des versions'), icon: 'pi pi-history', command: () => emit('history') },
+  ...(isTemplate.value ? [] : [graphMenuItem('test', props.nodeId, title.value)]),
   { label: t('Exporter (.zip)'), icon: 'pi pi-download', disabled: connection.offline, command: () => downloadTestExport('procedure', props.nodeId) },
   ...(store.canEdit
     ? [
@@ -422,6 +454,7 @@ const shownSteps = (chapter: TestChapter): TestStep[] => chapter.steps.filter((s
             <span v-if="node.lastRun" v-tooltip.bottom="$t('Dernier passage {when}', { when: formatRelative(node.lastRun.at) })" class="pill run" :style="{ '--pill': TEST_RUN_META[node.lastRun.status].color }"><i :class="TEST_RUN_META[node.lastRun.status].icon"></i> {{ $t(TEST_RUN_META[node.lastRun.status].label) }}</span>
             <span class="grow"></span>
             <ReactionBar v-if="!isTemplate" kind="test" :target-id="nodeId" :users="users" compact />
+            <Button v-if="!isTemplate" v-tooltip.bottom="$t('Liens et rétroliens')" icon="pi pi-link" text size="small" :severity="linksOpen ? undefined : 'secondary'" :aria-label="$t('Liens et rétroliens')" data-test="procedure-links" @click="toggleLinks" />
             <Button v-tooltip.bottom="$t('Commentaires')" :label="openComments.length ? String(openComments.length) : undefined" icon="pi pi-comments" text size="small" severity="secondary" :aria-label="$t('Commentaires')" @click="commentsOpen ? (commentsOpen = false) : showComments(null)" />
             <Button v-if="!isTemplate && store.canEdit" :label="$t('Passer le test')" icon="pi pi-play" size="small" :disabled="connection.offline || !items.length" data-test="procedure-run" @click="startRun" />
             <Button v-tooltip.bottom="$t('Plus d’actions')" icon="pi pi-ellipsis-v" text rounded size="small" severity="secondary" :aria-label="$t('Plus d’actions')" aria-haspopup="true" @click="moreMenu?.toggle($event)" />
@@ -597,6 +630,7 @@ const shownSteps = (chapter: TestChapter): TestStep[] => chapter.steps.filter((s
       @close="commentsOpen = false"
       @reveal="reveal"
     />
+    <TestLinksPanel v-if="linksOpen && doc" :links="links" @close="linksOpen = false" />
   </div>
 </template>
 

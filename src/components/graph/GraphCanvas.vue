@@ -33,8 +33,8 @@ const canvas = ref<HTMLCanvasElement | null>(null);
 const hovered = shallowRef<SimNode | null>(null);
 const tip = ref<{ x: number; y: number; node: GraphNodeDTO } | null>(null);
 
-const KIND_COLOR: Record<GraphNodeKind, string> = { doc: '', ticket: '#f59e0b', board: '#14b8a6' };
-const DASH: Record<GraphEdgeKind, number[]> = { link: [], mention: [], embed: [5, 3], dependency: [], parent: [2, 2.5] };
+const KIND_COLOR: Record<GraphNodeKind, string> = { doc: '', ticket: '#f59e0b', board: '#14b8a6', test: '#8b5cf6' };
+const DASH: Record<GraphEdgeKind, number[]> = { link: [], mention: [], embed: [5, 3], dependency: [], parent: [2, 2.5], covers: [7, 3] };
 
 let simulation: Simulation<SimNode, SimLink> | null = null;
 let simNodes: SimNode[] = [];

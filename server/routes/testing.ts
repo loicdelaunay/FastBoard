@@ -57,6 +57,7 @@ import {
   updateCampaign,
   updateRun,
 } from '../testing/campaigns.ts';
+import { testLinks } from '../testing/links.ts';
 import { createTestComment, deleteTestComment, editTestComment, listTestComments, resolveTestComment, testCommentNode } from '../testing/comments.ts';
 import {
   applyProcedureOps,
@@ -359,6 +360,13 @@ export function testingRouter(ctx: AppContext): Router {
 
   router.put('/tests/comments/:id/reactions', (req, res) => {
     res.json({ reactions: toggleReaction(ctx, actorOf(req, res), currentUser(res), 'testComment', idParam(req.params.id), parse(reactionSchema, req.body).emoji) });
+  });
+
+  /** Ce qui cite la procédure (notes, tickets, tableaux, procédures) et ce qu'elle cite (mentions, exigences). */
+  router.get('/tests/nodes/:id/links', (req, res) => {
+    const user = currentUser(res);
+    const { node } = requireProcedure(ctx, user, idParam(req.params.id));
+    res.json(testLinks(ctx, user, node));
   });
 
   router.get('/tests/nodes/:id/reactions', (req, res) => {

@@ -1,9 +1,12 @@
 import { boardTitle } from '../../shared/boards.ts';
+import { testTitle } from '../../shared/testing.ts';
 import type { TicketStatus } from '../../shared/constants.ts';
 import { resolveDocLink, type DocLinkTargets } from '../../shared/docLinks.ts';
 import { docTitle, type DocNodeDTO } from '../../shared/docs.ts';
 import { GRAPH_LIMITS, graphNodeId, type GraphDTO, type GraphEdgeDTO, type GraphEdgeKind, type GraphNodeDTO, type GraphNodeKind, type GraphScope } from '../../shared/graph.ts';
 import { boardsEnabled, listBoardSpaces, requireBoard, requireBoardSpace } from '../boards/store.ts';
+import type { TestProcedureStatus } from '../../shared/testing.ts';
+import { listTestSpaces, requireProcedure, requireTestSpace, testsEnabled } from '../testing/store.ts';
 import type { AppContext } from '../context.ts';
 import { docsEnabled, listNodes, listSpaces, requireNode, requireSpace } from '../docs/store.ts';
 import { notFound } from '../http/errors.ts';
@@ -12,14 +15,15 @@ import { visibleProjects } from './search.ts';
 import { requireTicket } from './tickets.ts';
 
 /**
- * Vue en graphe : tout ce que la personne voit (notes, tickets, tableaux blancs) et leurs liens, puis la partie demandée.
- * Les liens viennent des mêmes sources que les rétroliens : liens et mentions des notes (index `links`), mentions des
- * descriptions et commentaires des tickets, Fast Elements des tableaux, dépendances et sous-tickets.
+ * Vue en graphe : tout ce que la personne voit (notes, tickets, tableaux blancs, procédures de test) et leurs liens, puis
+ * la partie demandée. Les liens viennent des mêmes sources que les rétroliens : liens et mentions des notes et des
+ * procédures (index `links`), mentions des descriptions et commentaires des tickets, Fast Elements des tableaux,
+ * dépendances et sous-tickets, exigences couvertes par les procédures.
  */
 
-/** Mentions d'un texte : `@[libellé](ticket:12)`, `(doc:5#L3-4)`, `(board:7#image)`. */
-const MENTION = /@\[[^\]\n]{1,80}\]\((ticket|doc|board):(\d+)(?:#[^)\s]*)?\)/g;
-const HAS_MENTION = (column: string): string => `(instr(${column}, '](ticket:') > 0 OR instr(${column}, '](doc:') > 0 OR instr(${column}, '](board:') > 0)`;
+/** Mentions d'un texte : `@[libellé](ticket:12)`, `(doc:5#L3-4)`, `(board:7#image)`, `(test:3#i:…)`. */
+const MENTION = /@\[[^\]\n]{1,80}\]\((ticket|doc|board|test):(\d+)(?:#[^)\s]*)?\)/g;
+const HAS_MENTION = (column: string): string => `(instr(${column}, '](ticket:') > 0 OR instr(${column}, '](doc:') > 0 OR instr(${column}, '](board:') > 0 OR instr(${column}, '](test:') > 0)`;
 const FAST_KINDS: Record<string, GraphNodeKind | undefined> = { note: 'doc', ticket: 'ticket', board: 'board' };
 
 const inList = (ids: Iterable<number>): string => [...ids].join(',') || 'NULL';
@@ -95,6 +99,30 @@ function universe(ctx: AppContext, user: AuthUser): Universe {
       for (const doc of targets.docs ?? []) link(from, graphNodeId('doc', doc), 'mention');
       for (const ticket of targets.tickets ?? []) link(from, graphNodeId('ticket', ticket), 'mention');
       for (const board of targets.boards ?? []) link(from, graphNodeId('board', board), 'mention');
+      for (const test of targets.tests ?? []) link(from, graphNodeId('test', test), 'mention');
+    }
+  }
+
+  // Procédures de test des espaces visibles : leurs mentions et les exigences (tickets) qu'elles couvrent.
+  const testSpaces = testsEnabled(db) ? new Map(listTestSpaces(ctx, user).map((space) => [space.id, space.name])) : new Map<number, string>();
+  if (testSpaces.size) {
+    const procedures = db.all<{ id: number; space_id: number; path: string; status: TestProcedureStatus; links: string | null }>(
+      `SELECT id, space_id, path, status, links FROM test_nodes WHERE kind = 'procedure' AND deleted_at IS NULL AND space_id IN (${inList(testSpaces.keys())})`,
+    );
+    for (const row of procedures) {
+      const id = graphNodeId('test', row.id);
+      nodes.set(id, { id, kind: 'test', refId: row.id, title: testTitle(row.path), group: testSpaces.get(row.space_id) ?? '', groupId: `testSpace:${row.space_id}`, testStatus: row.status, inScope: true });
+      let targets: { docs?: number[]; tickets?: number[]; boards?: number[]; tests?: number[]; requirements?: number[] };
+      try {
+        targets = JSON.parse(row.links ?? '{}') as typeof targets;
+      } catch {
+        continue;
+      }
+      for (const doc of targets.docs ?? []) link(id, graphNodeId('doc', doc), 'mention');
+      for (const ticket of targets.tickets ?? []) link(id, graphNodeId('ticket', ticket), 'mention');
+      for (const board of targets.boards ?? []) link(id, graphNodeId('board', board), 'mention');
+      for (const test of targets.tests ?? []) link(id, graphNodeId('test', test), 'mention');
+      for (const ticket of targets.requirements ?? []) link(id, graphNodeId('ticket', ticket), 'covers');
     }
   }
 
@@ -147,6 +175,10 @@ function target(ctx: AppContext, user: AuthUser, scope: GraphScope, id: number):
       if (node.kind !== 'board') throw notFound('Tableau introuvable.');
       return { title: boardTitle(node.path), root: graphNodeId('board', id), group: null };
     }
+    case 'test': {
+      const { node } = requireProcedure(ctx, user, id);
+      return { title: testTitle(node.path), root: graphNodeId('test', id), group: null };
+    }
     case 'docSpace': {
       requireSpace(ctx, user, id, 'reader');
       return { title: listSpaces(ctx, user).find((space) => space.id === id)?.name ?? '', root: null, group: `docSpace:${id}` };
@@ -154,6 +186,10 @@ function target(ctx: AppContext, user: AuthUser, scope: GraphScope, id: number):
     case 'boardSpace': {
       requireBoardSpace(ctx, user, id, 'reader');
       return { title: listBoardSpaces(ctx, user).find((space) => space.id === id)?.name ?? '', root: null, group: `boardSpace:${id}` };
+    }
+    case 'testSpace': {
+      requireTestSpace(ctx, user, id, 'reader');
+      return { title: listTestSpaces(ctx, user).find((space) => space.id === id)?.name ?? '', root: null, group: `testSpace:${id}` };
     }
     case 'project': {
       const { project } = requireProject(ctx, user, id);

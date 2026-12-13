@@ -8,6 +8,7 @@ import SelectButton from 'primevue/selectbutton';
 import type { GraphDTO, GraphNodeDTO, GraphNodeKind, GraphScope } from '@shared/graph';
 import { api } from '@/api';
 import { graphView } from '@/composables/useGraphView';
+import { useAppStore } from '@/stores/app';
 import { t } from '@/i18n';
 import { errorMessage } from '@/api/http';
 import GraphCanvas from './GraphCanvas.vue';
@@ -17,11 +18,12 @@ import GraphCanvas from './GraphCanvas.vue';
  * d'Obsidian (types d'éléments, orphelins, voisins hors de l'espace, noms) et une recherche qui fait ressortir les points.
  */
 const router = useRouter();
+const app = useAppStore();
 const graph = ref<GraphDTO | null>(null);
 const loading = ref(false);
 const failure = ref('');
 const depth = ref(1);
-const kinds = ref<Record<GraphNodeKind, boolean>>({ doc: true, ticket: true, board: true });
+const kinds = ref<Record<GraphNodeKind, boolean>>({ doc: true, ticket: true, board: true, test: true });
 const orphans = ref(true);
 const outside = ref(true);
 const labels = ref(true);
@@ -30,7 +32,7 @@ const canvas = ref<InstanceType<typeof GraphCanvas> | null>(null);
 /** Graphes recentrés d'un clic droit : « Retour » revient au précédent. */
 const trail = ref<Array<{ scope: GraphScope; id: number; title: string }>>([]);
 
-const local = computed(() => graphView.scope === 'doc' || graphView.scope === 'ticket' || graphView.scope === 'board');
+const local = computed(() => graphView.scope === 'doc' || graphView.scope === 'ticket' || graphView.scope === 'board' || graphView.scope === 'test');
 const depthOptions = [1, 2, 3].map((value) => ({ value, label: String(value) }));
 
 let request = 0;
@@ -82,7 +84,7 @@ const shown = computed(() => {
 });
 
 const counts = computed(() => {
-  const all: Record<GraphNodeKind, number> = { doc: 0, ticket: 0, board: 0 };
+  const all: Record<GraphNodeKind, number> = { doc: 0, ticket: 0, board: 0, test: 0 };
   for (const node of graph.value?.nodes ?? []) all[node.kind] += 1;
   return all;
 });
@@ -102,6 +104,7 @@ const header = computed(() => {
 function routeOf(node: GraphNodeDTO): RouteLocationRaw {
   if (node.kind === 'doc') return { name: 'doc-file', params: { nodeId: node.refId } };
   if (node.kind === 'board') return { name: 'board-file', params: { boardId: node.refId } };
+  if (node.kind === 'test') return { name: 'test-file', params: { nodeId: node.refId } };
   return { name: 'project', params: { projectId: Number(node.groupId.split(':')[1]) }, query: { ticket: String(node.refId) } };
 }
 
@@ -125,7 +128,9 @@ function back(): void {
   if (previous) Object.assign(graphView, previous);
 }
 
-const kindLabels = computed<Record<GraphNodeKind, string>>(() => ({ doc: t('Notes'), ticket: t('Tickets'), board: t('Tableaux blancs') }));
+/** Les procédures de test n'apparaissent que si le module est actif. */
+const shownKinds = computed<GraphNodeKind[]>(() => (app.info.tests ? ['doc', 'ticket', 'board', 'test'] : ['doc', 'ticket', 'board']));
+const kindLabels = computed<Record<GraphNodeKind, string>>(() => ({ doc: t('Notes'), ticket: t('Tickets'), board: t('Tableaux blancs'), test: t('Procédures de test') }));
 </script>
 
 <template>
@@ -146,7 +151,7 @@ const kindLabels = computed<Record<GraphNodeKind, string>>(() => ({ doc: t('Note
         <SelectButton v-model="depth" :options="depthOptions" option-label="label" option-value="value" :allow-empty="false" size="small" :aria-label="$t('Profondeur')" />
       </div>
       <div class="chips" role="group" :aria-label="$t('Filtres')">
-        <button v-for="kind in (['doc', 'ticket', 'board'] as const)" :key="kind" type="button" class="chip" :class="[kind, { on: kinds[kind] }]" :aria-pressed="kinds[kind]" @click="kinds[kind] = !kinds[kind]">
+        <button v-for="kind in shownKinds" :key="kind" type="button" class="chip" :class="[kind, { on: kinds[kind] }]" :aria-pressed="kinds[kind]" @click="kinds[kind] = !kinds[kind]">
           <span class="dot"></span>{{ kindLabels[kind] }} <span class="count">{{ counts[kind] }}</span>
         </button>
         <button type="button" class="chip plain" :class="{ on: orphans }" :aria-pressed="orphans" @click="orphans = !orphans">{{ $t('Orphelins') }}</button>
@@ -192,10 +197,12 @@ const kindLabels = computed<Record<GraphNodeKind, string>>(() => ({ doc: t('Note
         <span><span class="dot doc"></span>{{ $t('Note') }}</span>
         <span><span class="dot ticket"></span>{{ $t('Ticket') }}</span>
         <span><span class="dot board"></span>{{ $t('Tableau blanc') }}</span>
+        <span v-if="app.info.tests"><span class="dot test"></span>{{ $t('Procédure de test') }}</span>
         <span><span class="line"></span>{{ $t('Lien ou mention') }}</span>
         <span><span class="line dashed"></span>{{ $t('Fast Element') }}</span>
         <span><span class="line dotted"></span>{{ $t('Sous-ticket') }}</span>
         <span><span class="line danger"></span>{{ $t('Dépendance') }}</span>
+        <span v-if="app.info.tests"><span class="line covers"></span>{{ $t('Exigence couverte') }}</span>
       </span>
       <span class="muted small">
         {{ $t('{n} élément|{n} éléments', { n: shown.nodes.length }) }} · {{ $t('{n} lien|{n} liens', { n: shown.edges.length }) }}
@@ -351,6 +358,10 @@ const kindLabels = computed<Record<GraphNodeKind, string>>(() => ({ doc: t('Note
 .chip.board .dot {
   background: #14b8a6;
 }
+.dot.test,
+.chip.test .dot {
+  background: #8b5cf6;
+}
 .line {
   display: inline-block;
   width: 1.2rem;
@@ -364,6 +375,9 @@ const kindLabels = computed<Record<GraphNodeKind, string>>(() => ({ doc: t('Note
 }
 .line.danger {
   border-top-color: #ef4444;
+}
+.line.covers {
+  border-top: 1.5px dashed #8b5cf6;
 }
 </style>
 

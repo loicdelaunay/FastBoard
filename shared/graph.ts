@@ -1,37 +1,42 @@
 /**
- * Vue en graphe, comme celle d'Obsidian : les notes, tickets et tableaux blancs sont des points, leurs liens des traits.
- * Le graphe d'un espace (documentation, tableaux blancs, projet) montre tout ce qu'il contient et ce que cela cite
+ * Vue en graphe, comme celle d'Obsidian : les notes, tickets, tableaux blancs et procédures de test sont des points, leurs
+ * liens des traits.
+ * Le graphe d'un espace (documentation, tableaux blancs, tests, projet) montre tout ce qu'il contient et ce que cela cite
  * ailleurs ; le graphe local d'un élément montre ses voisins, jusqu'à trois pas. Toujours limité à ce que la personne
  * peut voir.
  */
 
 import type { TicketStatus } from './constants.ts';
+import type { TestProcedureStatus } from './testing.ts';
 
 /** Un élément (graphe local) ou un espace (graphe de l'espace). */
-export const GRAPH_SCOPES = ['doc', 'ticket', 'board', 'docSpace', 'boardSpace', 'project'] as const;
+export const GRAPH_SCOPES = ['doc', 'ticket', 'board', 'test', 'docSpace', 'boardSpace', 'testSpace', 'project'] as const;
 export type GraphScope = (typeof GRAPH_SCOPES)[number];
 
-export type GraphNodeKind = 'doc' | 'ticket' | 'board';
+export type GraphNodeKind = 'doc' | 'ticket' | 'board' | 'test';
 
 /**
  * Nature d'un lien : `link` lien Markdown ou `[[wiki]]` entre notes, `mention` mention `@`, `embed` Fast Element d'un
- * tableau, `dependency` dépendance entre tickets, `parent` sous-ticket vers son parent.
+ * tableau, `dependency` dépendance entre tickets, `parent` sous-ticket vers son parent, `covers` procédure de test vers
+ * le ticket (exigence) qu'elle couvre.
  */
-export type GraphEdgeKind = 'link' | 'mention' | 'embed' | 'dependency' | 'parent';
+export type GraphEdgeKind = 'link' | 'mention' | 'embed' | 'dependency' | 'parent' | 'covers';
 
 export interface GraphNodeDTO {
-  /** `doc:12`, `ticket:4`, `board:7`. */
+  /** `doc:12`, `ticket:4`, `board:7`, `test:3`. */
   id: string;
   kind: GraphNodeKind;
   refId: number;
   title: string;
   /** Espace ou projet de l'élément. */
   group: string;
-  /** `docSpace:3`, `boardSpace:2`, `project:1`. */
+  /** `docSpace:3`, `boardSpace:2`, `testSpace:5`, `project:1`. */
   groupId: string;
   /** Clé lisible d'un ticket (`APP-12`). */
   key?: string;
   status?: TicketStatus;
+  /** État de rédaction d'une procédure de test. */
+  testStatus?: TestProcedureStatus;
   /** Faux pour un voisin hors de l'espace demandé. */
   inScope: boolean;
 }

@@ -7,6 +7,7 @@ import { docsEnabled, listSpaces, readText } from '../docs/store.ts';
 import type { AuthUser } from '../services/access.ts';
 import { visibleProjects } from '../services/search.ts';
 import { boardsEnabled, listBoardSpaces, readBoardElements, type BoardNodeRow } from './store.ts';
+import { testsCiting } from '../testing/links.ts';
 
 /**
  * Liens d'un tableau blanc : ce qui le cite (notes et tickets par une mention `@[…](board:7)`, autres tableaux par un
@@ -130,6 +131,7 @@ export function boardLinks(ctx: AppContext, user: AuthUser, node: BoardNodeRow):
       notes: citingNotes.map((row) => ({ ...toNote(row), lines: citingLines(ctx, row, (links) => Boolean(links.boards?.includes(node.id))) })),
       tickets: citingTickets.map(toTicket),
       boards: boardsCiting(ctx, user, 'board', node.id, node.id),
+      tests: testsCiting(ctx, user, 'boards', node.id),
     },
     outgoing: { notes, tickets, boards: visibleBoards(ctx, user, ids('board').filter((id) => id !== node.id)) },
   };

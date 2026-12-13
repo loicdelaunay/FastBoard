@@ -9,6 +9,8 @@ import { useDocLinks } from '@/composables/useDocLinks';
 import { linkedBoardRoute, linkedLinesHint, linkedNoteRoute } from '@/utils/citations';
 import { ticketRoute, vOpenRoute } from '@/utils/openRoute';
 import { useProjectStore } from '@/stores/project';
+import TestLinkEntries from '@/components/testing/TestLinkEntries.vue';
+import { TEST_RUN_META } from '@shared/testing';
 
 /**
  * Liens d'un ticket, en bas à droite de sa fenêtre comme dans la documentation : ses rétroliens (notes et tickets qui
@@ -29,7 +31,11 @@ const popover = ref<InstanceType<typeof Popover> | null>(null);
 const shown = ref<'back' | 'out'>('back');
 
 const NONE: BoardLinksDTO['backlinks'] = { notes: [], tickets: [], boards: [] };
-const count = (group: BoardLinksDTO['backlinks'] | undefined): number => (group ? group.notes.length + group.tickets.length + group.boards.length : 0);
+const count = (group: BoardLinksDTO['backlinks'] | undefined): number => (group ? group.notes.length + group.tickets.length + group.boards.length + (group.tests?.length ?? 0) : 0);
+/** Procédures qui vérifient ce ticket (exigence couverte), et le pire de leurs derniers passages. */
+const covering = computed(() => (links.value?.backlinks.tests ?? []).filter((test) => test.covers));
+const RUN_ORDER = ['failed', 'blocked', 'running', 'todo', 'passed'] as const;
+const worst = computed(() => RUN_ORDER.find((status) => covering.value.some((test) => test.lastRun?.status === status)) ?? null);
 const backCount = computed(() => count(links.value?.backlinks));
 const outCount = computed(() => count(links.value?.outgoing));
 const group = computed(() => (shown.value === 'back' ? (links.value?.backlinks ?? NONE) : (links.value?.outgoing ?? NONE)));
@@ -81,6 +87,9 @@ function pickNote(note: DocLinkNoteDTO): void {
 <template>
   <div class="links-bar" role="toolbar" :aria-label="$t('Liens du ticket')">
     <i v-if="loading && !links" class="pi pi-spin pi-spinner muted small"></i>
+    <button v-if="covering.length" v-tooltip.top="$t('Procédures de test qui vérifient ce ticket')" type="button" class="status-item tests" data-test="ticket-tests" @click="toggle($event, 'back')">
+      <i :class="worst ? TEST_RUN_META[worst].icon : 'pi pi-verified'" :style="{ color: worst ? TEST_RUN_META[worst].color : 'var(--fb-module-tests)' }"></i> {{ $t('{n} test|{n} tests', { n: covering.length }) }}
+    </button>
     <button v-tooltip.top="$t('Notes, tickets et tableaux qui citent ce ticket')" type="button" class="status-item" data-test="ticket-backlinks" @click="toggle($event, 'back')">
       <i class="pi pi-reply"></i> {{ $t('{n} rétrolien|{n} rétroliens', { n: backCount }) }}
     </button>
@@ -107,6 +116,7 @@ function pickNote(note: DocLinkNoteDTO): void {
           <i class="pi pi-objects-column"></i>
           <span class="names"><strong class="truncate">{{ board.title }}</strong><small class="muted truncate">{{ board.spaceName }} · {{ board.path }}</small></span>
         </button>
+        <TestLinkEntries :tests="group.tests ?? []" @picked="popover?.hide()" />
       </div>
     </Popover>
   </div>

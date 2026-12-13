@@ -19,6 +19,7 @@ import { docResolver } from '@/utils/docRender';
 import { formatRelative } from '@/utils/format';
 import { notifyError } from '@/utils/notify';
 import { linkedBoardRoute, linkedLinesHint, linkedNoteRoute } from '@/utils/citations';
+import TestLinkEntries from '@/components/testing/TestLinkEntries.vue';
 import { ticketRoute, vOpenRoute } from '@/utils/openRoute';
 
 import { t } from '@/i18n';
@@ -53,8 +54,8 @@ const userOf = (id: number | null) => props.users.find((user) => user.id === id)
 const groups = computed(() => {
   const links = props.links;
   return [
-    { key: 'back', label: t('Rétroliens'), notes: links?.backlinks.notes ?? [], tickets: links?.backlinks.tickets ?? [], boards: links?.backlinks.boards ?? [], broken: [], empty: t('Rien ne cite cette note.') },
-    { key: 'out', label: t('Liens de la note'), notes: links?.outgoing.notes ?? [], tickets: links?.outgoing.tickets ?? [], boards: links?.outgoing.boards ?? [], broken: links?.outgoing.broken ?? [], empty: t('Cette note ne cite rien.') },
+    { key: 'back', label: t('Rétroliens'), notes: links?.backlinks.notes ?? [], tickets: links?.backlinks.tickets ?? [], boards: links?.backlinks.boards ?? [], tests: links?.backlinks.tests ?? [], broken: [], empty: t('Rien ne cite cette note.') },
+    { key: 'out', label: t('Liens de la note'), notes: links?.outgoing.notes ?? [], tickets: links?.outgoing.tickets ?? [], boards: links?.outgoing.boards ?? [], tests: links?.outgoing.tests ?? [], broken: links?.outgoing.broken ?? [], empty: t('Cette note ne cite rien.') },
   ];
 });
 
@@ -201,8 +202,8 @@ function choose(thread: Thread): void {
 
     <div v-if="tab === 'links'" class="content">
       <section v-for="group in groups" :key="group.key" class="group">
-        <h4>{{ group.label }} <span class="muted">{{ group.notes.length + group.tickets.length + group.boards.length }}</span></h4>
-        <p v-if="!group.notes.length && !group.tickets.length && !group.boards.length && !group.broken.length" class="muted small">{{ group.empty }}</p>
+        <h4>{{ group.label }} <span class="muted">{{ group.notes.length + group.tickets.length + group.boards.length + group.tests.length }}</span></h4>
+        <p v-if="!group.notes.length && !group.tickets.length && !group.boards.length && !group.tests.length && !group.broken.length" class="muted small">{{ group.empty }}</p>
         <button v-for="note in group.notes" :key="`n${note.id}`" type="button" class="entry" :title="note.path" :data-note="note.id" @click="openNote(note)">
           <i class="pi pi-file"></i>
           <span class="names"><strong class="truncate">{{ note.title }}</strong><small class="muted truncate">{{ noteHint(note) }}</small></span>
@@ -216,6 +217,7 @@ function choose(thread: Thread): void {
           <i class="pi pi-objects-column board-icon"></i>
           <span class="names"><strong class="truncate">{{ board.title }}</strong><small class="muted truncate">{{ board.spaceName }} · {{ board.path }}</small></span>
         </button>
+        <TestLinkEntries :tests="group.tests" />
         <p v-for="target in group.broken" :key="target" class="entry broken" :title="$t('Fichier introuvable')"><i class="pi pi-exclamation-triangle"></i><span class="truncate">{{ target }}</span></p>
       </section>
     </div>

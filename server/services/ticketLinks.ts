@@ -5,6 +5,7 @@ import type { AppContext } from '../context.ts';
 import { docsEnabled, listSpaces } from '../docs/store.ts';
 import type { AuthUser } from './access.ts';
 import { visibleProjects } from './search.ts';
+import { testsCiting, visibleTests } from '../testing/links.ts';
 
 /**
  * Liens d'un ticket, comme ceux d'une note : ce qui le cite (notes, autres tickets par une mention `@[…](ticket:12)`,
@@ -18,7 +19,7 @@ const LIST_MAX = 100;
 const inList = (ids: Iterable<number>): string => [...ids].join(',') || 'NULL';
 
 /** Mentions d'un texte : `@[libellé](ticket:12)`, `(doc:5#L3-4)`, `(board:7#v:2)`. */
-const MENTION = /@\[[^\]\n]{1,80}\]\((ticket|doc|board):(\d+)(?:#[^)\s]*)?\)/g;
+const MENTION = /@\[[^\]\n]{1,80}\]\((ticket|doc|board|test):(\d+)(?:#[^)\s]*)?\)/g;
 
 interface PathRow {
   id: number;
@@ -68,7 +69,7 @@ export function ticketLinks(ctx: AppContext, user: AuthUser, ticketId: number): 
   // Ce qu'il cite : les mentions de sa description et de ses commentaires.
   const own = ctx.db.get<{ description: string }>('SELECT description FROM tickets WHERE id = ?', ticketId);
   const bodies = ctx.db.all<{ body: string }>('SELECT body FROM ticket_comments WHERE ticket_id = ? AND deleted_at IS NULL', ticketId);
-  const cited = { ticket: new Set<number>(), doc: new Set<number>(), board: new Set<number>() };
+  const cited = { ticket: new Set<number>(), doc: new Set<number>(), board: new Set<number>(), test: new Set<number>() };
   for (const text of [own?.description ?? '', ...bodies.map((row) => row.body)]) {
     for (const match of text.matchAll(MENTION)) cited[match[1] as keyof typeof cited].add(Number(match[2]));
   }
@@ -87,7 +88,9 @@ export function ticketLinks(ctx: AppContext, user: AuthUser, ticketId: number): 
       notes: citingNotes.map((row) => ({ ...toNote(row), lines: citingLines(ctx, row, (links) => links.tickets.includes(ticketId)) })),
       tickets: citingTickets.map(toTicket),
       boards: boardsCiting(ctx, user, 'ticket', ticketId),
+      // Procédures qui le citent ou le couvrent (exigence), avec leur dernier passage.
+      tests: testsCiting(ctx, user, 'tickets', ticketId),
     },
-    outgoing: { notes, tickets, boards: visibleBoards(ctx, user, [...cited.board]) },
+    outgoing: { notes, tickets, boards: visibleBoards(ctx, user, [...cited.board]), tests: visibleTests(ctx, user, [...cited.test]) },
   };
 }

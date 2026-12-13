@@ -1,3 +1,4 @@
+import type { TestLinkDTO } from './testing.ts';
 import type { DocLinkNoteDTO, DocLinkTicketDTO, DocMemberDTO, DocRole } from './docs.ts';
 
 /**
@@ -172,8 +173,9 @@ export interface BoardSearchHitDTO {
 
 /** Ce qui cite un tableau (notes et tickets par une mention, tableaux par un Fast Element), et ce qu'il montre. */
 export interface BoardLinksDTO {
-  backlinks: { notes: DocLinkNoteDTO[]; tickets: DocLinkTicketDTO[]; boards: BoardSearchHitDTO[] };
-  outgoing: { notes: DocLinkNoteDTO[]; tickets: DocLinkTicketDTO[]; boards: BoardSearchHitDTO[] };
+  /** `tests` : procédures qui le citent (ou couvrent ce ticket). */
+  backlinks: { notes: DocLinkNoteDTO[]; tickets: DocLinkTicketDTO[]; boards: BoardSearchHitDTO[]; tests?: TestLinkDTO[] };
+  outgoing: { notes: DocLinkNoteDTO[]; tickets: DocLinkTicketDTO[]; boards: BoardSearchHitDTO[]; tests?: TestLinkDTO[] };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

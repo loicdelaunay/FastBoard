@@ -8,6 +8,7 @@ import InputText from 'primevue/inputtext';
 import Menu from 'primevue/menu';
 import type { MenuItem } from 'primevue/menuitem';
 import { TEST_PROCEDURE_STATUS_META, TEST_RUN_META, testTitle, type TestNodeDTO } from '@shared/testing';
+import { graphMenuItem } from '@/composables/useGraphView';
 import { t } from '@/i18n';
 import { connection } from '@/offline/connection';
 import { matchesQuery } from '@/utils/search';
@@ -138,6 +139,7 @@ const menuItems = computed<MenuItem[]>(() => {
   const folder = node.kind === 'folder' ? node.path : parentOf(node.path);
   return [
     ...(node.kind !== 'folder' ? [{ label: t('Ouvrir'), icon: 'pi pi-folder-open', command: () => emit('open', node.id) }] : []),
+    ...(node.kind === 'procedure' ? [graphMenuItem('test', node.id, testTitle(node.path))] : []),
     ...(writable.value
       ? [
           ...(node.kind === 'folder'

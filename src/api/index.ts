@@ -525,6 +525,7 @@ export const api = {
   testRestoreVersion: (nodeId: number, versionId: number) => http<{ revision: number; procedure: TestProcedure }>('POST', `/tests/nodes/${nodeId}/versions/${versionId}/restore`, { body: {} }),
   testTagVersion: (nodeId: number, name: string, versionId?: number | null) => http<{ version: TestVersionDTO }>('POST', `/tests/nodes/${nodeId}/tags`, { body: versionId ? { name, versionId } : { name } }),
   testSetVersionTag: (nodeId: number, versionId: number, name: string | null) => http<{ version: TestVersionDTO }>('PUT', `/tests/nodes/${nodeId}/versions/${versionId}/tag`, { body: { name } }),
+  testLinks: (nodeId: number) => http<BoardLinksDTO>('GET', `/tests/nodes/${nodeId}/links`),
   testComments: (nodeId: number) => http<{ comments: TestCommentDTO[] }>('GET', `/tests/nodes/${nodeId}/comments`),
   testComment: (nodeId: number, input: { body: string; target?: string; parentId?: number }) => http<{ comment: TestCommentDTO }>('POST', `/tests/nodes/${nodeId}/comments`, { body: input }),
   testUpdateComment: (commentId: number, input: { body?: string; resolved?: boolean }) => http<{ comment: TestCommentDTO }>('PATCH', `/tests/comments/${commentId}`, { body: input }),

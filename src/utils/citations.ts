@@ -1,3 +1,4 @@
+import type { TestLinkDTO } from '@shared/testing';
 import type { RouteLocationRaw } from 'vue-router';
 import { citedElementsOf, citedLinesFromQuery, citedLinesOf, linesLabel, linesParam, type LineRange } from '@shared/citations';
 import { useBoardsStore } from '@/stores/boards';
@@ -48,4 +49,10 @@ export function citationRoute(link: HTMLElement): RouteLocationRaw | null {
   if (link.dataset.project) return { name: 'project', params: { projectId: link.dataset.project } };
   if (link.dataset.testNode) return { name: 'test-file', params: { nodeId: link.dataset.testNode }, query: link.dataset.item ? { item: link.dataset.item } : {} };
   return null;
+}
+
+/** Procédure liée : sur le premier item qui cite l'objet, s'il y en a un. */
+export function linkedTestRoute(test: Pick<TestLinkDTO, 'id' | 'items'>): RouteLocationRaw {
+  const item = test.items?.[0];
+  return { name: 'test-file', params: { nodeId: test.id }, query: item ? { item } : {} };
 }

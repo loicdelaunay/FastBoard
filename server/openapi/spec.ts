@@ -638,7 +638,7 @@ const OPERATIONS: Operation[] = [
     tag: 'Accueil',
     summary: 'Vue en graphe',
     description:
-      'Comme la vue en graphe d’Obsidian : notes, tickets et tableaux blancs (`nodes`) et leurs liens (`edges` : liens entre notes, mentions @, Fast Elements, dépendances, sous-tickets). Avec `scope=doc|ticket|board`, graphe local de l’élément jusqu’à `depth` pas ; avec `scope=docSpace|boardSpace|project`, tout l’espace, plus ce qui le relie à l’extérieur (`inScope: false`). Limité à ce que la personne peut voir.',
+      'Comme la vue en graphe d’Obsidian : notes, tickets, tableaux blancs et procédures de test (`nodes`) et leurs liens (`edges` : liens entre notes, mentions @, Fast Elements, dépendances, sous-tickets, exigences couvertes). Avec `scope=doc|ticket|board|test`, graphe local de l’élément jusqu’à `depth` pas ; avec `scope=docSpace|boardSpace|testSpace|project`, tout l’espace, plus ce qui le relie à l’extérieur (`inScope: false`). Limité à ce que la personne peut voir.',
     query: S.graphQuerySchema,
     ok: obj({ graph: ref('Graph') }),
   },
@@ -1298,6 +1298,7 @@ const OPERATIONS: Operation[] = [
   { method: 'post', path: '/tests/nodes/{id}/comments', tag: 'Tests', summary: 'Commenter une procédure, un chapitre ou une étape', description: 'Il suffit de pouvoir lire la procédure. Une personne mentionnée est notifiée.', params: TEST_NODE_ID, body: S.testCommentSchema, status: 201, ok: obj({ comment: ref('TestComment') }) },
   { method: 'patch', path: '/tests/comments/{id}', tag: 'Tests', summary: 'Corriger un commentaire, ou résoudre son fil', description: 'Le texte : son auteur seulement.', params: { id: 'Identifiant du commentaire.' }, body: S.testCommentUpdateSchema, ok: obj({ comment: ref('TestComment') }) },
   { method: 'delete', path: '/tests/comments/{id}', tag: 'Tests', summary: 'Supprimer un commentaire', description: 'Son auteur ou un propriétaire de l’espace ; les réponses partent avec lui.', params: { id: 'Identifiant du commentaire.' }, ok: obj({ ok: bool() }) },
+  { method: 'get', path: '/tests/nodes/{id}/links', tag: 'Tests', summary: 'Liens et rétroliens d’une procédure', description: 'Les notes, tickets, tableaux et procédures qui la mentionnent, et ce qu’elle cite (mentions de ses textes, tickets couverts), limités à ce que la personne peut voir.', params: TEST_NODE_ID, ok: ref('BoardLinks') },
   { method: 'get', path: '/tests/comments/{id}/reactions', tag: 'Tests', summary: 'Réactions d’un commentaire de procédure', params: { id: 'Identifiant du commentaire.' }, ok: obj({ reactions: arr(ref('Reaction')) }) },
   { method: 'put', path: '/tests/comments/{id}/reactions', tag: 'Tests', summary: 'Ajouter ou retirer sa réaction sur un commentaire de procédure', params: { id: 'Identifiant du commentaire.' }, body: S.reactionSchema, ok: obj({ reactions: arr(ref('Reaction')) }) },
   { method: 'get', path: '/tests/nodes/{id}/reactions', tag: 'Tests', summary: 'Réactions d’une procédure', params: TEST_NODE_ID, ok: obj({ reactions: arr(ref('Reaction')) }) },

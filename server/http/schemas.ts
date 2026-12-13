@@ -490,7 +490,7 @@ export const homeLayoutSchema = z.object({
 });
 
 export const graphQuerySchema = z.object({
-  scope: z.enum(GRAPH_SCOPES).describe('`doc`, `ticket`, `board` : graphe local de l’élément ; `docSpace`, `boardSpace`, `project` : graphe de l’espace.'),
+  scope: z.enum(GRAPH_SCOPES).describe('`doc`, `ticket`, `board`, `test` : graphe local de l’élément ; `docSpace`, `boardSpace`, `testSpace`, `project` : graphe de l’espace.'),
   id: z.coerce.number().int().positive().describe('Identifiant de l’élément ou de l’espace.'),
   depth: z.coerce.number().int().min(1).max(GRAPH_LIMITS.maxDepth).default(1).describe('Graphe local : nombre de pas autour de l’élément.'),
 });

@@ -833,6 +833,21 @@ export interface TestSearchHitDTO {
   snippet: string;
 }
 
+/** Procédure citée ou qui cite (liens et rétroliens d'une note, d'un ticket, d'un tableau ou d'une autre procédure). */
+export interface TestLinkDTO {
+  id: number;
+  spaceId: number;
+  spaceName: string;
+  path: string;
+  title: string;
+  status: TestProcedureStatus;
+  lastRun: TestNodeDTO['lastRun'];
+  /** Elle couvre ce ticket (exigence), en plus de le citer peut-être. */
+  covers?: boolean;
+  /** Rétrolien : items qui citent l'objet, pour ouvrir la procédure sur le premier. */
+  items?: string[];
+}
+
 /** Qui modifie quoi, en direct : `target` est le chapitre, l'étape ou `meta` (en-tête) en cours d'édition. */
 export interface TestPresenceDTO {
   userId: number;

@@ -291,6 +291,39 @@ describe('module Tests (API)', () => {
     assert.equal(refreshed.body.run.total, 2);
   });
 
+  it('relie procédures, notes et tickets dans les deux sens, jusque dans le graphe', async () => {
+    const project = (await bob.get('/api/projects')).body.projects.find((entry: { key: string }) => entry.key === 'QA').id as number;
+    const ticket = (await bob.post(`/api/projects/${project}/tickets`, { title: 'Connexion par lien magique' })).body.ticket;
+    await admin.put('/api/admin/documentation', { enabled: true });
+    const docSpace = (await bob.post('/api/documentation/spaces', { name: 'Spécifications' })).body.space.id as number;
+    const note = (await bob.post(`/api/documentation/spaces/${docSpace}/nodes`, { path: 'Connexion', content: `# Connexion\n\nÀ vérifier par @[Connexion](test:${ids.proc}#i:it1).` })).body.node.id as number;
+    // La procédure cite la note et couvre le ticket.
+    await bob.post(`/api/tests/nodes/${ids.proc}/ops`, { ops: [{ op: 'meta', patch: { requirements: [ticket.id], description: `Selon @[Connexion](doc:${note})` } }] });
+
+    const links = (await bob.get(`/api/tests/nodes/${ids.proc}/links`)).body;
+    assert.deepEqual(links.backlinks.notes.map((entry: { id: number }) => entry.id), [note], 'la note qui cite la procédure');
+    assert.deepEqual(links.outgoing.notes.map((entry: { id: number }) => entry.id), [note]);
+    assert.deepEqual(links.outgoing.tickets.map((entry: { id: number }) => entry.id), [ticket.id], 'l’exigence couverte');
+
+    const noteLinks = (await bob.get(`/api/documentation/nodes/${note}/links`)).body;
+    assert.deepEqual(noteLinks.outgoing.tests.map((entry: { id: number }) => entry.id), [ids.proc], 'la note cite la procédure');
+    assert.deepEqual(noteLinks.backlinks.tests.map((entry: { id: number }) => entry.id), [ids.proc]);
+    const ticketLinks = (await bob.get(`/api/tickets/${ticket.id}/links`)).body;
+    assert.deepEqual(ticketLinks.backlinks.tests.map((entry: { id: number; covers?: boolean }) => [entry.id, entry.covers]), [[ids.proc, true]], 'le ticket montre le test qui le couvre');
+
+    const graph = (await bob.get(`/api/graph?scope=test&id=${ids.proc}`)).body.graph;
+    const edges = graph.edges.map((edge: { source: string; target: string; kind: string }) => `${edge.source}>${edge.target}:${edge.kind}`);
+    assert.ok(edges.includes(`test:${ids.proc}>ticket:${ticket.id}:covers`));
+    assert.ok(edges.includes(`test:${ids.proc}>doc:${note}:mention`));
+    assert.ok(edges.includes(`doc:${note}>test:${ids.proc}:mention`));
+    const space = (await bob.get(`/api/graph?scope=testSpace&id=${ids.space}`)).body.graph;
+    assert.ok(space.nodes.some((node: { id: string; inScope: boolean; testStatus?: string }) => node.id === `test:${ids.proc}` && node.inScope && node.testStatus));
+    // Vera ne voit pas la note ni le ticket : ni lien, ni point.
+    const hidden = (await vera.get(`/api/tests/nodes/${ids.proc}/links`)).body;
+    assert.deepEqual([hidden.backlinks.notes.length, hidden.outgoing.tickets.length], [0, 0]);
+    assert.deepEqual((await vera.get(`/api/graph?scope=test&id=${ids.proc}`)).body.graph.edges, []);
+  });
+
   it('cherche, met à la corbeille, restaure et coupe le module', async () => {
     const hits = (await vera.get('/api/tests/search?q=connexion')).body.procedures;
     assert.equal(hits[0].id, ids.proc);

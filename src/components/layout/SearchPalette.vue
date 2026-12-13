@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router';
 import { docTitle } from '@shared/docs';
 import type { BoardSearchHitDTO } from '@shared/boards';
+import { TEST_PROCEDURE_STATUS_META, type TestSearchHitDTO } from '@shared/testing';
 import type { SearchKind, SearchResultDTO } from '@shared/types';
 import { api } from '@/api';
 import CategoryChips from '@/components/common/CategoryChips.vue';
@@ -13,8 +14,8 @@ import { useDocsStore } from '@/stores/docs';
 import { useUiStore } from '@/stores/ui';
 
 /**
- * Recherche générale en palette, au centre de l'écran un peu en hauteur : projets, tickets, documents, tableaux blancs et
- * personnes. Les pastilles (ou Tab) limitent la recherche à une catégorie, qui montre alors bien plus de résultats.
+ * Recherche générale en palette, au centre de l'écran un peu en hauteur : projets, tickets, documents, tableaux blancs,
+ * procédures de test et personnes. Les pastilles (ou Tab) limitent la recherche à une catégorie, qui montre alors bien plus de résultats.
  * Ctrl + K (ou « / » hors d'un champ) l'ouvre de partout ; vide, elle propose les favoris de la documentation.
  */
 const router = useRouter();
@@ -30,7 +31,7 @@ const list = ref<HTMLElement | null>(null);
 let timer: number | null = null;
 let generation = 0;
 
-type Category = 'all' | 'projects' | 'tickets' | 'docs' | 'boards' | 'users';
+type Category = 'all' | 'projects' | 'tickets' | 'docs' | 'boards' | 'tests' | 'users';
 /** Catégories, avec l'icône et la couleur de leur module (les mêmes que celles des mentions « @ »). */
 const CATEGORIES: ReadonlyArray<{ key: Category; label: string; icon: string; color: string }> = [
   { key: 'all', label: 'Tout', icon: 'pi pi-asterisk', color: 'var(--fb-accent)' },
@@ -38,13 +39,17 @@ const CATEGORIES: ReadonlyArray<{ key: Category; label: string; icon: string; co
   { key: 'tickets', label: 'Tickets', icon: 'pi pi-ticket', color: '#6366f1' },
   { key: 'docs', label: 'Documents', icon: 'pi pi-file', color: 'var(--fb-module-docs)' },
   { key: 'boards', label: 'Tableaux blancs', icon: 'pi pi-objects-column', color: 'var(--fb-module-boards)' },
+  { key: 'tests', label: 'Tests', icon: 'pi pi-verified', color: 'var(--fb-module-tests)' },
   { key: 'users', label: 'Personnes', icon: 'pi pi-user', color: '#14b8a6' },
 ];
-const categories = computed(() => CATEGORIES.filter((entry) => (entry.key !== 'docs' || app.info.docs) && (entry.key !== 'boards' || app.info.boards)));
+const categories = computed(() => CATEGORIES.filter((entry) => (entry.key !== 'docs' || app.info.docs) && (entry.key !== 'boards' || app.info.boards) && (entry.key !== 'tests' || app.info.tests)));
+/** Catégories qui ne passent pas par la recherche générale (ni par sa page) : elles ont leur propre recherche. */
+const OWN_SEARCH: ReadonlyArray<Category> = ['boards', 'tests'];
 const category = ref<Category>('all');
 const info = (key: Category) => CATEGORIES.find((entry) => entry.key === key)!;
 const shows = (key: Category): boolean => category.value === 'all' || category.value === key;
 const boards = ref<BoardSearchHitDTO[]>([]);
+const tests = ref<TestSearchHitDTO[]>([]);
 
 interface Hit {
   key: string;
@@ -62,10 +67,11 @@ const hits = computed<Hit[]>(() => {
     ...data.tickets.items.map((ticket) => ({ key: `t${ticket.id}`, go: () => void router.push({ name: 'project', params: { projectId: ticket.projectId }, query: { ticket: String(ticket.id) } }) })),
     ...data.docs.items.map((doc) => ({ key: `d${doc.id}`, go: () => void router.push({ name: 'doc-file', params: { nodeId: doc.id } }) })),
     ...boards.value.map((board) => ({ key: `w${board.id}`, go: () => void router.push({ name: 'board-file', params: { boardId: board.id } }) })),
+    ...tests.value.map((test) => ({ key: `x${test.id}`, go: () => void router.push({ name: 'test-file', params: { nodeId: test.id } }) })),
     ...data.users.items.map((user) => ({ key: `u${user.id}`, go: () => void router.push({ name: 'user', params: { id: user.id } }) })),
   ];
 });
-const total = computed(() => (result.value ? result.value.projects.total + result.value.tickets.total + result.value.docs.total + result.value.users.total : 0) + boards.value.length);
+const total = computed(() => (result.value ? result.value.projects.total + result.value.tickets.total + result.value.docs.total + result.value.users.total : 0) + boards.value.length + tests.value.length);
 
 const indexOf = (key: string): number => hits.value.findIndex((hit) => hit.key === key);
 const isActive = (key: string): boolean => hits.value[highlighted.value]?.key === key;
@@ -77,21 +83,24 @@ async function run(text: string): Promise<void> {
   loading.value = true;
   // Une seule catégorie : bien plus de résultats.
   const limit = category.value === 'all' ? 5 : 20;
-  const kinds: SearchKind[] | null = category.value === 'all' ? null : category.value === 'boards' ? [] : [category.value];
+  const kinds: SearchKind[] | null = category.value === 'all' ? null : OWN_SEARCH.includes(category.value) ? [] : [category.value as SearchKind];
   try {
-    const [data, found] = await Promise.all([
+    const [data, found, procedures] = await Promise.all([
       kinds?.length === 0 ? null : api.search(text, { limit, ...(kinds ? { type: kinds } : {}) }),
       shows('boards') && app.info.boards ? api.boardSearch(text, limit).catch(() => null) : null,
+      shows('tests') && app.info.tests ? api.testSearch(text, limit).catch(() => null) : null,
     ]);
     if (current === generation) {
       result.value = data ?? { query: text, projects: EMPTY, tickets: EMPTY, docs: EMPTY, users: EMPTY };
       boards.value = found?.boards ?? [];
+      tests.value = procedures?.procedures ?? [];
       highlighted.value = 0;
     }
   } catch {
     if (current === generation) {
       result.value = null;
       boards.value = [];
+      tests.value = [];
     }
   } finally {
     if (current === generation) loading.value = false;
@@ -104,6 +113,7 @@ watch(query, (text) => {
   if (!text.trim()) {
     result.value = null;
     boards.value = [];
+    tests.value = [];
     loading.value = false;
     return;
   }
@@ -148,7 +158,7 @@ function choose(hit: Hit | undefined): void {
 }
 
 function seeAll(): void {
-  const type = category.value === 'all' || category.value === 'boards' ? undefined : category.value;
+  const type = category.value === 'all' || OWN_SEARCH.includes(category.value) ? undefined : category.value;
   void router.push({ name: 'search', query: { q: query.value.trim(), type } });
   close();
 }
@@ -167,8 +177,8 @@ function onKeydown(event: KeyboardEvent): void {
     void move(event.key === 'ArrowDown' ? 1 : -1);
   } else if (event.key === 'Enter') {
     event.preventDefault();
-    // La page de recherche ne couvre pas les tableaux blancs : la palette en montre déjà jusqu'à 20.
-    if ((event.ctrlKey || event.metaKey) && category.value !== 'boards') seeAll();
+    // La page de recherche ne couvre ni les tableaux blancs ni les tests : la palette en montre déjà jusqu'à 20.
+    if ((event.ctrlKey || event.metaKey) && !OWN_SEARCH.includes(category.value)) seeAll();
     else choose(hits.value[highlighted.value]);
   } else if (event.key === 'Tab') {
     event.preventDefault();
@@ -269,6 +279,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey));
                 </button>
               </template>
 
+              <template v-if="shows('tests') && tests.length">
+                <h4 class="group" :style="{ '--chip-color': info('tests').color }"><span><i :class="info('tests').icon"></i>{{ $t('Tests') }}</span> <span class="muted">{{ tests.length }}</span></h4>
+                <button v-for="test in tests" :key="`x${test.id}`" type="button" class="hit" :class="{ active: isActive(`x${test.id}`) }" data-test="search-test" @mouseenter="highlighted = indexOf(`x${test.id}`)" @click="choose(hits[indexOf(`x${test.id}`)])">
+                  <i class="pi pi-verified kind-icon" :style="{ '--chip-color': info('tests').color }"></i>
+                  <span class="truncate"><strong>{{ test.title }}</strong><small v-if="test.snippet" class="muted"> · {{ test.snippet }}</small></span>
+                  <span class="muted small truncate side"><i :class="TEST_PROCEDURE_STATUS_META[test.status].icon" :style="{ color: TEST_PROCEDURE_STATUS_META[test.status].color }"></i> {{ test.spaceName }}</span>
+                </button>
+              </template>
+
               <template v-if="shows('users') && result?.users.items.length">
                 <h4 class="group" :style="{ '--chip-color': info('users').color }"><span><i :class="info('users').icon"></i>{{ $t('Personnes') }}</span> <span class="muted">{{ result.users.total }}</span></h4>
                 <button v-for="user in result.users.items" :key="`u${user.id}`" type="button" class="hit" :class="{ active: isActive(`u${user.id}`) }" @mouseenter="highlighted = indexOf(`u${user.id}`)" @click="choose(hits[indexOf(`u${user.id}`)])">
@@ -284,7 +303,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey));
             <span><kbd>↑</kbd><kbd>↓</kbd> {{ $t('pour choisir') }}</span>
             <span><kbd>↵</kbd> {{ $t('pour ouvrir') }}</span>
             <span><kbd>Tab</kbd> {{ $t('pour changer de catégorie') }}</span>
-            <button v-if="query.trim() && category !== 'boards'" type="button" class="see-all" @click="seeAll"><kbd>Ctrl ↵</kbd> {{ $t('Voir tous les résultats ({n})', { n: total }) }}</button>
+            <button v-if="query.trim() && !OWN_SEARCH.includes(category)" type="button" class="see-all" @click="seeAll"><kbd>Ctrl ↵</kbd> {{ $t('Voir tous les résultats ({n})', { n: total }) }}</button>
           </footer>
         </div>
       </div>
