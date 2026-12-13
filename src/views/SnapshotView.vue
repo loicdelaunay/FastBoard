@@ -11,9 +11,11 @@ import { docBaseName, docNodeIcon, docTitle, type DocNodeDTO } from '@shared/doc
 import { snapshotFileUrl, type BoardSnapshotContent, type DocSnapshotContent, type ProjectSnapshotContent, type SnapshotContent, type SpaceSnapshotDTO } from '@shared/snapshots';
 import type { AttachmentDTO, CategoryDTO, CommentDTO, DeliveryDTO, PriorityDTO, ProjectDTO, TicketDTO, UserSummaryDTO } from '@shared/types';
 import { api } from '@/api';
+import { spaceRoute } from '@/utils/openRoute';
 import { ApiError } from '@/api/http';
 import BoardCanvas from '@/components/boards/BoardCanvas.vue';
 import DocPreview from '@/components/docs/DocPreview.vue';
+import TestSnapshotReader from '@/components/testing/TestSnapshotReader.vue';
 import { t } from '@/i18n';
 import { connection } from '@/offline/connection';
 import { BoardSnapshotSession } from '@/realtime/boardSession';
@@ -54,20 +56,20 @@ async function load(): Promise<void> {
     users.value = (await api.directory().catch(() => ({ users: [] as UserSummaryDTO[] }))).users;
     if (read.content.kind === 'docs') openFirstNote(read.content);
     else if (read.content.kind === 'boards') void openBoard(read.content.nodes.find((node) => node.kind === 'board') ?? null);
-    else void loadProject(read.content);
+    else if (read.content.kind === 'project') void loadProject(read.content);
   } catch (error) {
     failure.value = error instanceof ApiError && error.code === 'network' && connection.offline ? t('Hors ligne : cette étiquette n’a pas été ouverte sur cet appareil avant la coupure.') : error instanceof Error ? error.message : t('Étiquette introuvable.');
   }
 }
 watch(snapshotId, () => void load(), { immediate: true });
 
-const KIND_ICONS = { docs: 'pi pi-book', boards: 'pi pi-objects-column', project: 'pi pi-briefcase' } as const;
+const KIND_ICONS = { docs: 'pi pi-book', boards: 'pi pi-objects-column', tests: 'pi pi-verified', project: 'pi pi-briefcase' } as const;
 const back = (): void => {
   const current = snapshot.value;
   if (!current) return void router.push('/');
-  void router.push(current.kind === 'docs' ? { name: 'doc-space', params: { spaceId: current.spaceId } } : current.kind === 'boards' ? { name: 'board-space', params: { spaceId: current.spaceId } } : `/p/${current.spaceId}`);
+  void router.push(spaceRoute(current.kind, current.spaceId));
 };
-const restorable = computed(() => snapshot.value && snapshot.value.kind !== 'project' && !connection.offline && auth.can(snapshot.value.kind === 'docs' ? 'docs.create' : 'boards.create'));
+const restorable = computed(() => snapshot.value && snapshot.value.kind !== 'project' && !connection.offline && auth.can(`${snapshot.value.kind}.create` as 'docs.create' | 'boards.create' | 'tests.create'));
 
 async function restore(): Promise<void> {
   const current = snapshot.value;
@@ -75,7 +77,7 @@ async function restore(): Promise<void> {
   try {
     const created = await api.restoreSpaceSnapshot(current.id);
     notify('success', t('Nouvel espace créé'), t('Le contenu de « {name} » est dans un nouvel espace.', { name: current.name }));
-    void router.push(created.kind === 'docs' ? { name: 'doc-space', params: { spaceId: created.spaceId } } : { name: 'board-space', params: { spaceId: created.spaceId } });
+    void router.push(spaceRoute(created.kind, created.spaceId));
   } catch (error) {
     notifyError(error);
   }
@@ -204,6 +206,7 @@ interface ProjectExport {
 }
 const projectData = shallowRef<ProjectExport | null>(null);
 const projectContent = computed(() => (content.value?.kind === 'project' ? content.value : null));
+const testsContent = computed(() => (content.value?.kind === 'tests' ? content.value : null));
 const ticketFilter = ref('');
 const selectedTicketId = ref<number | null>(null);
 
@@ -334,6 +337,9 @@ const attachmentUrl = (attachment: AttachmentDTO, download = false): string | nu
         <p v-else class="state muted">{{ selectedBoard ? $t('Chargement…') : $t('Choisissez un tableau à gauche.') }}</p>
       </main>
     </div>
+
+    <!-- Tests : les procédures d'alors, leurs images figées et les campagnes. -->
+    <TestSnapshotReader v-else-if="testsContent && snapshot" :snapshot-id="snapshot.id" :content="testsContent" :users="users" />
 
     <!-- Projet : les tickets par colonne, et le détail de celui choisi. -->
     <div v-else-if="projectContent" class="project">

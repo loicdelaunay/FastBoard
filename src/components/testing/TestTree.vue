@@ -37,6 +37,7 @@ const emit = defineEmits<{
   saveTemplate: [node: TestNodeDTO];
   fromTemplate: [template: TestNodeDTO];
   move: [node: TestNodeDTO, folder: string];
+  importHere: [folder: string];
   collapse: [];
 }>();
 
@@ -146,6 +147,7 @@ const menuItems = computed<MenuItem[]>(() => {
             ? [
                 { label: t('Nouvelle procédure ici'), icon: 'pi pi-file-plus', command: () => emit('create', 'procedure', folder) },
                 { label: t('Nouveau dossier ici'), icon: 'pi pi-folder-plus', command: () => emit('create', 'folder', folder) },
+                { label: t('Importer une archive ici (.zip)…'), icon: 'pi pi-upload', command: () => emit('importHere', folder) },
                 { separator: true },
               ]
             : []),

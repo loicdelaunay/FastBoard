@@ -2,7 +2,7 @@ import express, { type Response, type Router } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { FILE_NAME_HEADER } from '../../shared/constants.ts';
-import { sanitizeOp, TEST_ASSET_LIMITS, type TestOp, type TestRole } from '../../shared/testing.ts';
+import { sanitizeOp, TEST_ASSET_LIMITS, TEST_EXPORT, TEST_LIMITS, testTitle, type TestOp, type TestRole } from '../../shared/testing.ts';
 import type { AppContext } from '../context.ts';
 import { badRequest, notFound } from '../http/errors.ts';
 import { actorOf, csrfGuard, currentUser, requireAuth, sessionOnly } from '../http/middleware.ts';
@@ -58,6 +58,7 @@ import {
   updateRun,
 } from '../testing/campaigns.ts';
 import { testLinks } from '../testing/links.ts';
+import { buildTestProcedureExport, buildTestSpaceExport, importTestArchive, readTestArchive, zipTestExport } from '../testing/transfer.ts';
 import { createTestComment, deleteTestComment, editTestComment, listTestComments, resolveTestComment, testCommentNode } from '../testing/comments.ts';
 import {
   applyProcedureOps,
@@ -363,6 +364,28 @@ export function testingRouter(ctx: AppContext): Router {
   });
 
   /** Ce qui cite la procédure (notes, tickets, tableaux, procédures) et ce qu'elle cite (mentions, exigences). */
+  // --- Export (.zip : JSON lisible, images, Markdown) ------------------------------------------------------------------
+
+  const sendZip = (res: Response, name: string, zip: Buffer): void => {
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', contentDisposition(`${name}.zip`, false));
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(zip);
+  };
+
+  router.get('/tests/spaces/:id/export', (req, res) => {
+    const spaceId = idParam(req.params.id);
+    spaceAccess(res, spaceId);
+    const bundle = buildTestSpaceExport(ctx, currentUser(res), spaceId);
+    sendZip(res, bundle.content.space.name, zipTestExport(bundle));
+  });
+
+  router.get('/tests/nodes/:id/export', (req, res) => {
+    const user = currentUser(res);
+    const { node } = requireProcedure(ctx, user, idParam(req.params.id));
+    sendZip(res, testTitle(node.path), zipTestExport(buildTestProcedureExport(ctx, user, node.id)));
+  });
+
   router.get('/tests/nodes/:id/links', (req, res) => {
     const user = currentUser(res);
     const { node } = requireProcedure(ctx, user, idParam(req.params.id));
@@ -495,6 +518,35 @@ export function testingUploadRouter(ctx: AppContext): Router {
     const body = req.body as unknown;
     if (!Buffer.isBuffer(body) || body.length === 0) throw badRequest('Fichier vide.');
     res.status(201).json({ asset: storeTestAsset(ctx, actorOf(req, res), spaceId, decodedName(req.get(FILE_NAME_HEADER)), body, req.get('X-Media-Size')) });
+  });
+
+  const zipBody = express.raw({ type: () => true, limit: TEST_EXPORT.zipBytes });
+  const archiveOf = (body: unknown): Buffer => {
+    if (!Buffer.isBuffer(body) || body.length === 0) throw badRequest('Fichier vide.');
+    return body;
+  };
+
+  // Import d'une archive exportée (espace ou procédure) dans un espace existant, sous un dossier au choix.
+  router.post('/tests/spaces/:id/import', csrfGuard(ctx), requireAuth(ctx), zipBody, (req, res) => {
+    const spaceId = idParam(req.params.id);
+    requireTestSpace(ctx, currentUser(res), spaceId, 'editor');
+    const folder = typeof req.query.folder === 'string' ? req.query.folder : '';
+    res.json(importTestArchive(ctx, actorOf(req, res), spaceId, archiveOf(req.body), folder));
+  });
+
+  // Nouvel espace tiré d'une archive : son nom et sa description viennent de l'export (ou du paramètre `name`).
+  router.post('/tests/import', csrfGuard(ctx), requireAuth(ctx), zipBody, (req, res) => {
+    requireTestsEnabled(ctx.db);
+    const user = currentUser(res);
+    requireGlobal(user, 'tests.create');
+    const zip = archiveOf(req.body);
+    const { content } = readTestArchive(zip);
+    const asked = typeof req.query.name === 'string' ? req.query.name.trim() : '';
+    const name = (asked || String(content.space?.name ?? '').trim() || 'Espace importé').slice(0, TEST_LIMITS.nameMax);
+    const description = String(content.space?.description ?? '').slice(0, TEST_LIMITS.descriptionMax);
+    const space = createTestSpace(ctx, user, { name, description });
+    const result = importTestArchive(ctx, actorOf(req, res), space.id, zip);
+    res.status(201).json({ space: getTestSpace(ctx, user, space.id), ...result });
   });
   return router;
 }

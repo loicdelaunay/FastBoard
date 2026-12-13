@@ -12,7 +12,7 @@ const props = defineProps<{
 }>();
 
 const SHOWN = 6;
-const ICONS: Record<AiSourceDTO['kind'], string> = { ticket: 'pi pi-ticket', doc: 'pi pi-file', board: 'pi pi-objects-column', project: 'pi pi-folder' };
+const ICONS: Record<AiSourceDTO['kind'], string> = { ticket: 'pi pi-ticket', doc: 'pi pi-file', board: 'pi pi-objects-column', test: 'pi pi-verified', project: 'pi pi-folder' };
 const expanded = ref(false);
 const visible = computed(() => (expanded.value ? props.sources : props.sources.slice(0, SHOWN)));
 
@@ -20,6 +20,7 @@ function open(source: AiSourceDTO): void {
   if (source.kind === 'ticket') props.openTicket(source.id, source.projectId);
   else if (source.kind === 'doc') props.navigate(docCitationRoute(source.id, null));
   else if (source.kind === 'board') props.navigate(boardCitationRoute(source.id, null));
+  else if (source.kind === 'test') props.navigate({ name: 'test-file', params: { nodeId: source.id } });
   else props.navigate({ name: 'project', params: { projectId: source.id } });
 }
 </script>

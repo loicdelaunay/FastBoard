@@ -51,6 +51,51 @@ export const TEST_LIMITS = {
 /** Images et GIF d'un espace (un GIF animé reste tel quel), et courtes vidéos. */
 export const TEST_ASSET_LIMITS = { bytes: 40 * 1024 * 1024, perSpace: 10_000, nameMax: 200 } as const;
 
+/**
+ * Export d'un espace ou d'une procédure : une archive .zip avec `fastboard-tests.json` (tout le contenu, lisible) et les
+ * images dans `images/`, plus chaque procédure en Markdown dans `procedures/` pour la lire sans FastBoard. L'import
+ * reprend le JSON et les images ; le Markdown n'est qu'une lecture.
+ */
+export const TEST_EXPORT = { file: 'fastboard-tests.json', format: 'fastboard-tests', version: 1, zipBytes: 500 * 1024 * 1024 } as const;
+
+/** Contenu de `fastboard-tests.json`. Les campagnes (espace entier) sont gardées pour mémoire ; l'import ne les recrée pas. */
+export interface TestExportFile {
+  format: typeof TEST_EXPORT.format;
+  version: number;
+  /** Version de FastBoard qui a exporté. */
+  app: string;
+  exportedAt: string;
+  scope: 'space' | 'procedure';
+  space: { name: string; description: string };
+  nodes: Array<{ path: string; kind: TestNodeKind; updatedAt?: string; procedure?: TestProcedure }>;
+  /** Images et vidéos citées : `file` est leur chemin dans l'archive, `key` celle qu'utilisent les procédures. */
+  assets: Array<{ key: string; file: string; name: string; mime: string; width: number; height: number; size: number }>;
+  campaigns?: Array<{
+    name: string;
+    description: string;
+    version: string;
+    status: TestCampaignStatus;
+    delivery: string | null;
+    startsOn: string | null;
+    endsOn: string | null;
+    runs: Array<{
+      procedure: string;
+      assignee: string | null;
+      status: TestRunStatus;
+      startedAt: string | null;
+      finishedAt: string | null;
+      results: Array<{ item: string; itemId: string; status: TestResultStatus; comment: string; by: string | null; at: string; media: string[] }>;
+    }>;
+  }>;
+}
+
+/** Résultat d'un import : les éléments créés (dossiers, procédures, modèles), les images reprises et les entrées écartées. */
+export interface TestImportResultDTO {
+  nodes: TestNodeDTO[];
+  assets: number;
+  skipped: number;
+}
+
 /** Historique d'une procédure : au plus tant de versions (hors étiquetées) ; les modifications d'une même personne à moins d'une minute d'écart se fondent. */
 export const TEST_VERSION_LIMITS = { perNode: 300, mergeMs: 60_000 } as const;
 
@@ -671,7 +716,8 @@ export interface TestSpaceDTO {
 }
 
 /** `template` : modèle de l'espace (procédure à copier, ou dont on insère des chapitres). */
-export type TestNodeKind = 'folder' | 'procedure' | 'template';
+export const TEST_NODE_KINDS = ['folder', 'procedure', 'template'] as const;
+export type TestNodeKind = (typeof TEST_NODE_KINDS)[number];
 
 export interface TestNodeDTO {
   id: number;

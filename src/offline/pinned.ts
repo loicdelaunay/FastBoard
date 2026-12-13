@@ -1,6 +1,7 @@
 import { reactive, watch } from 'vue';
 import type { BoardElement } from '@shared/boards';
 import { isDocPdf } from '@shared/docs';
+import { procedureAssets, testAssetUrl } from '@shared/testing';
 import { OFFLINE_LIMITS } from '@shared/offline';
 import { api } from '@/api';
 import { offlineApiKey } from '@/api/http';
@@ -12,14 +13,15 @@ import { offlineKey, PINNED_CACHE_PREFIX, unpinOffline, writeOffline } from './c
 import { connection } from './connection';
 
 /**
- * Espaces gardés hors ligne (clic droit sur un espace de documentation, de tableaux blancs ou un projet) : une copie
- * complète, sur cet appareil, actualisée toutes les heures (arbre, notes, tableaux, tickets avec leurs commentaires,
+ * Espaces gardés hors ligne (clic droit sur un espace de documentation, de tableaux blancs, de tests ou un projet) : une
+ * copie complète, sur cet appareil, actualisée toutes les heures (arbre, notes, tableaux, procédures et campagnes de
+ * test, tickets avec leurs commentaires,
  * leur historique et leurs pièces jointes, images et fichiers). Elle passe par les mêmes adresses que les écrans, qui la lisent
  * donc d'eux-mêmes quand le serveur ne répond plus. Ses entrées sont exemptées du ménage du cache, et ses images ont
  * leur propre cache. Le choix vaut pour cet appareil et ce compte ; il part à la déconnexion.
  */
 
-export type PinKind = 'docs' | 'boards' | 'project';
+export type PinKind = 'docs' | 'boards' | 'tests' | 'project';
 
 export interface PinnedSpace {
   kind: PinKind;
@@ -53,6 +55,7 @@ export const pinned = reactive({
 const SCREENS: Record<PinKind, Array<() => Promise<unknown>>> = {
   docs: [() => import('@/views/docs/DocSpacesView.vue'), () => import('@/views/docs/DocSpaceView.vue'), () => import('@/views/docs/DocFileRedirect.vue')],
   boards: [() => import('@/views/boards/BoardSpacesView.vue'), () => import('@/views/boards/BoardSpaceView.vue'), () => import('@/views/boards/BoardFileRedirect.vue'), () => import('chart.js/auto')],
+  tests: [() => import('@/views/testing/TestSpacesView.vue'), () => import('@/views/testing/TestSpaceView.vue'), () => import('@/views/testing/TestFileRedirect.vue')],
   project: [
     () => import('@/views/ProjectsView.vue'),
     () => import('@/views/project/ProjectLayout.vue'),
@@ -76,7 +79,7 @@ function load(userId: number | null): void {
   if (userId === null) return;
   try {
     const stored = JSON.parse(localStorage.getItem(storageKey(userId)) ?? '[]') as PinnedSpace[];
-    pinned.list = Array.isArray(stored) ? stored.filter((entry) => ['docs', 'boards', 'project'].includes(entry.kind) && Number.isInteger(entry.id)) : [];
+    pinned.list = Array.isArray(stored) ? stored.filter((entry) => ['docs', 'boards', 'tests', 'project'].includes(entry.kind) && Number.isInteger(entry.id)) : [];
   } catch {
     pinned.list = [];
   }
@@ -215,6 +218,31 @@ async function syncBoards(id: number, tag: string, userId: number, { images }: F
   return boards.length;
 }
 
+async function syncTests(id: number, tag: string, { images }: Files): Promise<number> {
+  const space = await keep(`/tests/spaces/${id}`, () => api.testSpace(id), tag);
+  const procedures = space.nodes.filter((node) => node.kind !== 'folder');
+  await pool(
+    procedures.map((node) => async () => {
+      const read = await keep(`/tests/nodes/${node.id}`, () => api.testProcedure(node.id), tag);
+      await keep(`/tests/nodes/${node.id}/comments`, () => api.testComments(node.id), tag);
+      for (const key of procedureAssets(read.procedure)) images.add(testAssetUrl(key));
+    }),
+  );
+  // Les campagnes, leurs exécutions et les captures des testeurs.
+  const { campaigns } = await keep(`/tests/spaces/${id}/campaigns`, () => api.testCampaigns(id), tag);
+  await pool(
+    campaigns.map((campaign) => async () => {
+      const { runs } = await keep(`/tests/campaigns/${campaign.id}`, () => api.testCampaign(campaign.id), tag);
+      for (const run of runs) {
+        const detail = await keep(`/tests/runs/${run.id}`, () => api.testRun(run.id), tag);
+        for (const key of procedureAssets(detail.procedure)) images.add(testAssetUrl(key));
+        for (const result of detail.results) for (const media of result.media) images.add(testAssetUrl(media.asset));
+      }
+    }),
+  );
+  return procedures.length;
+}
+
 async function syncProject(id: number, tag: string, { images, downloads }: Files): Promise<number> {
   const snapshot = await keep(`/projects/${id}`, () => api.snapshot(id), tag);
   // Les filtres enregistrés du projet (le menu des filtres les lit hors ligne aussi).
@@ -249,10 +277,21 @@ export async function syncSpace(entry: PinnedSpace): Promise<boolean> {
     await keep('/projects', () => api.projects(), COMMON_TAG);
     if (entry.kind === 'docs') await keep('/documentation/spaces', () => api.docSpaces(), COMMON_TAG);
     if (entry.kind === 'boards') await keep('/boards/spaces', () => api.boardSpaces(), COMMON_TAG);
+    if (entry.kind === 'tests') {
+      await keep('/tests/spaces', () => api.testSpaces(), COMMON_TAG);
+      await keep('/tests/my-runs', () => api.testMyRuns(), COMMON_TAG);
+    }
     // Une version plus récente de l'application a pu remplacer ce code : la page rechargée le reprendra.
     await Promise.all(SCREENS[entry.kind].map((load) => load().catch(() => undefined)));
     const files: Files = { images: new Set(), downloads: new Set() };
-    const items = entry.kind === 'docs' ? await syncDocs(entry.id, tag, userId, files) : entry.kind === 'boards' ? await syncBoards(entry.id, tag, userId, files) : await syncProject(entry.id, tag, files);
+    const items =
+      entry.kind === 'docs'
+        ? await syncDocs(entry.id, tag, userId, files)
+        : entry.kind === 'boards'
+          ? await syncBoards(entry.id, tag, userId, files)
+          : entry.kind === 'tests'
+            ? await syncTests(entry.id, tag, files)
+            : await syncProject(entry.id, tag, files);
     await keepFiles(entry.kind, entry.id, files);
     Object.assign(entry, { syncedAt: new Date().toISOString(), items, failed: false });
     return true;

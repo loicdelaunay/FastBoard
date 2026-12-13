@@ -1,17 +1,18 @@
 import type { BoardNodeKind } from './boards.ts';
 import type { DocNodeKind } from './docs.ts';
+import type { TestNodeKind } from './testing.ts';
 import { VERSION_TAG_LIMITS } from './versionTags.ts';
 
 /**
- * Étiquettes d'espace : l'état complet d'un espace de documentation, d'un espace de tableaux blancs ou d'un projet,
+ * Étiquettes d'espace : l'état complet d'un espace de documentation, de tableaux blancs, de tests ou d'un projet,
  * figé à un instant sous un nom (« v1.0 »). Tout son contenu est copié à part, rangé par empreinte avec les pièces
  * jointes figées : l'étiquette ne dépend plus de l'espace (modifications, corbeille vidée, historique purgé, images
- * remplacées) et ne change jamais. Elle se consulte en lecture seule, se télécharge et, pour la documentation et les
- * tableaux blancs, redonne un nouvel espace. Elle part avec l'espace, ou quand on la supprime.
+ * remplacées) et ne change jamais. Elle se consulte en lecture seule, se télécharge et, pour la documentation, les
+ * tableaux blancs et les tests, redonne un nouvel espace. Elle part avec l'espace, ou quand on la supprime.
  */
 
-export type SnapshotKind = 'docs' | 'boards' | 'project';
-export const SNAPSHOT_KINDS: readonly SnapshotKind[] = ['docs', 'boards', 'project'];
+export type SnapshotKind = 'docs' | 'boards' | 'tests' | 'project';
+export const SNAPSHOT_KINDS: readonly SnapshotKind[] = ['docs', 'boards', 'tests', 'project'];
 
 export const SNAPSHOT_LIMITS = {
   nameMax: VERSION_TAG_LIMITS.nameMax,
@@ -57,6 +58,17 @@ export interface BoardSnapshotContent {
   files: Array<{ ref: string; name: string; mime: string; file: SnapshotFileRef }>;
 }
 
+export interface TestSnapshotContent {
+  kind: 'tests';
+  space: { name: string; description: string };
+  /** Dossiers, procédures et modèles (le détail est dans `file`). */
+  nodes: Array<{ path: string; kind: TestNodeKind }>;
+  /** L'export complet de l'espace (`fastboard-tests.json` : procédures, campagnes et résultats). */
+  file: SnapshotFileRef;
+  /** Images et vidéos, par leur clé dans les procédures et leur chemin dans l'export (`images/…`). */
+  files: Array<{ key: string; path: string; name: string; mime: string; file: SnapshotFileRef }>;
+}
+
 export interface ProjectSnapshotContent {
   kind: 'project';
   project: { key: string; name: string };
@@ -66,7 +78,7 @@ export interface ProjectSnapshotContent {
   attachments: Array<{ id: number; ticketId: number; name: string; mime: string; size: number; file: SnapshotFileRef }>;
 }
 
-export type SnapshotContent = DocSnapshotContent | BoardSnapshotContent | ProjectSnapshotContent;
+export type SnapshotContent = DocSnapshotContent | BoardSnapshotContent | TestSnapshotContent | ProjectSnapshotContent;
 
 /** Adresse d'un fichier figé d'une étiquette (`name` : nom proposé au téléchargement). */
 export function snapshotFileUrl(snapshotId: number, hash: string, name?: string): string {

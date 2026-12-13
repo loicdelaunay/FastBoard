@@ -10,7 +10,11 @@ import {
   type SnapshotContent,
   type SnapshotKind,
   type SpaceSnapshotDTO,
+  type TestSnapshotContent,
 } from '../../shared/snapshots.ts';
+import type { TestExportFile } from '../../shared/testing.ts';
+import { createTestSpace, requireTestSpace, requireTestsEnabled } from '../testing/store.ts';
+import { buildTestSpaceExport, importTestContent, testExportEntries } from '../testing/transfer.ts';
 import { cleanTagName } from '../../shared/versionTags.ts';
 import { boardFile, boardFileRefs, storeAsset } from '../boards/assets.ts';
 import { withoutTemplateLink } from '../boards/elements.ts';
@@ -77,6 +81,9 @@ function requireAccess(ctx: AppContext, user: AuthUser, kind: SnapshotKind, spac
   } else if (kind === 'boards') {
     requireBoardsEnabled(ctx.db);
     requireBoardSpace(ctx, user, spaceId, level === 'read' ? 'reader' : level === 'write' ? 'editor' : 'owner');
+  } else if (kind === 'tests') {
+    requireTestsEnabled(ctx.db);
+    requireTestSpace(ctx, user, spaceId, level === 'read' ? 'reader' : level === 'write' ? 'editor' : 'owner');
   } else {
     requireProject(ctx, user, spaceId, level === 'read' ? undefined : 'project.edit');
   }
@@ -91,7 +98,7 @@ function requireSnapshot(ctx: AppContext, user: AuthUser, snapshotId: number, le
 
 /** Les personnes qui voient l'espace relisent ses étiquettes (liste ouverte). */
 function announce(ctx: AppContext, kind: SnapshotKind, spaceId: number): void {
-  const [view, column] = kind === 'docs' ? ['doc_access', 'space_id'] : kind === 'boards' ? ['board_access', 'space_id'] : ['project_access', 'project_id'];
+  const [view, column] = kind === 'docs' ? ['doc_access', 'space_id'] : kind === 'boards' ? ['board_access', 'space_id'] : kind === 'tests' ? ['test_access', 'space_id'] : ['project_access', 'project_id'];
   for (const { user_id } of ctx.db.all<{ user_id: number }>(`SELECT DISTINCT user_id FROM ${view} WHERE ${column} = ?`, spaceId)) {
     ctx.hub.sendToUser(user_id, { t: 'snapshots.changed', kind, spaceId });
   }
@@ -176,6 +183,21 @@ function freezeBoards(ctx: AppContext, user: AuthUser, spaceId: number, files: C
   };
 }
 
+function freezeTests(ctx: AppContext, user: AuthUser, spaceId: number, files: Collector): { content: TestSnapshotContent; items: number; spaceName: string } {
+  const bundle = buildTestSpaceExport(ctx, user, spaceId);
+  const shown: TestSnapshotContent['files'] = [];
+  for (const asset of bundle.content.assets) {
+    const data = bundle.files.get(asset.file);
+    if (data) shown.push({ key: asset.key, path: asset.file, name: asset.name, mime: asset.mime, file: files.keep(data, asset.mime, `asset:${asset.key}`, asset.name) });
+  }
+  const nodes = bundle.content.nodes.map((node) => ({ path: node.path, kind: node.kind }));
+  return {
+    content: { kind: 'tests', space: bundle.content.space, nodes, file: files.keepJson(bundle.content), files: shown },
+    items: nodes.filter((node) => node.kind === 'procedure').length,
+    spaceName: bundle.content.space.name,
+  };
+}
+
 function freezeProject(ctx: AppContext, user: AuthUser, projectId: number, files: Collector): { content: ProjectSnapshotContent; items: number; spaceName: string } {
   const access = requireProject(ctx, user, projectId);
   const snapshot = buildSnapshot(ctx.db, access);
@@ -214,7 +236,8 @@ export function createSnapshot(ctx: AppContext, actor: Actor, user: AuthUser, ki
   if (count >= SNAPSHOT_LIMITS.perSpace) throw conflict(`Un espace ne peut pas garder plus de ${SNAPSHOT_LIMITS.perSpace} étiquettes : supprimez-en une.`);
 
   const files = new Collector(ctx);
-  const frozen = kind === 'docs' ? freezeDocs(ctx, user, spaceId, files) : kind === 'boards' ? freezeBoards(ctx, user, spaceId, files) : freezeProject(ctx, user, spaceId, files);
+  const frozen =
+    kind === 'docs' ? freezeDocs(ctx, user, spaceId, files) : kind === 'boards' ? freezeBoards(ctx, user, spaceId, files) : kind === 'tests' ? freezeTests(ctx, user, spaceId, files) : freezeProject(ctx, user, spaceId, files);
   const manifest = files.keepJson(frozen.content);
   const bytes = [...files.sizes.values()].reduce((sum, size) => sum + size, 0);
   let id = 0;
@@ -271,6 +294,18 @@ export function snapshotFile(ctx: AppContext, user: AuthUser, snapshotId: number
   return frozen;
 }
 
+/** L'export figé d'une étiquette de tests, et les octets de ses images par chemin d'archive. */
+function testExport(ctx: AppContext, content: TestSnapshotContent): { content: TestExportFile; files: Map<string, Uint8Array> } | null {
+  const raw = readFrozen(ctx, content.file)?.data;
+  if (!raw) return null;
+  const files = new Map<string, Uint8Array>();
+  for (const file of content.files) {
+    const data = readFrozen(ctx, file.file)?.data;
+    if (data) files.set(file.path, new Uint8Array(data));
+  }
+  return { content: JSON.parse(raw.toString('utf8')) as TestExportFile, files };
+}
+
 const text = (ctx: AppContext, hash: string | null): string => (hash ? (readFrozen(ctx, hash)?.data.toString('utf8') ?? '') : '');
 const bytes = (ctx: AppContext, hash: string | null): Uint8Array | null => {
   const data = hash ? readFrozen(ctx, hash)?.data : null;
@@ -302,6 +337,10 @@ export function snapshotArchive(ctx: AppContext, user: AuthUser, snapshotId: num
       else put(`${node.kind === 'template' ? '_modeles/' : ''}${node.path}.json`, bytes(ctx, node.file));
     }
     for (const file of content.files) put(`_fichiers/${file.ref.replace(':', '-')}-${sanitizeFileName(file.name, 120)}`, bytes(ctx, file.file), false);
+  } else if (content.kind === 'tests') {
+    // Le même contenu que l'export de l'espace : réimportable tel quel.
+    const exported = testExport(ctx, content);
+    if (exported) Object.assign(files, testExportEntries(exported.content, exported.files, mtime));
   } else {
     put('projet.json', bytes(ctx, content.file));
     for (const attachment of content.attachments) put(`pieces-jointes/${attachment.ticketId}/${attachment.id}-${sanitizeFileName(attachment.name, 120)}`, bytes(ctx, attachment.file), false);
@@ -313,7 +352,7 @@ export function snapshotArchive(ctx: AppContext, user: AuthUser, snapshotId: num
 }
 
 /**
- * Nouvel espace à partir de l'étiquette (documentation, tableaux blancs) : son contenu tel qu'il était, sous le nom
+ * Nouvel espace à partir de l'étiquette (documentation, tableaux blancs, tests) : son contenu tel qu'il était, sous le nom
  * donné (par défaut « Espace (étiquette) »). Il faut pouvoir créer un espace ; la personne en est propriétaire.
  */
 export function restoreSnapshot(ctx: AppContext, actor: Actor, user: AuthUser, snapshotId: number, rawName?: string): { kind: SnapshotKind; spaceId: number } {
@@ -342,6 +381,15 @@ export function restoreSnapshot(ctx: AppContext, actor: Actor, user: AuthUser, s
     ctx.docRooms.publishTree(space.id);
     ctx.logger.info('docs', `Espace recréé depuis l’étiquette « ${row.name} » : ${name}`, { snapshotId, spaceId: space.id }, actor.userId);
     return { kind: 'docs', spaceId: space.id };
+  }
+  if (content.kind === 'tests') {
+    requireGlobal(user, 'tests.create');
+    const exported = testExport(ctx, content);
+    if (!exported) throw notFound('Le contenu de cette étiquette est introuvable.');
+    const space = createTestSpace(ctx, user, { name, description: content.space.description });
+    importTestContent(ctx, actor, space.id, exported.content, (path) => exported.files.get(path));
+    ctx.logger.info('tests', `Espace recréé depuis l’étiquette « ${row.name} » : ${name}`, { snapshotId, spaceId: space.id }, actor.userId);
+    return { kind: 'tests', spaceId: space.id };
   }
   requireGlobal(user, 'boards.create');
   const space = createBoardSpace(ctx, user, { name, description: content.space.description });

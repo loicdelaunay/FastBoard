@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { testAssetUrl, type TestMedia } from '@shared/testing';
+import type { TestMedia } from '@shared/testing';
+import { useTestAssetUrl } from './assetUrl';
 import TestAnnotationLayer from './TestAnnotationLayer.vue';
 
 /** Image, GIF ou vidéo d'une procédure, avec ses annotations par-dessus (elles suivent l'image à toute taille). */
@@ -13,6 +14,7 @@ const height = computed(() => props.media.height || natural.value?.height || 0);
 const ratio = computed(() => (width.value > 0 && height.value > 0 ? `${width.value} / ${height.value}` : undefined));
 const isVideo = computed(() => props.media.mime.startsWith('video/'));
 const failed = ref(false);
+const testAssetUrl = useTestAssetUrl();
 
 function measure(event: Event): void {
   const target = event.target as HTMLImageElement | HTMLVideoElement;

@@ -59,6 +59,10 @@ export async function performChange(action: AiChangeAction): Promise<AiChangeAct
       const { node } = await api.boardCreateNode(action.spaceId, action.path, 'board', action.elements);
       return { ...action, nodeId: node.id };
     }
+    case 'test.create': {
+      const { node } = await api.testCreateNode(action.spaceId, { path: action.path, kind: 'procedure', procedure: action.procedure });
+      return { ...action, nodeId: node.id };
+    }
     default:
       throw new Error(OUTDATED());
   }
@@ -101,6 +105,9 @@ export async function undoChange(action: AiChangeAction): Promise<AiChangeAction
       return action;
     case 'board.create':
       if (action.nodeId) await api.boardDeleteNode(action.nodeId);
+      return { ...action, nodeId: null };
+    case 'test.create':
+      if (action.nodeId) await api.testDeleteNode(action.nodeId);
       return { ...action, nodeId: null };
     default:
       throw new Error(OUTDATED());

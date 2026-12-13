@@ -808,7 +808,7 @@ export const favoriteKindSchema = z.enum(FAVORITE_KINDS as [string, ...string[]]
 
 // --- Étiquettes d'espace (documentation, tableaux blancs, projets) ------------------------------------------------------
 
-const snapshotKind = z.enum(SNAPSHOT_KINDS as [string, ...string[]]).describe('`docs` : espace de documentation ; `boards` : espace de tableaux blancs ; `project` : projet.');
+const snapshotKind = z.enum(SNAPSHOT_KINDS as [string, ...string[]]).describe('`docs` : espace de documentation ; `boards` : espace de tableaux blancs ; `tests` : espace de tests ; `project` : projet.');
 export const snapshotListSchema = z.object({
   kind: snapshotKind,
   spaceId: z.coerce.number().int().positive().describe('Identifiant de l’espace (ou du projet).'),

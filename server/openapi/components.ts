@@ -239,7 +239,7 @@ export const componentSchemas: Record<string, Schema> = {
   }),
   SpaceSnapshot: obj({
     id: int(),
-    kind: str('`docs`, `boards` ou `project`.', { enum: ['docs', 'boards', 'project'] }),
+    kind: str('`docs`, `boards`, `tests` ou `project`.', { enum: ['docs', 'boards', 'tests', 'project'] }),
     spaceId: int('Espace (ou projet) étiqueté.'),
     name: str('Nom de l’étiquette.'),
     description: str(),

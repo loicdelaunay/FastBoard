@@ -11,6 +11,7 @@ import { useConfirm } from 'primevue/useconfirm';
 import type { TestSpaceDTO } from '@shared/testing';
 import { api } from '@/api';
 import FavoriteStar from '@/components/common/FavoriteStar.vue';
+import OfflinePinBadge from '@/components/common/OfflinePinBadge.vue';
 import SpaceRoleIcon from '@/components/common/SpaceRoleIcon.vue';
 import TestSpaceDialog from '@/components/testing/TestSpaceDialog.vue';
 import { t } from '@/i18n';
@@ -22,6 +23,8 @@ import { formatRelative } from '@/utils/format';
 import { notifyError } from '@/utils/notify';
 import { matchesQuery } from '@/utils/search';
 import { testSpaceMenuExtras } from '@/components/testing/spaceMenu';
+import { pinnedMenuItems } from '@/composables/usePinnedMenu';
+import { notifyTestImport, pickTestArchive } from '@/components/testing/transfer';
 
 /** Page « Tests » : les espaces de procédures et de campagnes accessibles. */
 const store = useTestingStore();
@@ -57,6 +60,8 @@ const menuItems = computed<MenuItem[]>(() => {
     },
     ...(space.role === 'owner' ? [{ label: t('Modifier l’espace'), icon: 'pi pi-pencil', command: () => (settingsOpen.value = true) }] : []),
     ...testSpaceMenuExtras(space),
+    { separator: true },
+    ...pinnedMenuItems('tests', space.id, space.name),
     ...(space.role === 'owner' ? [{ separator: true }, { label: t('Supprimer l’espace'), icon: 'pi pi-trash', class: 'menu-danger', command: () => remove(space) }] : []),
   ];
 });
@@ -87,6 +92,24 @@ function remove(space: TestSpaceDTO): void {
 }
 
 const refresh = () => store.fetchSpaces().catch(() => undefined);
+
+/** Nouvel espace tiré d'une archive exportée (espace ou procédure), ouvert aussitôt. */
+const importing = ref(false);
+async function importSpace(): Promise<void> {
+  const archive = await pickTestArchive();
+  if (!archive) return;
+  importing.value = true;
+  try {
+    const result = await api.testImportSpace(archive);
+    notifyTestImport(result);
+    await store.fetchSpaces();
+    open(result.space);
+  } catch (error) {
+    notifyError(error);
+  } finally {
+    importing.value = false;
+  }
+}
 </script>
 
 <template>
@@ -96,7 +119,10 @@ const refresh = () => store.fetchSpaces().catch(() => undefined);
         <h1 class="page-title">{{ $t('Tests') }}</h1>
         <p class="muted">{{ $t('Procédures de test écrites chapitre par chapitre, avec des images annotées, puis passées en campagnes.') }}</p>
       </div>
-      <Button v-if="auth.can('tests.create')" :label="$t('Nouvel espace')" icon="pi pi-plus" :disabled="connection.offline" @click="createOpen = true" />
+      <div v-if="auth.can('tests.create')" class="head-actions">
+        <Button v-tooltip.bottom="$t('Créer un espace à partir d’une archive exportée')" :label="$t('Importer (.zip)')" icon="pi pi-upload" severity="secondary" outlined :loading="importing" :disabled="connection.offline" data-test="tests-import-space" @click="importSpace" />
+        <Button :label="$t('Nouvel espace')" icon="pi pi-plus" :disabled="connection.offline" @click="createOpen = true" />
+      </div>
     </header>
 
     <IconField v-if="store.spaces.length" class="search">
@@ -111,6 +137,7 @@ const refresh = () => store.fetchSpaces().catch(() => undefined);
         <div class="top">
           <i class="pi pi-verified icon"></i>
           <strong class="truncate" :title="space.name">{{ space.name }}</strong>
+          <OfflinePinBadge kind="tests" :id="space.id" />
           <FavoriteStar kind="tests" :id="space.id" />
           <SpaceRoleIcon :role="space.role" :admin-access="space.adminAccess" />
         </div>
@@ -149,6 +176,11 @@ const refresh = () => store.fetchSpaces().catch(() => undefined);
   justify-content: space-between;
   gap: 1rem;
   margin-bottom: 1rem;
+}
+.head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
 }
 .search {
   max-width: 26rem;

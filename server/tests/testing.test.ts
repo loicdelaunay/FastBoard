@@ -10,9 +10,11 @@ import {
   sanitizeOp,
   sanitizeProcedure,
   type TestChapter,
+  type TestExportFile,
   type TestItem,
   type TestProcedure,
 } from '../../shared/testing.ts';
+import { strFromU8, unzipSync } from 'fflate';
 import { Db } from '../db/database.ts';
 import { migrate } from '../db/migrations.ts';
 import { bootServer, type TestClient } from './helpers.ts';
@@ -324,12 +326,95 @@ describe('module Tests (API)', () => {
     assert.deepEqual((await vera.get(`/api/graph?scope=test&id=${ids.proc}`)).body.graph.edges, []);
   });
 
+  it('exporte en .zip (JSON lisible, images, Markdown) et réimporte dans un espace ou un nouvel espace', async () => {
+    const exported = await bob.raw('GET', `/api/tests/spaces/${ids.space}/export`);
+    assert.equal(exported.status, 200);
+    assert.equal(exported.headers.get('content-type'), 'application/zip');
+    const files = unzipSync(new Uint8Array(exported.bytes));
+    const content = JSON.parse(strFromU8(files['fastboard-tests.json']!)) as TestExportFile;
+    assert.equal(content.format, 'fastboard-tests');
+    assert.equal(content.scope, 'space');
+    assert.deepEqual(content.nodes.map((node) => `${node.kind}:${node.path}`), ['folder:Compte', 'procedure:Compte/Connexion']);
+    const media = (content.nodes[1]!.procedure!.chapters[0]!.steps[0] as TestItem).media[0]!;
+    const asset = content.assets.find((entry) => entry.key === media.asset)!;
+    assert.deepEqual(Buffer.from(files[asset.file]!), PNG, 'l’image est dans l’archive');
+    assert.equal(content.campaigns?.[0]?.name, 'Recette v2.3', 'les campagnes sont gardées pour mémoire');
+    assert.equal(content.campaigns?.[0]?.runs[0]?.results[0]?.status, 'passed');
+    assert.ok(strFromU8(files['procedures/Compte/Connexion.md']!).startsWith('# Connexion'), 'la procédure se lit aussi en Markdown');
+    assert.equal((await eve.raw('GET', `/api/tests/nodes/${ids.proc}/export`)).status, 200, 'une lectrice exporte');
+
+    // Réimport dans le même espace : un nouveau nom, une nouvelle image, le reste identique.
+    assert.equal((await vera.raw('POST', `/api/tests/spaces/${ids.space}/import`, exported.bytes, { 'Content-Type': 'application/zip' })).status, 403);
+    const imported = await bob.raw('POST', `/api/tests/spaces/${ids.space}/import?folder=Import`, exported.bytes, { 'Content-Type': 'application/zip' });
+    assert.equal(imported.status, 200);
+    assert.deepEqual(imported.json.nodes.map((node: { kind: string; path: string }) => `${node.kind}:${node.path}`), ['folder:Import/Compte', 'procedure:Import/Compte/Connexion']);
+    assert.equal(imported.json.assets, 1);
+    const copy = (await bob.get(`/api/tests/nodes/${imported.json.nodes[1].id}`)).body.procedure;
+    const copied = copy.chapters[0].steps[0].media[0];
+    assert.notEqual(copied.asset, media.asset, 'l’image a sa propre clé');
+    assert.deepEqual(copied.annotations, media.annotations, 'avec ses annotations');
+    assert.equal((await bob.raw('GET', `/api/test-assets/${copied.asset}`)).status, 200);
+
+    // Une procédure seule, deux fois : « (2) ».
+    const single = await bob.raw('GET', `/api/tests/nodes/${ids.proc}/export`);
+    const again = await bob.raw('POST', `/api/tests/spaces/${ids.space}/import`, single.bytes, { 'Content-Type': 'application/zip' });
+    assert.deepEqual(again.json.nodes.map((node: { path: string }) => node.path), ['Compte/Connexion (2)']);
+
+    // Nouvel espace tiré de l'archive.
+    const eveSpace = await eve.raw('POST', '/api/tests/import', exported.bytes, { 'Content-Type': 'application/zip' });
+    assert.equal(eveSpace.status, 201, 'tests.create : tout membre crée un espace');
+    assert.equal(eveSpace.json.space.name, 'Recette', 'le nom de l’export');
+    assert.equal((await eve.del(`/api/tests/spaces/${eveSpace.json.space.id}`)).status, 200);
+    const created = await bob.raw('POST', '/api/tests/import?name=Copie', exported.bytes, { 'Content-Type': 'application/zip' });
+    assert.equal(created.status, 201);
+    assert.equal(created.json.space.name, 'Copie');
+    assert.equal(created.json.nodes.length, 2);
+    await bob.del(`/api/tests/spaces/${created.json.space.id}`);
+    assert.equal((await bob.raw('POST', '/api/tests/import', Buffer.from('pas un zip'), { 'Content-Type': 'application/zip' })).status, 400);
+    for (const node of [...imported.json.nodes.slice().reverse(), ...again.json.nodes]) await bob.del(`/api/tests/nodes/${node.id}`);
+  });
+
+  it('pose une étiquette d’espace, la télécharge et en tire un nouvel espace', async () => {
+    const created = await bob.post('/api/snapshots', { kind: 'tests', spaceId: ids.space, name: 'Recette v2.3' });
+    assert.equal(created.status, 201);
+    const snapshot = created.body.snapshot;
+    assert.equal(snapshot.items, 1, 'une procédure');
+    assert.equal((await vera.post('/api/snapshots', { kind: 'tests', spaceId: ids.space, name: 'Autre' })).status, 403, 'une lectrice n’étiquette pas');
+    assert.equal((await app.client().get(`/api/snapshots/${snapshot.id}`)).status, 401);
+    const read = (await vera.get(`/api/snapshots/${snapshot.id}`)).body.content;
+    assert.equal(read.kind, 'tests');
+    assert.equal(read.files.length, 1, 'l’image est figée');
+    const frozen = (await vera.get(`/api/snapshots/${snapshot.id}/files/${read.file}`)).body as TestExportFile;
+    assert.equal(frozen.nodes.find((node) => node.kind === 'procedure')?.path, 'Compte/Connexion');
+
+    // L'espace change ensuite : l'étiquette, non.
+    await bob.post(`/api/tests/nodes/${ids.proc}/ops`, { ops: [{ op: 'step.update', id: 'it1', patch: { action: 'Changée après l’étiquette' } }] });
+    const again = (await vera.get(`/api/snapshots/${snapshot.id}/files/${read.file}`)).body as TestExportFile;
+    assert.notEqual((again.nodes.find((node) => node.kind === 'procedure')!.procedure!.chapters[0]!.steps[0] as TestItem).action, 'Changée après l’étiquette');
+
+    const archive = await vera.raw('GET', `/api/snapshots/${snapshot.id}/download`);
+    const files = unzipSync(new Uint8Array(archive.bytes));
+    assert.ok(files['fastboard-tests.json'] && files['etiquette.json']);
+    assert.ok(Object.keys(files).some((name) => name.startsWith('images/')));
+
+    const restored = await bob.post(`/api/snapshots/${snapshot.id}/restore`, { name: 'Recette figée' });
+    assert.equal(restored.status, 201);
+    assert.equal(restored.body.kind, 'tests');
+    const space = (await bob.get(`/api/tests/spaces/${restored.body.spaceId}`)).body;
+    assert.equal(space.space.name, 'Recette figée');
+    const copy = space.nodes.find((node: { kind: string }) => node.kind === 'procedure');
+    const media = (await bob.get(`/api/tests/nodes/${copy.id}`)).body.procedure.chapters[0].steps[0].media[0];
+    assert.equal((await bob.raw('GET', `/api/test-assets/${media.asset}`)).status, 200, 'l’image revient dans le nouvel espace');
+    await bob.del(`/api/tests/spaces/${restored.body.spaceId}`);
+    assert.equal((await bob.del(`/api/snapshots/${snapshot.id}`)).status, 200);
+  });
+
   it('cherche, met à la corbeille, restaure et coupe le module', async () => {
     const hits = (await vera.get('/api/tests/search?q=connexion')).body.procedures;
     assert.equal(hits[0].id, ids.proc);
     assert.equal((await eve.get('/api/tests/search?q=connexion')).body.procedures.length, 1, 'eve est membre désormais');
     await bob.del(`/api/tests/nodes/${ids.proc}`);
-    assert.equal((await bob.get(`/api/tests/spaces/${ids.space}/trash`)).body.nodes.length, 1);
+    assert.ok((await bob.get(`/api/tests/spaces/${ids.space}/trash`)).body.nodes.some((node: { id: number }) => node.id === ids.proc));
     assert.equal((await bob.get(`/api/tests/nodes/${ids.proc}`)).status, 404);
     assert.equal((await bob.post(`/api/tests/nodes/${ids.proc}/restore`)).status, 200);
     assert.equal((await bob.put('/api/admin/tests', { enabled: false })).status, 403, 'réservé à l’administration');

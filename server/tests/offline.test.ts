@@ -10,13 +10,13 @@ describe('lecture seule hors ligne', () => {
   it('garde les lectures de l’application, pas l’administration, la connexion, l’IA, les exports ni les recherches', () => {
     for (const path of ['/me', '/projects', '/projects/3/tickets', '/documentation/spaces/2', '/boards/nodes/7', '/notifications?limit=20', '/app'])
       assert.equal(offlineCacheable(path), true, path);
-    for (const path of ['/admin/ai', '/admin', '/auth/providers', '/ai/conversations', '/backups', '/tokens', '/me/tokens', '/documentation/spaces/2/export', '/search?q=abc', '/documentation/search?q=x', '/documentation/tags?q=v1', '/users?q=al'])
+    for (const path of ['/admin/ai', '/admin', '/auth/providers', '/ai/conversations', '/backups', '/tokens', '/me/tokens', '/documentation/spaces/2/export', '/search?q=abc', '/documentation/search?q=x', '/documentation/tags?q=v1', '/users?q=al', '/tests/search?q=connexion', '/tests/spaces/2/export', '/tests/nodes/5/export', '/admin/tests'])
       assert.equal(offlineCacheable(path), false, path);
   });
 
   it('un espace gardé hors ligne : ses lectures se gardent, ses fichiers joints sont servis par le service worker', () => {
     // Ce que lit la copie d'un espace gardé (src/offline/pinned.ts) doit pouvoir se garder.
-    for (const path of ['/me', '/users', '/projects', '/documentation/spaces', '/boards/spaces', '/documentation/spaces/2', '/documentation/nodes/5', '/documentation/nodes/5/comments', '/boards/spaces/3', '/boards/nodes/8', '/projects/4', '/tickets/9/comments', '/tickets/9/history', '/tickets/9/attachments'])
+    for (const path of ['/me', '/users', '/projects', '/documentation/spaces', '/boards/spaces', '/documentation/spaces/2', '/documentation/nodes/5', '/documentation/nodes/5/comments', '/boards/spaces/3', '/boards/nodes/8', '/projects/4', '/tickets/9/comments', '/tickets/9/history', '/tickets/9/attachments', '/tests/spaces', '/tests/my-runs', '/tests/spaces/2', '/tests/nodes/5', '/tests/nodes/5/comments', '/tests/spaces/2/campaigns', '/tests/campaigns/3', '/tests/runs/4'])
       assert.equal(offlineCacheable(path), true, path);
     assert.equal(isPinnableFile('/api/attachments/12/download'), true);
     assert.equal(isPinnableFile('/api/documentation/nodes/7/raw'), true, 'pièce jointe d’une note');

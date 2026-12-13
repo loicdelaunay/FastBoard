@@ -8,6 +8,7 @@ import Textarea from 'primevue/textarea';
 import { useConfirm } from 'primevue/useconfirm';
 import { SNAPSHOT_LIMITS, type SnapshotKind, type SpaceSnapshotDTO } from '@shared/snapshots';
 import { api } from '@/api';
+import { spaceRoute } from '@/utils/openRoute';
 import { t } from '@/i18n';
 import { connection } from '@/offline/connection';
 import { realtime } from '@/realtime/socket';
@@ -17,8 +18,8 @@ import { formatDateTime, formatRelative } from '@/utils/format';
 import { notify, notifyError } from '@/utils/notify';
 
 /**
- * Étiquettes d'un espace de documentation, d'un espace de tableaux blancs ou d'un projet : en poser une fige tout son
- * contenu tel qu'il est ; chacune se consulte en lecture seule, se télécharge, redonne un espace (documentation,
+ * Étiquettes d'un espace de documentation, de tableaux blancs, de tests ou d'un projet : en poser une fige tout son
+ * contenu tel qu'il est ; chacune se consulte en lecture seule, se télécharge, redonne un espace (documentation, tests,
  * tableaux) et se supprime. Le serveur vérifie les droits ; l'interface ne fait que masquer.
  */
 const props = defineProps<{
@@ -41,8 +42,8 @@ const name = ref('');
 const description = ref('');
 const busy = ref(false);
 
-const ITEMS: Record<SnapshotKind, string> = { docs: '{n} note|{n} notes', boards: '{n} tableau|{n} tableaux', project: '{n} ticket|{n} tickets' };
-const restorable = computed(() => props.kind !== 'project' && auth.can(props.kind === 'docs' ? 'docs.create' : 'boards.create'));
+const ITEMS: Record<SnapshotKind, string> = { docs: '{n} note|{n} notes', boards: '{n} tableau|{n} tableaux', tests: '{n} procédure|{n} procédures', project: '{n} ticket|{n} tickets' };
+const restorable = computed(() => props.kind !== 'project' && auth.can(`${props.kind}.create` as 'docs.create' | 'boards.create' | 'tests.create'));
 const writable = computed(() => props.canWrite && !connection.offline);
 
 async function load(): Promise<void> {
@@ -99,7 +100,7 @@ async function restore(snapshot: SpaceSnapshotDTO): Promise<void> {
     const created = await api.restoreSpaceSnapshot(snapshot.id);
     visible.value = false;
     notify('success', t('Nouvel espace créé'), t('Le contenu de « {name} » est dans un nouvel espace.', { name: snapshot.name }));
-    void router.push(created.kind === 'docs' ? { name: 'doc-space', params: { spaceId: created.spaceId } } : { name: 'board-space', params: { spaceId: created.spaceId } });
+    void router.push(spaceRoute(created.kind, created.spaceId));
   } catch (error) {
     notifyError(error);
   }

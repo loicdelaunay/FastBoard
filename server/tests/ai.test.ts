@@ -515,6 +515,43 @@ describe('assistant IA', () => {
     assert.equal(merged.body.count, 2, 'la forme part avec son lien');
   });
 
+  it('lit les tests et rédige une procédure, dans les droits de la personne', async () => {
+    const spaceId = (await bob.post('/api/tests/spaces', { name: 'Recette IA' })).body.space.id as number;
+    await bob.post(`/api/tests/spaces/${spaceId}/members`, { userId: ids.vera, role: 'reader' });
+    const toolOutput = () => JSON.parse(provider.requests.at(-1)!.body.messages.at(-1)!.content as string) as Record<string, any>;
+
+    await chat(bob, 'Bonjour');
+    const names = provider.requests.at(-1)!.body.tools!.map((tool) => tool.function.name);
+    assert.ok(names.includes('read_test') && names.includes('list_tests') && !names.includes('create_test'), 'écriture seulement autorisée');
+    assert.ok((provider.requests.at(-1)!.body.messages[0]!.content as string).includes('« read_test »'));
+
+    const draft = {
+      space: spaceId,
+      path: 'Compte/Connexion',
+      description: 'Vérifier la connexion.',
+      chapters: [{ title: 'Connexion', items: [{ action: 'Saisir le mot de passe', expected: 'Le tableau de bord s’ouvre' }, { note: 'Compte de test : demo', kind: 'tip' }, { action: 'Se déconnecter', expected: 'Retour à l’accueil' }] }],
+    };
+    const created = changesOf(events((await chat(bob, `outil:create_test ${JSON.stringify(draft)}`, {}, true)).body));
+    assert.equal(created[0]!.state, 'applied');
+    assert.equal(created[0]!.action.kind, 'test.create');
+    const nodeId = (created[0]!.action as { nodeId: number }).nodeId;
+    const procedure = (await bob.get(`/api/tests/nodes/${nodeId}`)).body.procedure;
+    assert.equal(procedure.status, 'draft');
+    assert.deepEqual(procedure.chapters[0].steps.map((step: { type: string }) => step.type), ['item', 'note', 'item']);
+
+    await chat(vera, `outil:read_test {"procedure":${nodeId}}`);
+    assert.match(toolOutput().markdown, /Saisir le mot de passe/);
+    assert.deepEqual(Object.keys(toolOutput().itemIds), ['1.1', '1.2']);
+    // Une lectrice ne rédige pas ; hors de l'espace, rien ; proposer ne crée rien.
+    assert.equal(changesOf(events((await chat(vera, `outil:create_test ${JSON.stringify({ ...draft, path: 'Autre' })}`, {}, true)).body)).length, 0);
+    await bob.del(`/api/tests/spaces/${spaceId}/members/${ids.vera}`);
+    await chat(vera, `outil:read_test {"procedure":${nodeId}}`);
+    assert.match(String(toolOutput().error), /introuvable/i);
+    const proposed = changesOf(events((await chat(bob, `outil:create_test ${JSON.stringify({ ...draft, path: 'Plus tard' })}`, {}, true, { writeMode: 'propose' })).body));
+    assert.equal(proposed[0]!.state, 'pending');
+    assert.equal((await bob.get(`/api/tests/spaces/${spaceId}`)).body.nodes.filter((node: { kind: string }) => node.kind === 'procedure').length, 1);
+  });
+
   describe('documentation', () => {
     let spaceId = 0;
     let noteId = 0;

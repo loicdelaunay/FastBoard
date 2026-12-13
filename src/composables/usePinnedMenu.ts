@@ -5,7 +5,7 @@ import { notify } from '@/utils/notify';
 
 const items = (n: number): string => t('{n} élément|{n} éléments', { n });
 
-/** Entrées « Garder hors ligne » du clic droit d'un espace (documentation, tableaux blancs, projet). */
+/** Entrées « Garder hors ligne » du clic droit d'un espace (documentation, tableaux blancs, tests, projet). */
 export function pinnedMenuItems(kind: PinKind, id: number, name: string): MenuItem[] {
   const entry = pinnedEntry(kind, id);
   if (!entry) {

@@ -37,6 +37,8 @@ export interface ToolDefinition {
   docs?: boolean;
   /** Outil des tableaux blancs : proposé seulement s'ils sont activés. */
   boards?: boolean;
+  /** Outil des tests : proposé seulement si le module est activé. */
+  tests?: boolean;
   /** Outil qui montre des images : proposé seulement aux modèles avec vision. */
   vision?: boolean;
   /** Outil qui fait dessiner une image au panneau : proposé seulement s'il sait le faire. */

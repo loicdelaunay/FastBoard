@@ -17,10 +17,12 @@ import TestHistoryDialog from '@/components/testing/TestHistoryDialog.vue';
 import TestMembersDialog from '@/components/testing/TestMembersDialog.vue';
 import TestProcedureEditor from '@/components/testing/TestProcedureEditor.vue';
 import TestRunView from '@/components/testing/TestRunView.vue';
+import SpaceSnapshotsDialog from '@/components/common/SpaceSnapshotsDialog.vue';
 import TestSpaceDialog from '@/components/testing/TestSpaceDialog.vue';
 import TestTrashDialog from '@/components/testing/TestTrashDialog.vue';
 import TestTree from '@/components/testing/TestTree.vue';
 import { testSpaceMenuExtras } from '@/components/testing/spaceMenu';
+import { importTestArchiveInto } from '@/components/testing/transfer';
 import { t } from '@/i18n';
 import { connection } from '@/offline/connection';
 import { useAuthStore } from '@/stores/auth';
@@ -182,11 +184,13 @@ const membersOpen = ref(false);
 const settingsOpen = ref(false);
 const trashOpen = ref(false);
 const historyOpen = ref(false);
+const snapshotsOpen = ref(false);
 const spaceMenu = ref<InstanceType<typeof Menu> | null>(null);
 const spaceMenuItems = computed<MenuItem[]>(() => [
   { label: t('Membres'), icon: 'pi pi-users', command: () => (membersOpen.value = true) },
   ...(store.isOwner ? [{ label: t('Modifier l’espace'), icon: 'pi pi-pencil', command: () => (settingsOpen.value = true) }] : []),
   { label: t('Corbeille'), icon: 'pi pi-trash', command: () => (trashOpen.value = true) },
+  { label: t('Étiquettes de l’espace…'), icon: 'pi pi-tag', command: () => (snapshotsOpen.value = true) },
   ...(store.space ? testSpaceMenuExtras(store.space) : []),
 ]);
 
@@ -233,6 +237,7 @@ watch(
         @save-template="(node) => duplicate(node, 'template')"
         @from-template="askFromTemplate"
         @move="move"
+        @import-here="(folder) => store.space && void importTestArchiveInto(store.space.id, folder)"
         @collapse="treeHidden = true"
       />
       <footer class="space-foot">
@@ -331,6 +336,7 @@ watch(
     <TestMembersDialog v-model:visible="membersOpen" :users="users" />
     <TestSpaceDialog v-model:visible="settingsOpen" :space="store.space" @saved="store.reload(spaceId)" />
     <TestTrashDialog v-model:visible="trashOpen" :space-id="spaceId" />
+    <SpaceSnapshotsDialog v-if="store.space" v-model:visible="snapshotsOpen" kind="tests" :space-id="store.space.id" :space-name="store.space.name" :can-write="store.canEdit" :can-manage="store.isOwner" />
     <TestHistoryDialog v-if="opened" v-model:visible="historyOpen" :node-id="opened.id" :title="testTitle(opened.path)" :users="users" />
   </div>
 

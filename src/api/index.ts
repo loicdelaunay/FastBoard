@@ -66,6 +66,7 @@ import type {
   TestMemberDTO,
   TestNodeDTO,
   TestNodeKind,
+  TestImportResultDTO,
   TestOp,
   TestProcedure,
   TestProcedureDTO,
@@ -526,6 +527,9 @@ export const api = {
   testTagVersion: (nodeId: number, name: string, versionId?: number | null) => http<{ version: TestVersionDTO }>('POST', `/tests/nodes/${nodeId}/tags`, { body: versionId ? { name, versionId } : { name } }),
   testSetVersionTag: (nodeId: number, versionId: number, name: string | null) => http<{ version: TestVersionDTO }>('PUT', `/tests/nodes/${nodeId}/versions/${versionId}/tag`, { body: { name } }),
   testLinks: (nodeId: number) => http<BoardLinksDTO>('GET', `/tests/nodes/${nodeId}/links`),
+  testImport: (spaceId: number, archive: File, folder = '') =>
+    http<TestImportResultDTO>('POST', `/tests/spaces/${spaceId}/import${folder ? `?folder=${encodeURIComponent(folder)}` : ''}`, { rawBody: archive, contentType: 'application/zip' }),
+  testImportSpace: (archive: File) => http<TestImportResultDTO & { space: TestSpaceDTO }>('POST', '/tests/import', { rawBody: archive, contentType: 'application/zip' }),
   testComments: (nodeId: number) => http<{ comments: TestCommentDTO[] }>('GET', `/tests/nodes/${nodeId}/comments`),
   testComment: (nodeId: number, input: { body: string; target?: string; parentId?: number }) => http<{ comment: TestCommentDTO }>('POST', `/tests/nodes/${nodeId}/comments`, { body: input }),
   testUpdateComment: (commentId: number, input: { body?: string; resolved?: boolean }) => http<{ comment: TestCommentDTO }>('PATCH', `/tests/comments/${commentId}`, { body: input }),

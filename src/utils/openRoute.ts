@@ -28,6 +28,9 @@ export function openRoute(to: RouteLocationRaw, event?: Event | null): void {
 /** Pages qu'on ouvre souvent depuis une liste de liens. */
 export const boardRoute = (boardId: number): RouteLocationRaw => ({ name: 'board-file', params: { boardId } });
 export const noteRoute = (nodeId: number): RouteLocationRaw => ({ name: 'doc-file', params: { nodeId } });
+/** Page d'un espace (documentation, tableaux blancs, tests) ou d'un projet. */
+export const spaceRoute = (kind: 'docs' | 'boards' | 'tests' | 'project', spaceId: number): RouteLocationRaw =>
+  kind === 'docs' ? { name: 'doc-space', params: { spaceId } } : kind === 'boards' ? { name: 'board-space', params: { spaceId } } : kind === 'tests' ? { name: 'test-space', params: { spaceId } } : `/p/${spaceId}`;
 export const ticketRoute = (ticket: { id: number; projectId: number }): RouteLocationRaw => ({ name: 'project', params: { projectId: ticket.projectId }, query: { ticket: String(ticket.id) } });
 
 /** Ouvre un ticket, connu par son seul identifiant, dans un autre onglet du navigateur. */

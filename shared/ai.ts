@@ -2,6 +2,7 @@
 
 import type { TicketStatus } from './constants.ts';
 import type { BoardElement } from './boards.ts';
+import type { TestProcedure } from './testing.ts';
 
 export const DEFAULT_AI_BASE_URL = 'https://api.openai.com/v1';
 export const DEFAULT_AI_MODEL = 'gpt-4o-mini';
@@ -218,7 +219,7 @@ export interface AiChatRequest {
  * réponse, cliquable.
  */
 export interface AiSourceDTO {
-  kind: 'ticket' | 'doc' | 'board' | 'project';
+  kind: 'ticket' | 'doc' | 'board' | 'test' | 'project';
   id: number;
   /** Ce qui s'affiche : clé et titre d'un ticket, titre d'une note… */
   label: string;
@@ -311,7 +312,8 @@ export type AiChangeAction =
   | { kind: 'doc.edit'; nodeId: number; before: string; after: string }
   /** Éléments d'un tableau blanc : `before` (absents s'ils sont ajoutés) devient `after` (absents s'ils sont retirés). */
   | { kind: 'board.elements'; boardId: number; before: BoardElement[]; after: BoardElement[] }
-  | { kind: 'board.create'; spaceId: number; path: string; elements: BoardElement[]; nodeId: number | null };
+  | { kind: 'board.create'; spaceId: number; path: string; elements: BoardElement[]; nodeId: number | null }
+  | { kind: 'test.create'; spaceId: number; path: string; procedure: TestProcedure; nodeId: number | null };
 
 /** Une modification faite (ou proposée) par l'assistant, telle qu'affichée dans le panneau. */
 export interface AiChangeDTO {
