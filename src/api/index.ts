@@ -58,6 +58,27 @@ import type { NotificationCategory, NotificationCounts } from '@shared/notificat
 import type { FavoriteKind, FavoriteSpaceDTO, HomeDTO } from '@shared/home';
 import type { HomeLayout } from '@shared/homeLayout';
 import type { ReactionDTO, ReactionTarget } from '@shared/reactions';
+import type {
+  TestAssetDTO,
+  TestCampaignDTO,
+  TestCampaignStatus,
+  TestCommentDTO,
+  TestMemberDTO,
+  TestNodeDTO,
+  TestNodeKind,
+  TestOp,
+  TestProcedure,
+  TestProcedureDTO,
+  TestResultDTO,
+  TestResultStatus,
+  TestRole,
+  TestRunDetailDTO,
+  TestRunDTO,
+  TestSearchHitDTO,
+  TestSpaceDTO,
+  TestVersionDTO,
+  TestMedia,
+} from '@shared/testing';
 import type { GraphDTO, GraphScope } from '@shared/graph';
 export interface TicketInput {
   title?: string;
@@ -253,6 +274,8 @@ function reactionPath(kind: ReactionTarget, id: number): string {
   if (kind === 'ticket') return `/tickets/${id}/reactions`;
   if (kind === 'comment') return `/comments/${id}/reactions`;
   if (kind === 'docComment') return `/documentation/comments/${id}/reactions`;
+  if (kind === 'test') return `/tests/nodes/${id}/reactions`;
+  if (kind === 'testComment') return `/tests/comments/${id}/reactions`;
   return kind === 'doc' ? `/documentation/nodes/${id}/reactions` : `/boards/nodes/${id}/reactions`;
 }
 
@@ -455,6 +478,76 @@ export const api = {
   boardSetVersionImage: (nodeId: number, versionId: number, image: Blob) => http<{ version: BoardVersionDTO }>('PUT', `/boards/nodes/${nodeId}/versions/${versionId}/image`, { rawBody: image, contentType: image.type || 'image/svg+xml' }),
   boardRemoveVersionImage: (nodeId: number, versionId: number) => http<{ version: BoardVersionDTO }>('DELETE', `/boards/nodes/${nodeId}/versions/${versionId}/image`),
   boardTags: (q: string) => http<{ tags: VersionTagHitDTO[] }>('GET', `/boards/tags?q=${encodeURIComponent(q)}`),
+  // Module Tests
+  adminTests: () => http<{ enabled: boolean; spaces: number; procedures: number; campaigns: number }>('GET', '/admin/tests'),
+  adminSetTests: (enabled: boolean) => http<{ enabled: boolean; app: AppInfoDTO }>('PUT', '/admin/tests', { body: { enabled } }),
+  testSpaces: () => http<{ spaces: TestSpaceDTO[] }>('GET', '/tests/spaces'),
+  testCreateSpace: (input: { name: string; description: string }) => http<{ space: TestSpaceDTO }>('POST', '/tests/spaces', { body: input }),
+  testSpace: (spaceId: number) => http<{ space: TestSpaceDTO; role: TestRole; nodes: TestNodeDTO[]; members: TestMemberDTO[]; groups: SpaceGroupDTO[] }>('GET', `/tests/spaces/${spaceId}`),
+  testUpdateSpace: (spaceId: number, input: { name?: string; description?: string }) => http<{ space: TestSpaceDTO }>('PATCH', `/tests/spaces/${spaceId}`, { body: input }),
+  testDeleteSpace: (spaceId: number) => http<{ ok: true }>('DELETE', `/tests/spaces/${spaceId}`),
+  testAddMember: (spaceId: number, userId: number, role: TestRole) => http<{ members: TestMemberDTO[] }>('POST', `/tests/spaces/${spaceId}/members`, { body: { userId, role } }),
+  testSetMember: (spaceId: number, userId: number, role: TestRole) => http<{ members: TestMemberDTO[] }>('PUT', `/tests/spaces/${spaceId}/members/${userId}`, { body: { role } }),
+  testRemoveMember: (spaceId: number, userId: number) => http<{ members: TestMemberDTO[] }>('DELETE', `/tests/spaces/${spaceId}/members/${userId}`),
+  testSetGroup: (spaceId: number, groupId: number, role: GroupSpaceRole) => http<{ groups: SpaceGroupDTO[] }>('PUT', `/tests/spaces/${spaceId}/groups/${groupId}`, { body: { role } }),
+  testRemoveGroup: (spaceId: number, groupId: number) => http<{ groups: SpaceGroupDTO[] }>('DELETE', `/tests/spaces/${spaceId}/groups/${groupId}`),
+  testAssets: (spaceId: number) => http<{ assets: TestAssetDTO[] }>('GET', `/tests/spaces/${spaceId}/assets`),
+  /** Image (allégée en WebP, sauf un GIF), ou vidéo ; ses dimensions partent avec elle. */
+  testUploadAsset: async (spaceId: number, original: File, size?: { width: number; height: number }) => {
+    const file = await compressImage(original);
+    const response = await fetch(`/api/tests/spaces/${spaceId}/assets`, {
+      method: 'POST',
+      headers: {
+        ...httpHeaders(),
+        'Content-Type': file.type || 'application/octet-stream',
+        [FILE_NAME_HEADER]: encodeURIComponent(file.name),
+        ...(size && size.width > 0 && size.height > 0 ? { 'X-Media-Size': `${Math.round(size.width)}x${Math.round(size.height)}` } : {}),
+      },
+      body: file,
+      credentials: 'same-origin',
+    });
+    const payload = (await response.json().catch(() => null)) as ({ asset: TestAssetDTO } & { error?: { message?: string } }) | null;
+    if (!response.ok || !payload?.asset) throw new Error(translateServerMessage(payload?.error?.message ?? `Erreur ${response.status}`));
+    return payload;
+  },
+  testCreateNode: (spaceId: number, input: { path: string; kind: TestNodeKind; procedure?: TestProcedure; templateId?: number }) => http<{ node: TestNodeDTO }>('POST', `/tests/spaces/${spaceId}/nodes`, { body: input }),
+  testTrash: (spaceId: number) => http<{ nodes: TestNodeDTO[] }>('GET', `/tests/spaces/${spaceId}/trash`),
+  testMoveNode: (nodeId: number, path: string) => http<{ node: TestNodeDTO }>('PATCH', `/tests/nodes/${nodeId}`, { body: { path } }),
+  testDeleteNode: (nodeId: number) => http<{ ok: true }>('DELETE', `/tests/nodes/${nodeId}`),
+  testRestoreNode: (nodeId: number) => http<{ node: TestNodeDTO }>('POST', `/tests/nodes/${nodeId}/restore`, { body: {} }),
+  testDuplicate: (nodeId: number, input: { path?: string; kind?: 'procedure' | 'template' } = {}) => http<{ node: TestNodeDTO }>('POST', `/tests/nodes/${nodeId}/duplicate`, { body: input }),
+  testSearch: (q: string, limit = 10) => http<{ procedures: TestSearchHitDTO[] }>('GET', `/tests/search?q=${encodeURIComponent(q)}&limit=${limit}`),
+  testProcedure: (nodeId: number) => http<TestProcedureDTO>('GET', `/tests/nodes/${nodeId}`),
+  testOps: (nodeId: number, ops: TestOp[]) => http<{ revision: number }>('POST', `/tests/nodes/${nodeId}/ops`, { body: { ops } }),
+  testReplace: (nodeId: number, procedure: TestProcedure) => http<{ revision: number; procedure: TestProcedure }>('PUT', `/tests/nodes/${nodeId}/procedure`, { body: { procedure } }),
+  testVersions: (nodeId: number) => http<{ versions: TestVersionDTO[]; currentVersionId: number | null }>('GET', `/tests/nodes/${nodeId}/versions`),
+  testVersion: (nodeId: number, versionId: number) => http<{ version: TestVersionDTO; procedure: TestProcedure }>('GET', `/tests/nodes/${nodeId}/versions/${versionId}`),
+  testRestoreVersion: (nodeId: number, versionId: number) => http<{ revision: number; procedure: TestProcedure }>('POST', `/tests/nodes/${nodeId}/versions/${versionId}/restore`, { body: {} }),
+  testTagVersion: (nodeId: number, name: string, versionId?: number | null) => http<{ version: TestVersionDTO }>('POST', `/tests/nodes/${nodeId}/tags`, { body: versionId ? { name, versionId } : { name } }),
+  testSetVersionTag: (nodeId: number, versionId: number, name: string | null) => http<{ version: TestVersionDTO }>('PUT', `/tests/nodes/${nodeId}/versions/${versionId}/tag`, { body: { name } }),
+  testComments: (nodeId: number) => http<{ comments: TestCommentDTO[] }>('GET', `/tests/nodes/${nodeId}/comments`),
+  testComment: (nodeId: number, input: { body: string; target?: string; parentId?: number }) => http<{ comment: TestCommentDTO }>('POST', `/tests/nodes/${nodeId}/comments`, { body: input }),
+  testUpdateComment: (commentId: number, input: { body?: string; resolved?: boolean }) => http<{ comment: TestCommentDTO }>('PATCH', `/tests/comments/${commentId}`, { body: input }),
+  testDeleteComment: (commentId: number) => http<{ ok: true }>('DELETE', `/tests/comments/${commentId}`),
+  testCampaigns: (spaceId: number) => http<{ campaigns: TestCampaignDTO[] }>('GET', `/tests/spaces/${spaceId}/campaigns`),
+  testCreateCampaign: (spaceId: number, input: { name: string; description?: string; version?: string; status?: TestCampaignStatus; deliveryId?: number | null; startsOn?: string | null; endsOn?: string | null; nodeIds?: number[]; assigneeId?: number | null }) =>
+    http<{ campaign: TestCampaignDTO; runs: TestRunDTO[] }>('POST', `/tests/spaces/${spaceId}/campaigns`, { body: input }),
+  testCampaign: (campaignId: number) => http<{ campaign: TestCampaignDTO; runs: TestRunDTO[] }>('GET', `/tests/campaigns/${campaignId}`),
+  testUpdateCampaign: (campaignId: number, input: { name?: string; description?: string; version?: string; status?: TestCampaignStatus; deliveryId?: number | null; startsOn?: string | null; endsOn?: string | null }) =>
+    http<{ campaign: TestCampaignDTO; runs: TestRunDTO[] }>('PATCH', `/tests/campaigns/${campaignId}`, { body: input }),
+  testDeleteCampaign: (campaignId: number) => http<{ ok: true }>('DELETE', `/tests/campaigns/${campaignId}`),
+  testAddRuns: (campaignId: number, nodeIds: number[], assigneeId: number | null = null) => http<{ runs: TestRunDTO[] }>('POST', `/tests/campaigns/${campaignId}/runs`, { body: { nodeIds, assigneeId } }),
+  projectDeliveries: (projectId: number) => http<{ deliveries: DeliveryDTO[] }>('GET', `/projects/${projectId}/deliveries`),
+  testDeliveryCampaigns: (deliveryId: number) => http<{ campaigns: TestCampaignDTO[] }>('GET', `/tests/deliveries/${deliveryId}/campaigns`),
+  testMyRuns: () => http<{ runs: TestRunDTO[] }>('GET', '/tests/my-runs'),
+  testProcedureRuns: (nodeId: number) => http<{ runs: TestRunDTO[] }>('GET', `/tests/nodes/${nodeId}/runs`),
+  testStartRun: (nodeId: number, assigneeId: number | null = null) => http<{ run: TestRunDTO }>('POST', `/tests/nodes/${nodeId}/runs`, { body: { assigneeId } }),
+  testRun: (runId: number) => http<TestRunDetailDTO>('GET', `/tests/runs/${runId}`),
+  testUpdateRun: (runId: number, input: { assigneeId?: number | null; position?: number }) => http<{ run: TestRunDTO }>('PATCH', `/tests/runs/${runId}`, { body: input }),
+  testDeleteRun: (runId: number) => http<{ ok: true }>('DELETE', `/tests/runs/${runId}`),
+  testRefreshRun: (runId: number) => http<TestRunDetailDTO>('POST', `/tests/runs/${runId}/refresh`, { body: {} }),
+  testSetResult: (runId: number, itemId: string, input: { status?: TestResultStatus; comment?: string; media?: TestMedia[]; ticketIds?: number[] }) =>
+    http<{ run: TestRunDTO; result: TestResultDTO }>('PUT', `/tests/runs/${runId}/results/${encodeURIComponent(itemId)}`, { body: input }),
   // Accueil et espaces favoris
   home: () => http<{ home: HomeDTO }>('GET', '/me/home'),
   favorites: () => http<{ favorites: FavoriteSpaceDTO[] }>('GET', '/me/favorites'),

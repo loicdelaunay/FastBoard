@@ -45,6 +45,7 @@ const sources = computed<MentionSources>(() => ({
           .map((ticket) => ({ kind: 'ticket', group: 'ticket', id: ticket.id, label: ticketKey(project.project, ticket), hint: ticket.title })),
   docs: app.info.docs,
   boards: app.info.boards,
+  tests: app.info.tests,
 }));
 const filters = computed(() => mentionFilters(sources.value));
 /** Une ligne « Voir tout » suit la liste quand d'autres éléments correspondent. */

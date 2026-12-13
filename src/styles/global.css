@@ -35,6 +35,7 @@
   --fb-module-projects: #3b82f6;
   --fb-module-docs: #10b981;
   --fb-module-boards: #f59e0b;
+  --fb-module-tests: #8b5cf6;
   /* Lignes citées d'une note (lien d'une citation, ?lines=…) : bande teintée et filet à gauche. */
   --fb-cited-bg: color-mix(in srgb, var(--fb-accent) 13%, transparent);
   --fb-cited-edge: var(--fb-accent);
@@ -64,6 +65,7 @@
   --fb-module-projects: #60a5fa;
   --fb-module-docs: #34d399;
   --fb-module-boards: #fbbf24;
+  --fb-module-tests: #a78bfa;
   --fb-panel-alt: var(--p-surface-800);
   --fb-shadow: 0 1px 2px rgb(0 0 0 / 30%);
   --fb-shadow-lg: 0 8px 24px rgb(0 0 0 / 45%);
@@ -542,6 +544,9 @@ button {
 }
 .module-card.module-boards {
   --module-color: var(--fb-module-boards);
+}
+.module-card.module-tests {
+  --module-color: var(--fb-module-tests);
 }
 
 /* Titre de rubrique dans un menu (élément désactivé qui sert d'en-tête : « Versions étiquetées »…). */

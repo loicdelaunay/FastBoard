@@ -117,6 +117,9 @@ const accountItems = computed<MenuItem[]>(() => [
       <router-link v-if="app.info.boards" v-tooltip.right="collapsed ? $t('Tableaux blancs') : undefined" :to="{ name: 'boards' }" class="item" active-class="active">
         <i class="pi pi-objects-column module-icon boards"></i><span class="label">{{ $t('Tableaux blancs') }}</span>
       </router-link>
+      <router-link v-if="app.info.tests" v-tooltip.right="collapsed ? $t('Tests') : undefined" :to="{ name: 'tests' }" class="item" active-class="active">
+        <i class="pi pi-verified module-icon tests"></i><span class="label">{{ $t('Tests') }}</span>
+      </router-link>
       <router-link v-tooltip.right="collapsed ? $t('Groupes') : undefined" :to="{ name: 'groups' }" class="item" active-class="active">
         <i class="pi pi-users module-icon groups"></i><span class="label">{{ $t('Groupes') }}</span>
       </router-link>
@@ -309,6 +312,9 @@ const accountItems = computed<MenuItem[]>(() => [
 }
 .item .module-icon.boards {
   color: var(--fb-module-boards);
+}
+.item .module-icon.tests {
+  color: var(--fb-module-tests);
 }
 .item .module-icon.groups {
   color: #14b8a6;

@@ -46,5 +46,6 @@ export function citationRoute(link: HTMLElement): RouteLocationRaw | null {
   if (link.dataset.doc) return docCitationRoute(Number(link.dataset.doc), citedLinesOf(link.dataset.lines ? `L${link.dataset.lines}` : null), version);
   if (link.dataset.board) return boardCitationRoute(Number(link.dataset.board), citedElementsOf(link.dataset.elements ? `el:${link.dataset.elements}` : null), version);
   if (link.dataset.project) return { name: 'project', params: { projectId: link.dataset.project } };
+  if (link.dataset.testNode) return { name: 'test-file', params: { nodeId: link.dataset.testNode }, query: link.dataset.item ? { item: link.dataset.item } : {} };
   return null;
 }

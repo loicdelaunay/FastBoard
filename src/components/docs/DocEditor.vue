@@ -142,7 +142,7 @@ function openAddress(url: string): void {
 }
 
 // --- Mentions « @ » : pastilles de filtre par type en tête de liste, et « Voir tout » quand il y en a plus ---
-const mentionSources = computed<MentionSources>(() => ({ people: props.users, docs: app.info.docs, boards: app.info.boards }));
+const mentionSources = computed<MentionSources>(() => ({ people: props.users, docs: app.info.docs, boards: app.info.boards, tests: app.info.tests }));
 /** Type choisi pour la mention en cours ; chaque nouvelle mention repart de « Tout ». */
 let mentionFilter: MentionFilter = 'all';
 let mentionStart = -1;
@@ -666,6 +666,7 @@ function followRendered(element: HTMLElement, event: MouseEvent): boolean {
     else if (kind === 'ticket') void openTicket(Number(id), opensNewTab(event) ? event : null);
     else if (kind === 'board') openRoute(boardCitationRoute(Number(id), citedElementsOf(suffix), version), event);
     else if (kind === 'project') openRoute({ name: 'project', params: { projectId: id } }, event);
+    else if (kind === 'test') openRoute({ name: 'test-file', params: { nodeId: id }, query: /^i:/.test(suffix ?? '') ? { item: suffix!.slice(2) } : {} }, event);
     else if ((lines || version) && !wantsNewTab(event)) void router.push(docCitationRoute(Number(id), lines, version));
     else openNode(Number(id), wantsNewTab(event));
     return true;
@@ -801,7 +802,7 @@ function onClick(event: MouseEvent): void {
 /** Lien écrit sous une position du source : mention, lien wiki ou lien Markdown. */
 function sourceLink(editor: EditorView, position: number): MenuTarget['link'] {
   const line = editor.state.doc.lineAt(position);
-  for (const match of line.text.matchAll(/@\[[^\]\n]*\]\((user|ticket|doc|board|project):(\d+)(?:#([A-Za-z0-9:,_-]{1,400}))?\)|\[\[([^\]|#\n]+)[^\]\n]*\]\]|\[[^\]\n]*\]\(([^)\s]+)[^)\n]*\)/g)) {
+  for (const match of line.text.matchAll(/@\[[^\]\n]*\]\((user|ticket|doc|board|project|test):(\d+)(?:#([A-Za-z0-9:,_-]{1,400}))?\)|\[\[([^\]|#\n]+)[^\]\n]*\]\]|\[[^\]\n]*\]\(([^)\s]+)[^)\n]*\)/g)) {
     if (position < line.from + match.index || position > line.from + match.index + match[0].length) continue;
     if (match[1] === 'ticket') return { address: null, open: () => void openTicket(Number(match[2])) };
     const lines = citedLinesOf(match[3]);

@@ -184,7 +184,7 @@ function obsidianExtensions(): TokenizerAndRendererExtension[] {
 /** Ligne faite d'une seule mention de tableau blanc, avec son affichage au besoin (`board:7#image`). */
 const BOARD_LINE = new RegExp(String.raw`^@\[([^\]\n]{1,80})\]\(board:(\d+)${MENTION_VIEW_SUFFIX}\)[ \t]*(?:\n|$)`);
 const BOARD_LINE_START = new RegExp(String.raw`^@\[[^\]\n]{1,80}\]\(board:\d+${MENTION_VIEW_SUFFIX}\)[ \t]*$`, 'm');
-const MENTION_START = new RegExp(String.raw`^@\[([^\]\n]{1,80})\]\((user|ticket|doc|board|project):(\d+)${MENTION_VIEW_SUFFIX}\)`);
+const MENTION_START = new RegExp(String.raw`^@\[([^\]\n]{1,80})\]\((user|ticket|doc|board|project|test):(\d+)${MENTION_VIEW_SUFFIX}\)`);
 
 /** Le texte d'une mention dit déjà les lignes citées (« Guide, l. 12-18 ») : on ne les répète pas. */
 const LINES_IN_LABEL = /\b(?:l|ll|lignes?|lines?)\.?\s*\d/i;
@@ -239,6 +239,11 @@ function createMarked(resolver: MentionResolver, obsidian = false, boardPreviews
       }
       if (token.kind === 'project') {
         return `<a class="md-mention project" href="/p/${id}" data-project="${id}">${escapeHtml(label)}</a>`;
+      }
+      if (token.kind === 'test') {
+        // Item cité (`test:12#i:abc`) : la procédure s'ouvre sur lui.
+        const item = /^i:([A-Za-z0-9_-]{1,40})$/.exec((token.suffix as string) ?? '')?.[1];
+        return `<a class="md-mention test" href="/tests/p/${id}${item ? `?item=${item}` : ''}" data-test-node="${id}"${item ? ` data-item="${item}"` : ''}><i class="pi pi-verified md-mention-icon"></i>${escapeHtml(label)}</a>`;
       }
       const ticket = resolver.ticketLabel(id, token.label as string);
       return ticket

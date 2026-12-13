@@ -353,6 +353,14 @@ export function testingRouter(ctx: AppContext): Router {
     res.json({ ok: true });
   });
 
+  router.get('/tests/comments/:id/reactions', (req, res) => {
+    res.json({ reactions: readReactions(ctx, currentUser(res), 'testComment', idParam(req.params.id)) });
+  });
+
+  router.put('/tests/comments/:id/reactions', (req, res) => {
+    res.json({ reactions: toggleReaction(ctx, actorOf(req, res), currentUser(res), 'testComment', idParam(req.params.id), parse(reactionSchema, req.body).emoji) });
+  });
+
   router.get('/tests/nodes/:id/reactions', (req, res) => {
     res.json({ reactions: readReactions(ctx, currentUser(res), 'test', idParam(req.params.id)) });
   });

@@ -11,9 +11,9 @@ defineProps<{ block: HomeBlock }>();
 const { home } = useHomeSources();
 const favorites = computed(() => home.value?.favorites ?? []);
 
-const ICONS: Record<FavoriteSpaceDTO['kind'], string> = { docs: 'pi pi-book', boards: 'pi pi-objects-column', project: 'pi pi-th-large' };
+const ICONS: Record<FavoriteSpaceDTO['kind'], string> = { docs: 'pi pi-book', boards: 'pi pi-objects-column', tests: 'pi pi-verified', project: 'pi pi-th-large' };
 const spaceRoute = (space: FavoriteSpaceDTO): RouteLocationRaw =>
-  space.kind === 'docs' ? { name: 'doc-space', params: { spaceId: space.id } } : space.kind === 'boards' ? { name: 'board-space', params: { spaceId: space.id } } : `/p/${space.id}`;
+  space.kind === 'docs' ? { name: 'doc-space', params: { spaceId: space.id } } : space.kind === 'boards' ? { name: 'board-space', params: { spaceId: space.id } } : space.kind === 'tests' ? { name: 'test-space', params: { spaceId: space.id } } : `/p/${space.id}`;
 </script>
 
 <template>
@@ -23,7 +23,7 @@ const spaceRoute = (space: FavoriteSpaceDTO): RouteLocationRaw =>
         <i :class="ICONS[space.kind]" class="space-icon"></i>
         <span class="space-text">
           <strong class="truncate">{{ space.name }}</strong>
-          <span class="muted small">{{ space.kind === 'docs' ? $t('Documentation') : space.kind === 'boards' ? $t('Tableaux blancs') : space.key }}</span>
+          <span class="muted small">{{ space.kind === 'docs' ? $t('Documentation') : space.kind === 'boards' ? $t('Tableaux blancs') : space.kind === 'tests' ? $t('Tests') : space.key }}</span>
         </span>
       </router-link>
     </div>

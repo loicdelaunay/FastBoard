@@ -11,6 +11,8 @@ import type { NotificationCategory, NotificationCounts } from '@shared/notificat
 export type DocServerMessage = Extract<ServerMessage, { t: `doc${string}` }>;
 /** Messages des tableaux blancs. */
 export type BoardServerMessage = Extract<ServerMessage, { t: `board${string}` }>;
+/** Messages du module Tests. */
+export type TestServerMessage = Extract<ServerMessage, { t: `tests.${string}` }>;
 
 export type ConnectionState = 'idle' | 'connecting' | 'open' | 'reconnecting';
 
@@ -44,6 +46,7 @@ interface Handlers {
   notificationSettings: Array<(projectId: number, level: NotificationLevel) => void>;
   doc: Array<(message: DocServerMessage) => void>;
   board: Array<(message: BoardServerMessage) => void>;
+  test: Array<(message: TestServerMessage) => void>;
   /** Espaces favoris de la personne changés ailleurs. */
   favorites: Array<(favorites: FavoriteSpaceDTO[]) => void>;
   /** Disposition de l'Accueil changée ailleurs (autre onglet, API). */
@@ -70,7 +73,7 @@ class RealtimeClient {
   #hasConnectedOnce = false;
   /** Visiteur sans compte d'un tableau partagé : connexion limitée aux tableaux. */
   #guest = false;
-  readonly #handlers: Handlers = { event: [], presence: [], meRefresh: [], projectsRefresh: [], spacesRefresh: [], groupsChanged: [], revoked: [], resync: [], open: [], app: [], notification: [], notificationsRead: [], notificationsRemoved: [], notificationSettings: [], doc: [], board: [], favorites: [], homeLayout: [], snapshots: [] };
+  readonly #handlers: Handlers = { event: [], presence: [], meRefresh: [], projectsRefresh: [], spacesRefresh: [], groupsChanged: [], revoked: [], resync: [], open: [], app: [], notification: [], notificationsRead: [], notificationsRemoved: [], notificationSettings: [], doc: [], board: [], test: [], favorites: [], homeLayout: [], snapshots: [] };
 
   on<K extends keyof Handlers>(type: K, handler: Handlers[K][number]): () => void {
     (this.#handlers[type] as Array<typeof handler>).push(handler);
@@ -146,6 +149,11 @@ class RealtimeClient {
 
   /** Envoie un message de tableau blanc (même règle que `sendDoc`). */
   sendBoard(message: Extract<ClientMessage, { t: `board${string}` }>): void {
+    this.#send(message);
+  }
+
+  /** Envoie un message du module Tests (même règle que `sendDoc`). */
+  sendTest(message: Extract<ClientMessage, { t: `tests.${string}` }>): void {
     this.#send(message);
   }
 
@@ -263,6 +271,17 @@ class RealtimeClient {
       case 'board.saved':
       case 'board.closed':
         this.#handlers.board.forEach((handler) => handler(message));
+        break;
+      case 'tests.tree':
+      case 'tests.access':
+      case 'tests.revoked':
+      case 'tests.ops':
+      case 'tests.presence':
+      case 'tests.campaigns':
+      case 'tests.run':
+      case 'tests.comments':
+      case 'tests.reactions':
+        this.#handlers.test.forEach((handler) => handler(message));
         break;
       default:
         break;

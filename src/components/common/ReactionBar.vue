@@ -66,6 +66,7 @@ const stops = [
   realtime.on('event', (event) => event.type === 'reactions.changed' && receive('ticket', event.ticketId, event.reactions)),
   realtime.on('doc', (message) => message.t === 'docs.reactions' && receive('doc', message.nodeId, message.reactions)),
   realtime.on('board', (message) => message.t === 'boards.reactions' && receive('board', message.boardId, message.reactions)),
+  realtime.on('test', (message) => message.t === 'tests.reactions' && receive('test', message.nodeId, message.reactions)),
   // Reconnexion : des réactions ont pu passer pendant la coupure.
   realtime.on('resync', () => void load()),
 ];

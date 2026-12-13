@@ -9,7 +9,7 @@ import { matchesQuery } from '@/utils/search';
  * par les zones de texte (commentaires, descriptions), l'éditeur de notes et la fenêtre « Voir tout ».
  */
 
-export type MentionGroup = 'user' | 'ticket' | 'doc' | 'board' | 'tag';
+export type MentionGroup = 'user' | 'ticket' | 'doc' | 'board' | 'test' | 'tag';
 export type MentionFilter = 'all' | MentionGroup;
 
 export interface MentionFilterInfo {
@@ -27,6 +27,7 @@ export const MENTION_FILTERS: readonly MentionFilterInfo[] = [
   { key: 'ticket', label: 'Tickets', icon: 'pi pi-ticket', color: '#6366f1' },
   { key: 'doc', label: 'Documents', icon: 'pi pi-file', color: 'var(--fb-module-docs)' },
   { key: 'board', label: 'Tableaux blancs', icon: 'pi pi-objects-column', color: 'var(--fb-module-boards)' },
+  { key: 'test', label: 'Tests', icon: 'pi pi-verified', color: 'var(--fb-module-tests)' },
   { key: 'tag', label: 'Versions', icon: 'pi pi-tag', color: '#a855f7' },
 ];
 
@@ -48,6 +49,8 @@ export interface MentionSources {
   tickets?: (query: string) => MentionSuggestion[];
   docs: boolean;
   boards: boolean;
+  /** Module Tests activé : ses procédures se proposent. */
+  tests?: boolean;
 }
 
 export interface MentionResults {
@@ -57,8 +60,8 @@ export interface MentionResults {
 }
 
 /** Filtres utiles ici (sans la documentation ni les tableaux s'ils sont désactivés). */
-export function mentionFilters(sources: Pick<MentionSources, 'docs' | 'boards'>): MentionFilterInfo[] {
-  return MENTION_FILTERS.filter((entry) => (entry.key !== 'doc' || sources.docs) && (entry.key !== 'board' || sources.boards) && (entry.key !== 'tag' || sources.docs || sources.boards));
+export function mentionFilters(sources: Pick<MentionSources, 'docs' | 'boards' | 'tests'>): MentionFilterInfo[] {
+  return MENTION_FILTERS.filter((entry) => (entry.key !== 'doc' || sources.docs) && (entry.key !== 'board' || sources.boards) && (entry.key !== 'test' || sources.tests) && (entry.key !== 'tag' || sources.docs || sources.boards));
 }
 
 async function group(kind: MentionGroup, query: string, limit: number, sources: MentionSources, browsing: boolean): Promise<MentionSuggestion[]> {
@@ -85,6 +88,11 @@ async function group(kind: MentionGroup, query: string, limit: number, sources: 
       if (!sources.boards || (!query && !browsing)) return [];
       const result = await api.boardSearch(query, limit).catch(() => null);
       return (result?.boards ?? []).map((board) => ({ kind: 'board', group: 'board', id: board.id, label: board.title, hint: `${t('Tableau blanc')} · ${board.spaceName}` }));
+    }
+    case 'test': {
+      if (!sources.tests || (!query && !browsing)) return [];
+      const result = await api.testSearch(query, limit).catch(() => null);
+      return (result?.procedures ?? []).map((hit) => ({ kind: 'test', group: 'test', id: hit.id, label: hit.title, hint: `${t('Procédure de test')} · ${hit.spaceName}` }));
     }
     case 'tag': {
       if (!query && !browsing) return [];

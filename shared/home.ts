@@ -8,8 +8,8 @@ import type { NotificationDTO } from './types.ts';
  * notifications importantes (mentions et assignations non lues), pour tout retrouver d'un coup d'œil.
  */
 
-export type FavoriteKind = 'docs' | 'boards' | 'project';
-export const FAVORITE_KINDS: readonly FavoriteKind[] = ['docs', 'boards', 'project'];
+export type FavoriteKind = 'docs' | 'boards' | 'project' | 'tests';
+export const FAVORITE_KINDS: readonly FavoriteKind[] = ['docs', 'boards', 'project', 'tests'];
 
 /** Au plus (chaque bloc de l'Accueil en montre le nombre choisi). */
 export const HOME_LIMITS = {

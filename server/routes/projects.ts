@@ -45,7 +45,7 @@ import {
   updateCategory,
   updateDelivery,
 } from '../services/projectConfig.ts';
-import { parsePermissions } from '../services/rows.ts';
+import { parsePermissions, toDeliveryDTO, type DeliveryRow } from '../services/rows.ts';
 import { createItem, deleteItem, updateItem } from '../services/projectLists.ts';
 import { exportFileName, exportProjectCsv, exportProjectJson } from '../services/export.ts';
 import { createTicket, queryTickets } from '../services/tickets.ts';
@@ -265,6 +265,13 @@ export function projectsRouter(ctx: AppContext): Router {
   });
 
   // --- Livraisons ----------------------------------------------------------------------------------------------------
+
+  /** Livraisons du projet seules (sans ses tickets) : pour en choisir une ailleurs (campagne de tests…). */
+  router.get('/projects/:id/deliveries', (req, res) => {
+    const projectId = idParam(req.params.id);
+    requireProject(ctx, currentUser(res), projectId);
+    res.json({ deliveries: ctx.db.all<DeliveryRow>('SELECT * FROM deliveries WHERE project_id = ? ORDER BY start_date, position, id', projectId).map(toDeliveryDTO) });
+  });
 
   router.post('/projects/:id/deliveries', (req, res) => {
     const projectId = idParam(req.params.id);

@@ -207,7 +207,7 @@ export const componentSchemas: Record<string, Schema> = {
     updatedAt: dateTime(),
   }),
   FavoriteSpace: obj({
-    kind: str('', { enum: ['docs', 'boards', 'project'] }),
+    kind: str('', { enum: ['docs', 'boards', 'project', 'tests'] }),
     id: int(),
     name: str(),
     description: str(),

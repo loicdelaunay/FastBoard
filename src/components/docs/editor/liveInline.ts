@@ -288,7 +288,7 @@ const hidden = Decoration.replace({});
 const mark = (className: string, attributes?: Record<string, string>) => Decoration.mark({ class: className, ...(attributes ? { attributes } : {}) });
 const line = (className: string) => Decoration.line({ class: className });
 
-const MENTION_URL = /^(user|ticket|doc|board|project):(\d+)(?:#([A-Za-z0-9:,_-]{1,400}))?$/;
+const MENTION_URL = /^(user|ticket|doc|board|project|test):(\d+)(?:#([A-Za-z0-9:,_-]{1,400}))?$/;
 const WIKI = /(!?)\[\[([^\]\n]+?)\]\]/g;
 const HIGHLIGHT = /==(?!=)(?=\S)(.+?\S)\s*==/g;
 const COMMENT = /%%.*?%%/g;

@@ -5,6 +5,7 @@ import { statusMeta, type TicketStatus } from '../../shared/constants.ts';
 import type { ColumnConfig } from '../../shared/settings.ts';
 import { defaultHomeLayout, normalizeHomeLayout, type HomeLayout } from '../../shared/homeLayout.ts';
 import { boardsEnabled, listBoardSpaces, requireBoardSpace, requireBoardsEnabled } from '../boards/store.ts';
+import { listTestSpaces, requireTestSpace, testsEnabled } from '../testing/store.ts';
 import type { AppContext } from '../context.ts';
 import { nowIso } from '../db/database.ts';
 import { docsEnabled, listBookmarks, listSpaces, requireDocsEnabled, requireSpace } from '../docs/store.ts';
@@ -21,6 +22,7 @@ import { getProjectSettings } from './projectSettings.ts';
 interface Visible {
   docs: Map<number, { name: string; description: string }>;
   boards: Map<number, { name: string; description: string }>;
+  tests: Map<number, { name: string; description: string }>;
   projects: Map<number, { name: string; description: string; key: string }>;
 }
 
@@ -29,6 +31,7 @@ function visibleSpaces(ctx: AppContext, user: AuthUser): Visible {
   return {
     docs: new Map(docsEnabled(ctx.db) ? listSpaces(ctx, user).map((space) => [space.id, { name: space.name, description: space.description }]) : []),
     boards: new Map(boardsEnabled(ctx.db) ? listBoardSpaces(ctx, user).map((space) => [space.id, { name: space.name, description: space.description }]) : []),
+    tests: new Map(testsEnabled(ctx.db) ? listTestSpaces(ctx, user).map((space) => [space.id, { name: space.name, description: space.description }]) : []),
     projects: new Map(listProjectSummaries(ctx.db, user).map((project) => [project.id, { name: project.name, description: project.description, key: project.key }])),
   };
 }
@@ -38,7 +41,7 @@ function favoritesOf(ctx: AppContext, user: AuthUser, visible: Visible): Favorit
   const favorites: FavoriteSpaceDTO[] = [];
   for (const row of rows) {
     const project = row.kind === 'project' ? visible.projects.get(row.space_id) : undefined;
-    const space = row.kind === 'docs' ? visible.docs.get(row.space_id) : row.kind === 'boards' ? visible.boards.get(row.space_id) : project;
+    const space = row.kind === 'docs' ? visible.docs.get(row.space_id) : row.kind === 'boards' ? visible.boards.get(row.space_id) : row.kind === 'tests' ? visible.tests.get(row.space_id) : project;
     if (!space) continue;
     favorites.push({ kind: row.kind, id: row.space_id, name: space.name, description: space.description, key: project?.key ?? null, createdAt: row.created_at });
   }
@@ -58,6 +61,8 @@ export function setFavorite(ctx: AppContext, user: AuthUser, kind: FavoriteKind,
     } else if (kind === 'boards') {
       requireBoardsEnabled(ctx.db);
       requireBoardSpace(ctx, user, spaceId);
+    } else if (kind === 'tests') {
+      requireTestSpace(ctx, user, spaceId);
     } else {
       requireProject(ctx, user, spaceId);
     }

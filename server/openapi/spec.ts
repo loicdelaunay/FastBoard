@@ -680,8 +680,8 @@ const OPERATIONS: Operation[] = [
     ok: obj({ activities: arr(ref('Activity')), nextBefore: { oneOf: [int(), { type: 'null' }], description: 'Curseur de la page suivante, ou `null`.' } }),
   },
   { method: 'get', path: '/me/favorites', tag: 'Accueil', summary: 'Mes espaces favoris', description: 'Espaces de documentation, de tableaux blancs et projets, par nom.', ok: obj({ favorites: arr(ref('FavoriteSpace')) }) },
-  { method: 'put', path: '/me/favorites/{kind}/{id}', tag: 'Accueil', summary: 'Mettre un espace en favori', description: 'Il faut voir l’espace (ou le projet).', params: { kind: 'Type d’espace : `docs`, `boards` ou `project`.', id: 'Identifiant de l’espace (ou du projet).' }, stringParams: ['kind'], ok: obj({ favorites: arr(ref('FavoriteSpace')) }) },
-  { method: 'delete', path: '/me/favorites/{kind}/{id}', tag: 'Accueil', summary: 'Retirer un espace des favoris', params: { kind: 'Type d’espace : `docs`, `boards` ou `project`.', id: 'Identifiant de l’espace (ou du projet).' }, stringParams: ['kind'], ok: obj({ favorites: arr(ref('FavoriteSpace')) }) },
+  { method: 'put', path: '/me/favorites/{kind}/{id}', tag: 'Accueil', summary: 'Mettre un espace en favori', description: 'Il faut voir l’espace (ou le projet).', params: { kind: 'Type d’espace : `docs`, `boards`, `tests` ou `project`.', id: 'Identifiant de l’espace (ou du projet).' }, stringParams: ['kind'], ok: obj({ favorites: arr(ref('FavoriteSpace')) }) },
+  { method: 'delete', path: '/me/favorites/{kind}/{id}', tag: 'Accueil', summary: 'Retirer un espace des favoris', params: { kind: 'Type d’espace : `docs`, `boards`, `tests` ou `project`.', id: 'Identifiant de l’espace (ou du projet).' }, stringParams: ['kind'], ok: obj({ favorites: arr(ref('FavoriteSpace')) }) },
 
   // --- Étiquettes d'espace ---------------------------------------------------------------------------------------------
   { method: 'get', path: '/snapshots', tag: 'Étiquettes d’espace', summary: 'Étiquettes d’un espace ou d’un projet', description: 'Les plus récentes d’abord. Membres de l’espace (ou du projet).', query: S.snapshotListSchema, ok: obj({ snapshots: arr(ref('SpaceSnapshot')) }) },
@@ -788,6 +788,7 @@ const OPERATIONS: Operation[] = [
   }),
 
   // --- Livraisons ------------------------------------------------------------------------------------------------------
+  { method: 'get', path: '/projects/{id}/deliveries', tag: 'Livraisons', summary: 'Livraisons d’un projet', description: 'Sans les tickets du projet (pour en choisir une, par exemple pour une campagne de tests).', params: PROJECT_ID, ok: obj({ deliveries: arr(ref('Delivery')) }) },
   {
     method: 'post',
     path: '/projects/{id}/deliveries',
@@ -1297,6 +1298,8 @@ const OPERATIONS: Operation[] = [
   { method: 'post', path: '/tests/nodes/{id}/comments', tag: 'Tests', summary: 'Commenter une procédure, un chapitre ou une étape', description: 'Il suffit de pouvoir lire la procédure. Une personne mentionnée est notifiée.', params: TEST_NODE_ID, body: S.testCommentSchema, status: 201, ok: obj({ comment: ref('TestComment') }) },
   { method: 'patch', path: '/tests/comments/{id}', tag: 'Tests', summary: 'Corriger un commentaire, ou résoudre son fil', description: 'Le texte : son auteur seulement.', params: { id: 'Identifiant du commentaire.' }, body: S.testCommentUpdateSchema, ok: obj({ comment: ref('TestComment') }) },
   { method: 'delete', path: '/tests/comments/{id}', tag: 'Tests', summary: 'Supprimer un commentaire', description: 'Son auteur ou un propriétaire de l’espace ; les réponses partent avec lui.', params: { id: 'Identifiant du commentaire.' }, ok: obj({ ok: bool() }) },
+  { method: 'get', path: '/tests/comments/{id}/reactions', tag: 'Tests', summary: 'Réactions d’un commentaire de procédure', params: { id: 'Identifiant du commentaire.' }, ok: obj({ reactions: arr(ref('Reaction')) }) },
+  { method: 'put', path: '/tests/comments/{id}/reactions', tag: 'Tests', summary: 'Ajouter ou retirer sa réaction sur un commentaire de procédure', params: { id: 'Identifiant du commentaire.' }, body: S.reactionSchema, ok: obj({ reactions: arr(ref('Reaction')) }) },
   { method: 'get', path: '/tests/nodes/{id}/reactions', tag: 'Tests', summary: 'Réactions d’une procédure', params: TEST_NODE_ID, ok: obj({ reactions: arr(ref('Reaction')) }) },
   { method: 'put', path: '/tests/nodes/{id}/reactions', tag: 'Tests', summary: 'Ajouter ou retirer sa réaction sur une procédure', params: TEST_NODE_ID, body: S.reactionSchema, ok: obj({ reactions: arr(ref('Reaction')) }) },
   { method: 'get', path: '/tests/spaces/{id}/campaigns', tag: 'Tests', summary: 'Campagnes de l’espace', params: TEST_SPACE_ID, ok: obj({ campaigns: arr(ref('TestCampaign')) }) },

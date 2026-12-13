@@ -7,7 +7,7 @@
 
 import { MENTION_VIEW_SUFFIX, type BoardMentionView } from '@shared/boards';
 
-export type MentionKind = 'user' | 'ticket' | 'doc' | 'board';
+export type MentionKind = 'user' | 'ticket' | 'doc' | 'board' | 'test';
 
 export type TextSegment =
   | { type: 'text'; text: string }
@@ -15,7 +15,7 @@ export type TextSegment =
   | { type: 'mention'; kind: MentionKind | 'project'; id: number; label: string; suffix: string }
   | { type: 'link'; url: string };
 
-const MENTION = new RegExp(String.raw`@\[([^\]\n]{1,80})\]\((user|ticket|doc|board|project):(\d+)${MENTION_VIEW_SUFFIX}\)`, 'g');
+const MENTION = new RegExp(String.raw`@\[([^\]\n]{1,80})\]\((user|ticket|doc|board|project|test):(\d+)${MENTION_VIEW_SUFFIX}\)`, 'g');
 const URL = /\bhttps?:\/\/[^\s<>"')\]]+/g;
 
 /** `view` : affichage d'un tableau blanc (`image`, `embed`, `link`) ; absent, il s'affiche en carte ou en lien. */

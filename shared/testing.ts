@@ -222,6 +222,22 @@ export const newItem = (): TestItem => ({ id: testId(), type: 'item', action: ''
 export const newNote = (kind: TestNoteKind = 'info'): TestNote => ({ id: testId(), type: 'note', kind, text: '' });
 export const newChapter = (title = ''): TestChapter => ({ id: testId(), title, intro: '', steps: [newItem()] });
 
+/**
+ * Copie profonde d'un contenu de procédure (que du JSON). Elle accepte aussi les objets réactifs de l'interface, que
+ * `structuredClone` refuse.
+ */
+export const cloneJson = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
+
+/** Copie d'une étape avec de nouveaux identifiants (dupliquer, insérer un modèle). */
+export function renewStep(step: TestStep): TestStep {
+  if (step.type === 'note') return { ...step, id: testId() };
+  return { ...cloneJson(step), id: testId(), media: step.media.map((media) => ({ ...cloneJson(media), id: testId() })), notes: step.notes.map((note) => ({ ...note, id: testId() })) };
+}
+
+export function renewChapter(chapter: TestChapter): TestChapter {
+  return { ...chapter, id: testId(), steps: chapter.steps.map(renewStep) };
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Nettoyage (tout ce qui vient d'un client, d'un import ou de la base passe par là)
 // ---------------------------------------------------------------------------------------------------------------------
@@ -489,7 +505,7 @@ const insertAt = <T>(list: T[], index: number, value: T): void => {
  * trouve plus sa cible est ignorée ; un ajout dont l'identifiant existe déjà aussi (renvoi du même ajout).
  */
 export function applyOps(source: TestProcedure, ops: readonly TestOp[]): TestProcedure {
-  const doc: TestProcedure = structuredClone(source);
+  const doc: TestProcedure = cloneJson(source);
   for (const op of ops) {
     switch (op.op) {
       case 'meta':

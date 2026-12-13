@@ -85,6 +85,9 @@ const router = createRouter({
     { path: '/tableaux', name: 'boards', component: () => import('@/views/boards/BoardSpacesView.vue'), meta: { boards: true } },
     { path: '/tableaux/t/:boardId(\\d+)', name: 'board-file', component: () => import('@/views/boards/BoardFileRedirect.vue'), meta: { boards: true } },
     { path: '/tableaux/:spaceId(\\d+)', name: 'board-space', component: () => import('@/views/boards/BoardSpaceView.vue'), meta: { boards: true } },
+    { path: '/tests', name: 'tests', component: () => import('@/views/testing/TestSpacesView.vue'), meta: { tests: true } },
+    { path: '/tests/p/:nodeId(\\d+)', name: 'test-file', component: () => import('@/views/testing/TestFileRedirect.vue'), meta: { tests: true } },
+    { path: '/tests/:spaceId(\\d+)', name: 'test-space', component: () => import('@/views/testing/TestSpaceView.vue'), meta: { tests: true } },
     { path: '/etiquettes/:snapshotId(\\d+)', name: 'snapshot', component: () => import('@/views/SnapshotView.vue') },
     { path: '/search', name: 'search', component: () => import('@/views/SearchView.vue') },
     { path: '/notifications', name: 'notifications', component: () => import('@/views/NotificationsView.vue') },
@@ -126,6 +129,7 @@ const router = createRouter({
             if (auth.can('auth.manage')) return { name: 'admin-auth' };
             if (auth.can('docs.manage')) return { name: 'admin-docs' };
             if (auth.can('boards.manage')) return { name: 'admin-boards' };
+            if (auth.can('tests.manage')) return { name: 'admin-tests' };
             if (auth.can('system.manage')) return { name: 'admin-https' };
             return { name: 'admin-service' };
           },
@@ -140,6 +144,7 @@ const router = createRouter({
         { path: 'maintenance', name: 'admin-maintenance', component: () => import('@/views/admin/MaintenanceView.vue'), meta: { permission: 'settings.manage' } },
         { path: 'documentation', name: 'admin-docs', component: () => import('@/views/admin/DocumentationView.vue'), meta: { permission: 'docs.manage' } },
         { path: 'tableaux', name: 'admin-boards', component: () => import('@/views/admin/BoardsView.vue'), meta: { permission: 'boards.manage' } },
+        { path: 'tests', name: 'admin-tests', component: () => import('@/views/admin/TestsView.vue'), meta: { permission: 'tests.manage' } },
         { path: 'auth', name: 'admin-auth', component: () => import('@/views/admin/AuthView.vue'), meta: { permission: 'auth.manage' } },
         { path: 'ai', name: 'admin-ai', component: () => import('@/views/admin/AiView.vue'), meta: { permission: 'ai.manage' } },
         { path: 'https', name: 'admin-https', component: () => import('@/views/admin/HttpsView.vue'), meta: { permission: 'system.manage' } },
@@ -172,6 +177,9 @@ router.beforeEach((to, from) => {
     return { name: 'projects' };
   }
   if (to.meta.boards && !useAppStore().info.boards) {
+    return { name: 'projects' };
+  }
+  if (to.meta.tests && !useAppStore().info.tests) {
     return { name: 'projects' };
   }
   // Arrivée sur l'Accueil depuis ailleurs (barre latérale, connexion) : le dernier onglet choisi.
