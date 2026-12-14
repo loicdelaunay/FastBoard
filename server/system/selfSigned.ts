@@ -18,11 +18,19 @@ const sequence = (...items: Buffer[]): Buffer => tlv(0x30, Buffer.concat(items))
 const set = (...items: Buffer[]): Buffer => tlv(0x31, Buffer.concat(items));
 const explicit = (index: number, content: Buffer): Buffer => tlv(0xa0 + index, content);
 
-function integer(value: Buffer | number): Buffer {
-  let bytes = typeof value === 'number' ? Buffer.from([value]) : value;
+/**
+ * Entier DER : encodage minimal exigé par OpenSSL (« illegal padding » sinon). Les zéros de tête inutiles partent ;
+ * un zéro s'ajoute seulement si le premier octet a son bit de poids fort (sinon l'entier serait lu négatif).
+ */
+export function derInteger(value: Buffer | number): Buffer {
+  let bytes = typeof value === 'number' ? Buffer.from([value]) : Buffer.from(value);
+  let start = 0;
+  while (start < bytes.length - 1 && bytes[start] === 0 && !(bytes[start + 1]! & 0x80)) start += 1;
+  bytes = bytes.subarray(start);
   if (bytes[0]! & 0x80) bytes = Buffer.concat([Buffer.from([0]), bytes]);
   return tlv(0x02, bytes);
 }
+const integer = derInteger;
 
 function oid(dotted: string): Buffer {
   const [first, second, ...rest] = dotted.split('.').map(Number);
@@ -71,8 +79,9 @@ export function createSelfSignedCertificate(hostnames: string[], days = 825, now
     sequence(oid('2.5.29.37'), tlv(0x04, sequence(oid('1.3.6.1.5.5.7.3.1')))),
     sequence(oid('2.5.29.17'), tlv(0x04, alternatives)),
   );
+  // Numéro de série positif, non nul et de longueur fixe (RFC 5280) : premier octet entre 0x40 et 0x7f.
   const serial = randomBytes(16);
-  serial[0]! &= 0x7f;
+  serial[0] = (serial[0]! & 0x3f) | 0x40;
   const notBefore = new Date(now.getTime() - 60 * 60 * 1000);
   const notAfter = new Date(now.getTime() + days * 86_400_000);
   const subject = name(names[0]!);

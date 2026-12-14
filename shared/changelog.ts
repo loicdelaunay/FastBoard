@@ -30,6 +30,7 @@ export const CHANGELOG: ChangelogRelease[] = [
     date: '2026-12-14',
     changes: [
       { category: 'Nouveauté', text: "Export PDF depuis les menus ⋯ et le clic droit : une note de la documentation ou une procédure de test donne un PDF A4, mis en page comme à l’écran (titres, tableaux, code, images et annotations), sans couper un paragraphe ou un item entre deux pages ; un tableau blanc ouvre sa fenêtre d’export directement sur le PDF." },
+      { category: 'Correction', text: "HTTPS : le certificat auto-signé généré par FastBoard pouvait, rarement, être refusé au chargement (numéro de série mal encodé) ; il est désormais toujours valide." },
     ],
   },
   {
