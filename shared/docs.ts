@@ -365,6 +365,29 @@ export function normalizeImageFolder(raw: string): string | null {
   return raw.trim().length > DOC_LIMITS.imageFolderMax ? null : normalizeDocPath(raw);
 }
 
+/**
+ * Dossiers masqués de l'arbre : une règle sans « / » masque tous les dossiers de ce nom, où qu'ils soient (comme le
+ * dossier des images, rangé à côté de chaque note) ; une règle avec des « / » masque les dossiers dont le chemin se
+ * termine ainsi (`Archives/2023`). Sans tenir compte des majuscules. Rend les chemins des dossiers à masquer.
+ */
+export function hiddenDocFolders(folderPaths: readonly string[], rules: readonly string[]): Set<string> {
+  const wanted = rules.map((rule) => normalizeDocPath(rule)?.toLowerCase()).filter((rule): rule is string => Boolean(rule));
+  const hidden = new Set<string>();
+  if (!wanted.length) return hidden;
+  for (const path of folderPaths) {
+    const lower = path.toLowerCase();
+    if (wanted.some((rule) => lower === rule || lower.endsWith(`/${rule}`))) hidden.add(path);
+  }
+  return hidden;
+}
+
+/** Le chemin est-il dans un dossier masqué (ou est-il ce dossier) ? */
+export function inHiddenDocFolder(path: string, hidden: ReadonlySet<string>): boolean {
+  if (!hidden.size) return false;
+  for (let current = path; current; current = docParent(current)) if (hidden.has(current)) return true;
+  return false;
+}
+
 /** Complète un nom de note par l'extension Markdown. */
 export function withMarkdownExtension(path: string): string {
   return MARKDOWN.test(path) ? path : `${path}.md`;

@@ -9,7 +9,7 @@ import InputText from 'primevue/inputtext';
 import Popover from 'primevue/popover';
 import ToggleSwitch from 'primevue/toggleswitch';
 import type { MenuItem } from 'primevue/menuitem';
-import { docBaseName, docFileIcon, docParent, docTitle, type DocNodeDTO } from '@shared/docs';
+import { DOC_DEFAULT_ATTACHMENT_FOLDER, DOC_DEFAULT_IMAGE_FOLDER, docBaseName, docFileIcon, docParent, docTitle, hiddenDocFolders, inHiddenDocFolder, normalizeDocPath, type DocNodeDTO } from '@shared/docs';
 import { useDocsStore } from '@/stores/docs';
 import { matchesQuery } from '@/utils/search';
 import { folderIcon, folderIconStyle } from '@/utils/docFolders';
@@ -89,7 +89,62 @@ watch(
   },
   { deep: true },
 );
-const filterChanged = computed(() => filterOptions.value.folders !== FILTER_DEFAULTS.folders || filterOptions.value.tree !== FILTER_DEFAULTS.tree);
+// --- Dossiers masqués (menu ⋯ et clic droit d'un dossier), retenus sur l'appareil pour chaque espace ---
+interface HiddenOptions {
+  /** Le dossier des images (celui de l'espace, ou du site). */
+  images: boolean;
+  /** Le dossier des pièces jointes. */
+  attachments: boolean;
+  /** Noms (tous les dossiers de ce nom) ou chemins (`Archives/2023`) ajoutés à la main. */
+  folders: string[];
+}
+const HIDDEN_MAX = 50;
+const hiddenKey = computed(() => `fb.docs.hidden.${props.spaceId}`);
+const hiddenOptions = ref<HiddenOptions>({ images: false, attachments: false, folders: [] });
+function loadHidden(): void {
+  try {
+    const stored = JSON.parse(localStorage.getItem(hiddenKey.value) ?? '{}') as Partial<HiddenOptions>;
+    const folders = Array.isArray(stored.folders) ? stored.folders.filter((entry): entry is string => typeof entry === 'string').slice(0, HIDDEN_MAX) : [];
+    hiddenOptions.value = { images: stored.images === true, attachments: stored.attachments === true, folders };
+  } catch {
+    hiddenOptions.value = { images: false, attachments: false, folders: [] };
+  }
+}
+watch(hiddenKey, loadHidden, { immediate: true });
+watch(
+  hiddenOptions,
+  (options) => {
+    try {
+      localStorage.setItem(hiddenKey.value, JSON.stringify(options));
+    } catch {
+      // Stockage indisponible : le réglage vaut pour cette page seulement.
+    }
+  },
+  { deep: true },
+);
+const imageFolder = computed(() => store.space?.imageFolder ?? store.space?.defaultImageFolder ?? DOC_DEFAULT_IMAGE_FOLDER);
+const attachmentFolder = computed(() => store.space?.attachmentFolder ?? store.space?.defaultAttachmentFolder ?? DOC_DEFAULT_ATTACHMENT_FOLDER);
+const hiddenRules = computed(() => [...(hiddenOptions.value.images ? [imageFolder.value] : []), ...(hiddenOptions.value.attachments ? [attachmentFolder.value] : []), ...hiddenOptions.value.folders]);
+/** Chemins des dossiers masqués de l'espace. */
+const hiddenFolders = computed(() => hiddenDocFolders(props.nodes.filter((node) => node.kind === 'folder').map((node) => node.path), hiddenRules.value));
+/** Ce que montre l'arbre : tout, sauf les dossiers masqués et leur contenu. */
+const visibleNodes = computed(() => (hiddenFolders.value.size ? props.nodes.filter((node) => !inHiddenDocFolder(node.path, hiddenFolders.value)) : props.nodes));
+const newHidden = ref('');
+/** Noms et chemins des dossiers de l'espace, proposés en tapant. */
+const folderSuggestions = computed(() => [...new Set(props.nodes.filter((node) => node.kind === 'folder').flatMap((node) => [docBaseName(node.path), node.path]))].sort((a, b) => a.localeCompare(b)));
+
+function addHidden(raw: string): void {
+  const rule = normalizeDocPath(raw);
+  if (!rule) return;
+  newHidden.value = '';
+  if (hiddenOptions.value.folders.some((entry) => entry.toLowerCase() === rule.toLowerCase()) || hiddenOptions.value.folders.length >= HIDDEN_MAX) return;
+  hiddenOptions.value.folders = [...hiddenOptions.value.folders, rule];
+}
+function removeHidden(index: number): void {
+  hiddenOptions.value.folders = hiddenOptions.value.folders.filter((_, position) => position !== index);
+}
+
+const filterChanged = computed(() => filterOptions.value.folders !== FILTER_DEFAULTS.folders || filterOptions.value.tree !== FILTER_DEFAULTS.tree || hiddenRules.value.length > 0);
 const filterPanel = ref<InstanceType<typeof Popover> | null>(null);
 /** Pendant un filtre, les dossiers se replient à part (tous ouverts au départ), sans toucher à l'état retenu de l'arbre. */
 const filterClosed = ref(new Set<number>());
@@ -134,7 +189,7 @@ function toggle(node: DocNodeDTO, open?: boolean): void {
   saveClosed();
 }
 
-const folders = computed(() => props.nodes.filter((node) => node.kind === 'folder'));
+const folders = computed(() => visibleNodes.value.filter((node) => node.kind === 'folder'));
 const allClosed = computed(() => folders.value.length > 0 && folders.value.every((node) => closed.value.has(node.id)));
 
 function toggleAll(): void {
@@ -173,8 +228,8 @@ const matched = computed<DocNodeDTO[] | null>(() => {
   const text = query.value;
   if (!text) return null;
   return filterOptions.value.folders
-    ? props.nodes.filter((node) => matchesQuery(text, [node.path]))
-    : props.nodes.filter((node) => node.kind !== 'folder' && matchesQuery(text, [docBaseName(node.path)]));
+    ? visibleNodes.value.filter((node) => matchesQuery(text, [node.path]))
+    : visibleNodes.value.filter((node) => node.kind !== 'folder' && matchesQuery(text, [docBaseName(node.path)]));
 });
 
 const rank = (node: DocNodeDTO) => (node.kind === 'folder' ? 0 : 1);
@@ -189,7 +244,7 @@ const rows = computed<Row[]>(() => {
   if (found && !filterOptions.value.tree) return [...found].sort(byName).map((node) => ({ node, depth: 0, open: false, flat: true }));
   let shown: Set<number> | null = null;
   if (found) {
-    const byPath = new Map(props.nodes.map((node) => [node.path, node]));
+    const byPath = new Map(visibleNodes.value.map((node) => [node.path, node]));
     shown = new Set(found.map((node) => node.id));
     for (const node of found) {
       for (let parent = docParent(node.path); parent; parent = docParent(parent)) {
@@ -200,7 +255,7 @@ const rows = computed<Row[]>(() => {
     }
   }
   const children = new Map<string, DocNodeDTO[]>();
-  for (const node of props.nodes) {
+  for (const node of visibleNodes.value) {
     if (shown && !shown.has(node.id)) continue;
     const parent = docParent(node.path);
     children.set(parent, [...(children.get(parent) ?? []), node]);
@@ -506,6 +561,7 @@ const menuItems = computed<MenuItem[]>(() => {
     ? [
         ...graph,
         { label: t('Infos'), icon: 'pi pi-info-circle', command: () => emit('info', node) },
+        ...(node.kind === 'folder' ? [{ label: t('Masquer dans l’arbre'), icon: 'pi pi-eye-slash', command: () => addHidden(node.path) }] : []),
         ...(props.editable ? [{ label: node.memo ? t('Modifier la note') : t('Ajouter une note'), icon: 'pi pi-comment', command: () => emit('memo', node) }] : []),
         { separator: true },
       ]
@@ -630,6 +686,38 @@ function dropOn(folder: string): void {
               <small class="muted">{{ $t('Les résultats restent rangés dans leurs dossiers. Sinon, une liste à plat avec le dossier de chacun.') }}</small>
             </span>
           </label>
+          <div class="hidden-section" data-test="doc-hidden-folders">
+            <strong class="section-title"><i class="pi pi-eye-slash"></i> {{ $t('Dossiers masqués') }}<span v-if="hiddenFolders.size" class="muted count">{{ hiddenFolders.size }}</span></strong>
+            <label class="filter-option">
+              <ToggleSwitch v-model="hiddenOptions.images" data-test="doc-hide-images" />
+              <span>
+                <strong>{{ $t('Masquer le dossier des images') }}</strong>
+                <small class="muted">{{ $t('Les dossiers « {name} », où vont les images collées dans les notes (réglage de l’espace).', { name: imageFolder }) }}</small>
+              </span>
+            </label>
+            <label class="filter-option">
+              <ToggleSwitch v-model="hiddenOptions.attachments" data-test="doc-hide-attachments" />
+              <span>
+                <strong>{{ $t('Masquer le dossier des pièces jointes') }}</strong>
+                <small class="muted">{{ $t('Les dossiers « {name} », où vont les fichiers joints aux notes (réglage de l’espace).', { name: attachmentFolder }) }}</small>
+              </span>
+            </label>
+            <ul v-if="hiddenOptions.folders.length" class="hidden-list">
+              <li v-for="(rule, index) in hiddenOptions.folders" :key="rule" class="hidden-chip">
+                <i class="pi pi-folder"></i>
+                <span class="truncate" :title="rule">{{ rule }}</span>
+                <button type="button" class="hidden-remove" :aria-label="$t('Ne plus masquer « {name} »', { name: rule })" @click="removeHidden(index)"><i class="pi pi-times"></i></button>
+              </li>
+            </ul>
+            <form class="hidden-add" @submit.prevent="addHidden(newHidden)">
+              <InputText v-model="newHidden" size="small" fluid :list="`doc-folders-${spaceId}`" :placeholder="$t('Autre dossier à masquer…')" :aria-label="$t('Autre dossier à masquer')" data-test="doc-hide-input" />
+              <datalist :id="`doc-folders-${spaceId}`">
+                <option v-for="name in folderSuggestions" :key="name" :value="name"></option>
+              </datalist>
+              <Button type="submit" icon="pi pi-plus" size="small" severity="secondary" :disabled="!newHidden.trim()" :aria-label="$t('Masquer ce dossier')" data-test="doc-hide-add" />
+            </form>
+            <small class="muted hint">{{ $t('Un nom masque tous les dossiers de ce nom ; un chemin (« Archives/2023 ») celui-là seulement. Retenu sur cet appareil pour cet espace ; les notes restent accessibles par leurs liens et la recherche générale.') }}</small>
+          </div>
         </div>
       </Popover>
     </div>
@@ -877,6 +965,75 @@ function dropOn(folder: string): void {
 }
 .filter-option small {
   font-size: 0.76rem;
+  line-height: 1.35;
+}
+.hidden-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--fb-border);
+}
+.section-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.85rem;
+}
+.section-title .count {
+  margin-left: auto;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.hidden-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.hidden-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  max-width: 100%;
+  padding: 0.15rem 0.25rem 0.15rem 0.55rem;
+  border: 1px solid var(--fb-border);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--fb-text) 5%, transparent);
+  font-size: 0.8rem;
+}
+.hidden-chip > .pi-folder {
+  color: var(--fb-muted);
+  font-size: 0.75rem;
+}
+.hidden-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--fb-muted);
+  cursor: pointer;
+}
+.hidden-remove:hover {
+  background: color-mix(in srgb, var(--fb-text) 10%, transparent);
+  color: var(--fb-text);
+}
+.hidden-remove .pi {
+  font-size: 0.65rem;
+}
+.hidden-add {
+  display: flex;
+  gap: 0.35rem;
+}
+.hint {
+  font-size: 0.74rem;
   line-height: 1.35;
 }
 .where {
