@@ -385,11 +385,29 @@ function copyLink(): void {
 const templates = computed(() => store.nodes.filter((entry) => entry.kind === 'template' && entry.id !== props.nodeId));
 const moreMenu = ref<InstanceType<typeof Menu> | null>(null);
 const templateMenu = ref<InstanceType<typeof Menu> | null>(null);
+// --- Export PDF : la procédure telle qu'à l'écran (sans les notes de rédaction), images annotées comprises ---
+const pdfBusy = ref(false);
+async function exportPdf(): Promise<void> {
+  const current = doc.value;
+  if (!current || pdfBusy.value) return;
+  pdfBusy.value = true;
+  notify('info', t('PDF en préparation'), t('« {name} » arrive dans vos téléchargements dans un instant.', { name: title.value }));
+  try {
+    const { exportProcedurePdf } = await import('./procedurePdf');
+    await exportProcedurePdf(title.value, current, { spaceName: store.space?.name ?? '', path: node.value?.path ?? title.value, users: props.users });
+  } catch (error) {
+    notifyError(error, t('Export PDF impossible'));
+  } finally {
+    pdfBusy.value = false;
+  }
+}
+
 const moreItems = computed<MenuItem[]>(() => [
   { label: t('Copier le lien'), icon: 'pi pi-link', command: copyLink },
   { label: t('Historique des versions'), icon: 'pi pi-history', command: () => emit('history') },
   ...(isTemplate.value ? [] : [graphMenuItem('test', props.nodeId, title.value)]),
   { label: t('Exporter (.zip)'), icon: 'pi pi-download', disabled: connection.offline, command: () => downloadTestExport('procedure', props.nodeId) },
+  { label: t('Exporter en PDF'), icon: 'pi pi-file-pdf', disabled: pdfBusy.value || !doc.value, command: () => void exportPdf() },
   ...(store.canEdit
     ? [
         { separator: true },

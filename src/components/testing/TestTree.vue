@@ -38,6 +38,8 @@ const emit = defineEmits<{
   fromTemplate: [template: TestNodeDTO];
   move: [node: TestNodeDTO, folder: string];
   importHere: [folder: string];
+  /** Une procédure (ou un modèle) en PDF. */
+  exportPdf: [node: TestNodeDTO];
   collapse: [];
 }>();
 
@@ -141,6 +143,7 @@ const menuItems = computed<MenuItem[]>(() => {
   return [
     ...(node.kind !== 'folder' ? [{ label: t('Ouvrir'), icon: 'pi pi-folder-open', command: () => emit('open', node.id) }] : []),
     ...(node.kind === 'procedure' ? [graphMenuItem('test', node.id, testTitle(node.path))] : []),
+    ...(node.kind !== 'folder' ? [{ label: t('Exporter en PDF'), icon: 'pi pi-file-pdf', command: () => emit('exportPdf', node) }] : []),
     ...(writable.value
       ? [
           ...(node.kind === 'folder'

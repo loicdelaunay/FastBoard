@@ -3,7 +3,7 @@ import { endBoardDrag, startBoardDrag } from '@/composables/useBoardDrag';
 import { useTabTitle } from '@/utils/tabTitle';
 import { graphMenuItem } from '@/composables/useGraphView';
 import ReactionBar from '@/components/common/ReactionBar.vue';
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import Button from 'primevue/button';
 import ContextMenu from 'primevue/contextmenu';
@@ -366,7 +366,9 @@ function openCardMenu(event: MouseEvent, node: BoardNodeDTO): void {
     graphMenuItem('board', node.id, boardTitle(node.path)),
     { separator: true },
     // Le tableau ouvert s'exporte en image (PNG, WebP, SVG, PDF) ou en Mermaid, même en lecture seule.
-    ...(node.id === boardId.value ? [{ label: t('Exporter…'), icon: 'pi pi-image', command: () => canvas.value?.openExportImage() }, ...(store.canEdit ? [{ separator: true }] : [])] : []),
+    ...(node.id === boardId.value ? [{ label: t('Exporter…'), icon: 'pi pi-image', command: () => canvas.value?.openExportImage() }] : []),
+    { label: t('Exporter en PDF…'), icon: 'pi pi-file-pdf', command: () => exportPdf(node) },
+    ...(store.canEdit ? [{ separator: true }] : []),
     ...(store.canEdit
       ? [
           { label: t('Renommer'), icon: 'pi pi-pencil', command: () => askRename(node) },
@@ -396,6 +398,29 @@ const spaceMenuItems = computed<MenuItem[]>(() => [
 ]);
 
 const canvas = ref<InstanceType<typeof BoardCanvas> | null>(null);
+
+/**
+ * « Exporter en PDF… » : la fenêtre d'export s'ouvre sur le PDF, une fois le tableau ouvert et ses éléments reçus
+ * (l'export dessine le tableau tel que l'éditeur l'affiche).
+ */
+const pendingPdf = ref<number | null>(null);
+function exportPdf(node: BoardNodeDTO): void {
+  if (node.id === boardId.value && canvas.value && session.value?.synced.value) {
+    canvas.value.openExportImage('pdf');
+    return;
+  }
+  pendingPdf.value = node.id;
+  if (node.id !== boardId.value) open(node);
+}
+watch(
+  () => [pendingPdf.value, boardId.value, canvas.value, session.value?.synced.value] as const,
+  async ([pending, id, editor, synced]) => {
+    if (pending === null || pending !== id || !editor || !synced) return;
+    pendingPdf.value = null;
+    await nextTick();
+    editor.openExportImage('pdf');
+  },
+);
 // --- Historique : la frise des versions remplace le tableau le temps de la consulter ---
 const timelineOpen = ref(false);
 // L'historique montre des versions figées : on n'y suit personne.
@@ -444,7 +469,7 @@ const presenceUser = (person: { id: number; name: string }) => users.value.find(
 
   <div v-else-if="store.space" class="space" :class="{ 'tree-hidden': treeHidden }">
     <aside v-show="!treeHidden" class="tree-col">
-      <BoardTree class="tree" :owner="store.isOwner" :nodes="treeNodes" :templates="templates" :selected-id="boardId" :editable="store.canEdit" :space-id="spaceId" @open="open" @create="askCreate" @rename="askRename" @remove="remove" @move="move" @move-to="askMoveTo" @duplicate="duplicate" @share="openShare" @collapse="treeHidden = true" />
+      <BoardTree class="tree" :owner="store.isOwner" :nodes="treeNodes" :templates="templates" :selected-id="boardId" :editable="store.canEdit" :space-id="spaceId" @open="open" @create="askCreate" @rename="askRename" @remove="remove" @move="move" @move-to="askMoveTo" @duplicate="duplicate" @share="openShare" @export-pdf="exportPdf" @collapse="treeHidden = true" />
       <footer class="space-foot">
         <button type="button" class="space-name" @click="closeBoard">
           <i class="pi pi-objects-column"></i>

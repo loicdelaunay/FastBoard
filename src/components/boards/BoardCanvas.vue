@@ -2245,7 +2245,7 @@ function onContextMenu(event: MouseEvent): void {
               { separator: true },
             ]
           : []),
-        { label: t('Exporter la sélection…'), icon: 'pi pi-image', command: openExportImage },
+        { label: t('Exporter la sélection…'), icon: 'pi pi-image', command: () => openExportImage() },
         { label: t('Exporter en Mermaid'), icon: 'pi pi-share-alt', command: openExport },
         { label: t('Exporter en D2'), icon: 'pi pi-code', command: openD2Export },
         ...(write && templatesOn.value
@@ -2332,7 +2332,7 @@ function onContextMenu(event: MouseEvent): void {
         { label: t('Tout sélectionner'), icon: 'pi pi-check-square', command: selectAll },
         { label: t('Ajuster à l’écran'), icon: 'pi pi-expand', command: () => fit() },
         { separator: true },
-        { label: t('Exporter le tableau…'), icon: 'pi pi-image', disabled: !elements.value.length, command: openExportImage },
+        { label: t('Exporter le tableau…'), icon: 'pi pi-image', disabled: !elements.value.length, command: () => openExportImage() },
         { label: t('Exporter le tableau en Mermaid'), icon: 'pi pi-share-alt', disabled: !elements.value.length, command: openExport },
         { label: t('Exporter le tableau en D2'), icon: 'pi pi-code', disabled: !elements.value.length, command: openD2Export },
       ];
@@ -3113,8 +3113,11 @@ const titleScale = computed(() => (exporting.value ? 1 : 1 / view.zoom));
 const exporting = ref(false);
 const imageExportOpen = ref(false);
 const exportBusy = ref(false);
+/** Format imposé à l'ouverture (« Exporter en PDF… » des menus) ; sinon, le dernier utilisé. */
+const exportPreset = ref<ExportFormat | null>(null);
 
-function openExportImage(): void {
+function openExportImage(format: ExportFormat | null = null): void {
+  exportPreset.value = format;
   imageExportOpen.value = true;
 }
 
@@ -3705,6 +3708,7 @@ defineExpose({ fit, openImport, openDrawio, openExportImage, renderImage });
       :selection-count="selected.length"
       :busy="exportBusy"
       :preview="exportPreview"
+      :preset-format="exportPreset"
       @preview="previewExport"
       @export="exportImage"
       @copy="copyImage"

@@ -181,6 +181,22 @@ function remove(node: TestNodeDTO): void {
   });
 }
 
+// --- Export PDF d'une procédure (clic droit dans l'arbre) ---
+const pdfBusy = ref(false);
+async function exportPdf(node: TestNodeDTO): Promise<void> {
+  if (pdfBusy.value) return;
+  pdfBusy.value = true;
+  notify('info', t('PDF en préparation'), t('« {name} » arrive dans vos téléchargements dans un instant.', { name: testTitle(node.path) }));
+  try {
+    const [{ procedure }, { exportProcedurePdf }] = await Promise.all([api.testProcedure(node.id), import('@/components/testing/procedurePdf')]);
+    await exportProcedurePdf(testTitle(node.path), procedure, { spaceName: store.space?.name ?? '', path: node.path, users: users.value });
+  } catch (error) {
+    notifyError(error, t('Export PDF impossible'));
+  } finally {
+    pdfBusy.value = false;
+  }
+}
+
 // --- Espace ---
 const membersOpen = ref(false);
 const settingsOpen = ref(false);
@@ -240,6 +256,7 @@ watch(
         @from-template="askFromTemplate"
         @move="move"
         @import-here="(folder) => store.space && void importTestArchiveInto(store.space.id, folder)"
+        @export-pdf="exportPdf"
         @collapse="treeHidden = true"
       />
       <footer class="space-foot">

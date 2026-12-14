@@ -17,7 +17,13 @@ import type { ExportFormat } from './editor/exportImage';
  * L'image est dessinée dans le thème par défaut de l'application, pour être la même quel que soit le thème de chacun ; on
  * peut choisir un autre thème (prédéfini ou à soi), ou celui affiché à l'écran.
  */
-const props = defineProps<{ selectionCount: number; busy: boolean; preview: { url: string; width: number; height: number } | null }>();
+const props = defineProps<{
+  selectionCount: number;
+  busy: boolean;
+  preview: { url: string; width: number; height: number } | null;
+  /** Format choisi d'avance (« Exporter en PDF… » des menus), à la place du dernier utilisé. */
+  presetFormat?: ExportFormat | null;
+}>();
 const emit = defineEmits<{
   /** `theme` : identifiant du thème du rendu, ou `null` pour celui de la page. */
   preview: [options: { transparent: boolean; selection: boolean; theme: string | null }];
@@ -45,6 +51,14 @@ try {
 } catch {
   // Réglages illisibles : ceux par défaut.
 }
+
+// « Exporter en PDF… » : la fenêtre s'ouvre sur ce format, sur tout le tableau.
+watch(visible, (open) => {
+  if (open && props.presetFormat) {
+    format.value = props.presetFormat;
+    area.value = 'all';
+  }
+});
 
 interface ThemeChoice {
   value: string;

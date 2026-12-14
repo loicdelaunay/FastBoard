@@ -1099,6 +1099,25 @@ function openImageMenu(event: MouseEvent, node: DocNodeDTO): void {
   imageMenu.value?.show(event);
 }
 
+// --- Export PDF d'une note (menu ⋯ et clic droit dans l'arbre) ---
+const pdfBusy = ref(false);
+async function exportPdf(node: DocNodeDTO): Promise<void> {
+  if (pdfBusy.value) return;
+  pdfBusy.value = true;
+  notify('info', t('PDF en préparation'), t('« {name} » arrive dans vos téléchargements dans un instant.', { name: docTitle(node.path) }));
+  try {
+    // La note ouverte : son texte tel qu'il est à l'écran ; une autre : celui du serveur.
+    const open = session.value && session.value.nodeId === node.id ? session.value.text.toString() : null;
+    const text = open ?? (await api.docNode(node.id)).content ?? '';
+    const { exportNotePdf } = await import('@/components/docs/notePdf');
+    await exportNotePdf(node, { text, nodes: [...store.nodes, ...store.templates], users: users.value, obsidian: store.space?.obsidian ?? true, spaceName: store.space?.name ?? '' });
+  } catch (error) {
+    notifyError(error, t('Export PDF impossible'));
+  } finally {
+    pdfBusy.value = false;
+  }
+}
+
 // --- Note : menu « ⋯ » ---
 const noteMenu = ref<InstanceType<typeof Menu> | null>(null);
 const noteMenuItems = computed<MenuItem[]>(() => {
@@ -1112,6 +1131,7 @@ const noteMenuItems = computed<MenuItem[]>(() => {
       { separator: true },
       ...(store.canEdit ? [{ label: t('Nouvelle note depuis ce modèle'), icon: 'pi pi-file-plus', command: () => askCreate('markdown', '', node.id) }] : []),
       { label: t('Exporter en .md'), icon: 'pi pi-download', command: () => exportNode(node) },
+      { label: t('Exporter en PDF'), icon: 'pi pi-file-pdf', disabled: pdfBusy.value, command: () => void exportPdf(node) },
       ...(store.canEdit ? [{ separator: true }, { label: t('Renommer'), icon: 'pi pi-pencil', command: () => askRename(node) }, { label: t('Supprimer'), icon: 'pi pi-trash', command: () => askRemove(node) }] : []),
     ];
   }
@@ -1123,6 +1143,7 @@ const noteMenuItems = computed<MenuItem[]>(() => {
     ...(store.canEdit && node.kind === 'markdown' ? [{ label: t('Enregistrer comme modèle'), icon: 'pi pi-clone', command: () => askSaveAsTemplate(node) }] : []),
     { separator: true },
     { label: t('Exporter en .md'), icon: 'pi pi-download', command: () => exportNode(node) },
+    ...(node.kind === 'markdown' ? [{ label: t('Exporter en PDF'), icon: 'pi pi-file-pdf', disabled: pdfBusy.value, command: () => void exportPdf(node) }] : []),
     ...(store.canEdit ? [{ label: t('Importer un .md'), icon: 'pi pi-upload', command: () => askImport(node) }] : []),
     ...(store.canEdit ? [{ separator: true }, { label: t('Renommer'), icon: 'pi pi-pencil', command: () => askRename(node) }, { label: t('Supprimer'), icon: 'pi pi-trash', command: () => askRemove(node) }] : []),
   ];
@@ -1418,6 +1439,7 @@ const recent = computed(() =>
         @move="moveNode"
         @move-to="askMoveTo"
         @export="exportNode"
+        @export-pdf="exportPdf"
         @import="askImport"
         @info="showInfo($event, 'info')"
         @memo="showInfo($event, 'memo')"

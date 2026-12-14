@@ -28,6 +28,8 @@ const emit = defineEmits<{
   moveTo: [nodes: BoardNodeDTO[]];
   duplicate: [node: BoardNodeDTO];
   share: [node: BoardNodeDTO];
+  /** Le tableau en PDF (il s'ouvre, puis la fenêtre d'export). */
+  exportPdf: [node: BoardNodeDTO];
   collapse: [];
 }>();
 
@@ -211,6 +213,7 @@ function openMenu(event: MouseEvent, node: BoardNodeDTO | null): void {
   menuItems.value = [
     ...(node?.kind === 'board' ? [{ label: t('Ouvrir'), icon: 'pi pi-objects-column', command: () => emit('open', node) }] : []),
     node?.kind === 'board' ? graphMenuItem('board', node.id, node.path.split('/').pop() ?? '') : graphMenuItem('boardSpace', props.spaceId),
+    ...(node?.kind === 'board' ? [{ label: t('Exporter en PDF…'), icon: 'pi pi-file-pdf', command: () => emit('exportPdf', node) }] : []),
     ...(props.editable ? [{ separator: true }] : []),
     ...(props.editable
       ? [

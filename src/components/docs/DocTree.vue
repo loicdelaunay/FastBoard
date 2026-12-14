@@ -38,6 +38,8 @@ const emit = defineEmits<{
   moveTo: [nodes: DocNodeDTO[]];
   /** `null` : tout l'espace. */
   export: [node: DocNodeDTO | null];
+  /** Une note (ou un modèle) en PDF. */
+  exportPdf: [node: DocNodeDTO];
   import: [node: DocNodeDTO | null];
   info: [node: DocNodeDTO];
   memo: [node: DocNodeDTO];
@@ -572,6 +574,7 @@ const menuItems = computed<MenuItem[]>(() => {
     ...(node ? [] : [...graph, { separator: true }]),
     ...about,
     { label: labels.out, icon: 'pi pi-download', command: () => emit('export', node) },
+    ...(node?.kind === 'markdown' ? [{ label: t('Exporter en PDF'), icon: 'pi pi-file-pdf', command: () => emit('exportPdf', node) }] : []),
     ...(props.editable ? [{ label: labels.in, icon: node?.kind === 'image' ? 'pi pi-sync' : 'pi pi-upload', command: () => emit('import', node) }] : []),
     ...(props.editable && node ? [{ separator: true }, { label: t('Supprimer'), icon: 'pi pi-trash', command: () => emit('remove', node) }] : []),
   ];
@@ -591,6 +594,7 @@ function templateMenu(node: DocNodeDTO): MenuItem[] {
     { label: t('Infos'), icon: 'pi pi-info-circle', command: () => emit('info', node) },
     ...(props.editable ? [{ label: node.memo ? t('Modifier la note') : t('Ajouter une note'), icon: 'pi pi-comment', command: () => emit('memo', node) }] : []),
     { label: t('Exporter en .md'), icon: 'pi pi-download', command: () => emit('export', node) },
+    { label: t('Exporter en PDF'), icon: 'pi pi-file-pdf', command: () => emit('exportPdf', node) },
     ...(props.editable ? [{ separator: true }, { label: t('Supprimer'), icon: 'pi pi-trash', command: () => emit('remove', node) }] : []),
   ];
 }

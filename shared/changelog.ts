@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.69.0';
+export const APP_VERSION = '2.70.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,13 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.70.0',
+    date: '2026-12-14',
+    changes: [
+      { category: 'Nouveauté', text: "Export PDF depuis les menus ⋯ et le clic droit : une note de la documentation ou une procédure de test donne un PDF A4, mis en page comme à l’écran (titres, tableaux, code, images et annotations), sans couper un paragraphe ou un item entre deux pages ; un tableau blanc ouvre sa fenêtre d’export directement sur le PDF." },
+    ],
+  },
   {
     version: '2.69.0',
     date: '2026-12-14',
