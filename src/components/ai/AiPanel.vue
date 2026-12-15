@@ -20,6 +20,7 @@ import AiHistory from './AiHistory.vue';
 import AiSources from './AiSources.vue';
 import AiSteps from './AiSteps.vue';
 import { useAiStore, type AiContextEntry } from '@/stores/ai';
+import { CONTEXT_COLORS, CONTEXT_ICONS } from '@/utils/aiContextKinds';
 import { useAuthStore } from '@/stores/auth';
 import { useBoardsStore } from '@/stores/boards';
 import { useDocsStore } from '@/stores/docs';
@@ -259,15 +260,6 @@ const pageEntries = computed<AiContextEntry[]>(() => {
 /** Ce que l'assistant connaît : le contexte choisi à la main, sinon celui de la page. */
 const contextEntries = computed(() => ai.contextEntries ?? pageEntries.value);
 const context = computed(() => (ai.contextEntries ? contextOfItems(ai.contextEntries) : automaticContext.value));
-const CONTEXT_ICONS: Record<AiContextEntry['kind'], string> = {
-  project: 'pi pi-folder',
-  ticket: 'pi pi-ticket',
-  space: 'pi pi-book',
-  note: 'pi pi-file',
-  board: 'pi pi-objects-column',
-  test: 'pi pi-verified',
-  campaign: 'pi pi-flag',
-};
 
 const pickerPanel = ref<InstanceType<typeof Popover> | null>(null);
 const contextPicker = ref<InstanceType<typeof AiContextPicker> | null>(null);
@@ -512,8 +504,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut));
 
         <div class="context">
           <div class="chips">
-            <span v-for="entry in contextEntries" :key="`${entry.kind}${entry.id}`" class="chip" :title="entry.detail ? `${entry.label} · ${entry.detail}` : entry.label">
-              <i :class="CONTEXT_ICONS[entry.kind]"></i><span class="truncate">{{ entry.label }}</span>
+            <span
+              v-for="entry in contextEntries"
+              :key="`${entry.kind}${entry.id}`"
+              class="chip kinded"
+              :style="{ '--kind': CONTEXT_COLORS[entry.kind] }"
+              :title="entry.detail ? `${entry.label} · ${entry.detail}` : entry.label"
+              :data-kind="entry.kind"
+            >
+              <span class="pastille" aria-hidden="true"></span><i :class="CONTEXT_ICONS[entry.kind]"></i><span class="truncate">{{ entry.label }}</span>
               <button v-tooltip.bottom="$t('Retirer du contexte')" type="button" class="chip-remove" :aria-label="$t('Retirer du contexte')" @click="removeEntry(entry)"><i class="pi pi-times"></i></button>
             </span>
             <span v-if="!contextEntries.length" class="chip" :title="contextLabel"><i class="pi pi-globe"></i><span class="truncate">{{ $t('Tous vos projets') }}</span></span>
@@ -780,6 +779,20 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onShortcut));
   background: var(--fb-panel-alt);
   font-size: 0.78rem;
   font-weight: 600;
+}
+.chip.kinded {
+  border: 1px solid color-mix(in srgb, var(--kind) 35%, transparent);
+  background: color-mix(in srgb, var(--kind) 12%, var(--fb-panel));
+}
+.chip.kinded > .pi {
+  color: var(--kind);
+}
+.pastille {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--kind);
 }
 .chip-remove {
   display: none;

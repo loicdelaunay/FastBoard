@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.73.0';
+export const APP_VERSION = '2.74.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,15 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.74.0',
+    date: '2026-12-15',
+    changes: [
+      { category: 'Nouveauté', text: "Tests : un sélecteur visuel choisit le document d’une exigence — espace et note, version étiquetée (ou latest), puis chapitres, balises et blocs cliqués dans le rendu de la note (Maj + clic pour une plage de lignes) ; une exigence se modifie de la même façon." },
+      { category: 'Amélioration', text: "Tests : la bascule Lecture / Édition d’une procédure passe dans la barre des onglets, à droite de Procédures et Campagnes." },
+      { category: 'Amélioration', text: "Assistant IA : les éléments du contexte portent la pastille et la couleur de leur module (projets et tickets, documentation, tableaux blancs, tests)." },
+    ],
+  },
   {
     version: '2.73.0',
     date: '2026-12-15',

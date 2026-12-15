@@ -12,6 +12,7 @@ import { useDocsStore } from '@/stores/docs';
 import { useProjectStore } from '@/stores/project';
 import { useProjectsStore } from '@/stores/projects';
 import type { AiContextEntry } from '@/stores/ai';
+import { CONTEXT_COLORS, CONTEXT_ICONS } from '@/utils/aiContextKinds';
 import { ticketKey } from '@/utils/tickets';
 
 /**
@@ -37,15 +38,7 @@ onMounted(() => {
   if (!projects.loaded) void projects.fetch().catch(() => undefined);
 });
 
-const ICONS: Record<AiContextEntry['kind'], string> = {
-  project: 'pi pi-folder',
-  ticket: 'pi pi-ticket',
-  space: 'pi pi-book',
-  note: 'pi pi-file',
-  board: 'pi pi-objects-column',
-  test: 'pi pi-verified',
-  campaign: 'pi pi-flag',
-};
+const ICONS = CONTEXT_ICONS;
 const keyOf = (entry: Pick<AiContextEntry, 'kind' | 'id'>): string => `${entry.kind}:${entry.id}`;
 const present = computed(() => new Set(props.entries.map(keyOf)));
 const full = computed(() => props.entries.length >= AI_LIMITS.contextItems);
@@ -206,7 +199,7 @@ defineExpose({ focus: () => root.value?.querySelector('input')?.focus() });
       <ul v-else class="list">
         <li v-for="entry in results" :key="`r${entry.kind}${entry.id}`">
           <button type="button" class="row" :disabled="present.has(keyOf(entry)) || full" @click="add(entry)">
-            <i :class="ICONS[entry.kind]" class="row-icon"></i>
+            <span class="row-dot" :style="{ background: CONTEXT_COLORS[entry.kind] }" aria-hidden="true"></span><i :class="ICONS[entry.kind]" class="row-icon" :style="{ color: CONTEXT_COLORS[entry.kind] }"></i>
             <span class="row-text">
               <span class="truncate">{{ entry.label }}</span>
               <small v-if="entry.detail" class="muted truncate">{{ entry.detail }}</small>
@@ -223,7 +216,7 @@ defineExpose({ focus: () => root.value?.querySelector('input')?.focus() });
       <ul v-else class="list">
         <li v-for="entry in entries" :key="`c${entry.kind}${entry.id}`">
           <div class="row current">
-            <i :class="ICONS[entry.kind]" class="row-icon"></i>
+            <span class="row-dot" :style="{ background: CONTEXT_COLORS[entry.kind] }" aria-hidden="true"></span><i :class="ICONS[entry.kind]" class="row-icon" :style="{ color: CONTEXT_COLORS[entry.kind] }"></i>
             <span class="row-text">
               <span class="truncate">{{ entry.label }}</span>
               <small v-if="entry.detail" class="muted truncate">{{ entry.detail }}</small>
@@ -238,7 +231,7 @@ defineExpose({ focus: () => root.value?.querySelector('input')?.focus() });
         <ul class="list">
           <li v-for="entry in group.entries" :key="`s${entry.kind}${entry.id}`">
             <button type="button" class="row" :disabled="full" @click="add(entry)">
-              <i :class="ICONS[entry.kind]" class="row-icon"></i>
+              <span class="row-dot" :style="{ background: CONTEXT_COLORS[entry.kind] }" aria-hidden="true"></span><i :class="ICONS[entry.kind]" class="row-icon" :style="{ color: CONTEXT_COLORS[entry.kind] }"></i>
               <span class="row-text">
                 <span class="truncate">{{ entry.label }}</span>
                 <small v-if="entry.detail" class="muted truncate">{{ entry.detail }}</small>
@@ -314,6 +307,12 @@ button.row:disabled {
   flex: none;
   color: var(--fb-muted);
   font-size: 0.85rem;
+}
+.row-dot {
+  flex: none;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
 }
 .row-text {
   display: flex;

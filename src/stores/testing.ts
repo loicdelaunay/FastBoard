@@ -15,6 +15,26 @@ export const useTestingStore = defineStore('testing', () => {
   const loading = ref(false);
   const loaded = ref(false);
 
+  /** Procédure ouverte en lecture ou en édition (choix gardé sur cet appareil). */
+  const MODE_KEY = 'fb.tests.mode';
+  const procedureMode = ref<'read' | 'edit'>(
+    (() => {
+      try {
+        return localStorage.getItem(MODE_KEY) === 'edit' ? 'edit' : 'read';
+      } catch {
+        return 'read';
+      }
+    })(),
+  );
+  function setProcedureMode(value: 'read' | 'edit'): void {
+    procedureMode.value = value;
+    try {
+      localStorage.setItem(MODE_KEY, value);
+    } catch {
+      // Choix gardé pour cette page seulement.
+    }
+  }
+
   const space = ref<TestSpaceDTO | null>(null);
   const nodes = ref<TestNodeDTO[]>([]);
   const members = ref<TestMemberDTO[]>([]);
@@ -105,5 +125,5 @@ export const useTestingStore = defineStore('testing', () => {
     if (loaded.value) void fetchSpaces().catch(() => undefined);
   });
 
-  return { spaces, loading, loaded, space, nodes, members, groups, revoked, editors, role, canEdit, isOwner, memberIds, fetchSpaces, openSpace, closeSpace, reload, setFocus, editorsOf, onMessage };
+  return { procedureMode, setProcedureMode, spaces, loading, loaded, space, nodes, members, groups, revoked, editors, role, canEdit, isOwner, memberIds, fetchSpaces, openSpace, closeSpace, reload, setFocus, editorsOf, onMessage };
 });

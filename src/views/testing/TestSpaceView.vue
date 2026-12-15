@@ -6,6 +6,7 @@ import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
 import Menu from 'primevue/menu';
+import SelectButton from 'primevue/selectbutton';
 import type { MenuItem } from 'primevue/menuitem';
 import { useConfirm } from 'primevue/useconfirm';
 import { TEST_PROCEDURE_STATUS_META, TEST_PROCEDURE_STATUSES, TEST_RUN_META, testTitle, type TestNodeDTO, type TestRunDTO } from '@shared/testing';
@@ -72,6 +73,12 @@ const treeNodes = computed(() => store.nodes.filter((node) => node.kind !== 'tem
 const templates = computed(() => store.nodes.filter((node) => node.kind === 'template').sort((a, b) => a.path.localeCompare(b.path, undefined, { sensitivity: 'base' })));
 const procedures = computed(() => store.nodes.filter((node) => node.kind === 'procedure'));
 const opened = computed(() => store.nodes.find((node) => node.id === procedureId.value) ?? null);
+/** Bascule Lecture / Édition : à côté des onglets, quand une procédure est ouverte et qu'on peut l'écrire. */
+const showModes = computed(() => store.canEdit && runId.value === null && tab.value === 'procedures' && opened.value !== null && opened.value.kind !== 'folder');
+const modes = computed(() => [
+  { value: 'read', label: t('Lecture'), icon: 'pi pi-book' },
+  { value: 'edit', label: t('Édition'), icon: 'pi pi-pencil' },
+]);
 useTabTitle(() => (opened.value ? { label: testTitle(opened.value.path), kind: 'tests' } : store.space ? { label: store.space.name, kind: 'tests' } : null));
 const busyIds = computed(() => new Set(store.editors.filter((editor) => editor.userId !== auth.user?.id && editor.nodeId !== null).map((editor) => editor.nodeId!)));
 const treeHidden = ref(false);
@@ -277,6 +284,21 @@ watch(
           <button type="button" class="tab" :class="{ active: tab === 'procedures' && runId === null }" data-test="tab-procedures" @click="showProcedures"><i class="pi pi-list-check"></i> {{ $t('Procédures') }}</button>
           <button type="button" class="tab" :class="{ active: tab === 'campaigns' || runId !== null }" data-test="tab-campaigns" @click="showCampaigns"><i class="pi pi-flag"></i> {{ $t('Campagnes') }}</button>
         </nav>
+        <!-- Procédure ouverte : la lire comme un mode opératoire, ou l'écrire. -->
+        <SelectButton
+          v-if="showModes"
+          :model-value="store.procedureMode"
+          :options="modes"
+          option-value="value"
+          :allow-empty="false"
+          size="small"
+          class="modes"
+          :aria-label="$t('Mode')"
+          data-test="procedure-mode"
+          @update:model-value="(value) => store.setProcedureMode(value)"
+        >
+          <template #option="{ option }"><i :class="option.icon"></i> {{ option.label }}</template>
+        </SelectButton>
         <span class="grow"></span>
         <SpaceRoleIcon v-if="store.space.adminAccess" :role="store.space.role" admin-access tooltip="bottom" />
         <FavoriteStar kind="tests" :id="store.space.id" />
@@ -442,6 +464,12 @@ watch(
 .tabs {
   display: flex;
   gap: 0.25rem;
+}
+.modes {
+  margin-left: 0.5rem;
+}
+.modes :deep(.p-togglebutton) {
+  gap: 0.35rem;
 }
 .tab {
   display: inline-flex;

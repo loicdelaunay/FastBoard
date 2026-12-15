@@ -8,6 +8,7 @@ import { testId } from '@shared/testing';
 import { api } from '@/api';
 import { t } from '@/i18n';
 import { docCitationRoute } from '@/utils/citations';
+import TestDocPickerDialog from './TestDocPickerDialog.vue';
 
 /**
  * Exigences portées par des documents : une note de la documentation, à une version étiquetée (`spec:v1`) ou à sa
@@ -103,6 +104,21 @@ const rows = computed<Row[]>(() =>
     };
   }),
 );
+
+// --- Choix visuel : document, version et éléments ---
+const pickerOpen = ref(false);
+const editing = ref<TestDocRequirement | null>(null);
+
+function openPicker(requirement: TestDocRequirement | null = null): void {
+  editing.value = requirement;
+  pickerOpen.value = true;
+}
+
+function onPicked(requirement: TestDocRequirement): void {
+  const exists = props.requirements.some((entry) => entry.id === requirement.id);
+  if (!exists && props.requirements.length >= TEST_DOC_LIMITS.requirements) return;
+  emit('update', exists ? props.requirements.map((entry) => (entry.id === requirement.id ? requirement : entry)) : [...props.requirements, requirement]);
+}
 
 function remove(requirement: TestDocRequirement): void {
   emit(
@@ -353,6 +369,7 @@ function onBlur(): void {
           <code class="truncate">{{ row.label }}</code>
           <span class="small">{{ row.note === undefined ? '' : $t('Document inaccessible') }}</span>
         </span>
+        <Button v-if="editable" v-tooltip.top="$t('Modifier : document, version, éléments')" icon="pi pi-pencil" text rounded size="small" severity="secondary" :aria-label="$t('Modifier l’exigence')" data-test="doc-requirement-edit" @click="openPicker(row.requirement)" />
         <Button v-if="editable" v-tooltip.top="$t('Retirer')" icon="pi pi-times" text rounded size="small" severity="secondary" :aria-label="$t('Retirer')" @click="remove(row.requirement)" />
       </li>
     </ul>
@@ -380,7 +397,9 @@ function onBlur(): void {
         </ul>
       </div>
       <Button v-tooltip.top="$t('Ajouter')" icon="pi pi-plus" size="small" text :aria-label="$t('Ajouter')" :loading="busy" :disabled="!draft.includes(':')" data-test="doc-requirement-add" @click="add" />
+      <Button v-tooltip.top="$t('Choisir dans la documentation : note, version et éléments')" icon="pi pi-window-maximize" size="small" text severity="secondary" :aria-label="$t('Choisir un document')" data-test="doc-requirement-pick" @click="openPicker()" />
     </div>
+    <TestDocPickerDialog v-if="editable" v-model:visible="pickerOpen" :allow-latest="allowLatest" :initial="editing" @pick="onPicked" />
     <p v-if="editable && error" class="error small" role="alert">{{ error }}</p>
     <p v-else-if="editable && focused" class="muted small help">{{ hint }}</p>
   </div>

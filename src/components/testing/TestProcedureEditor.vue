@@ -6,7 +6,6 @@ import InputText from 'primevue/inputtext';
 import Menu from 'primevue/menu';
 import type { MenuItem } from 'primevue/menuitem';
 import Select from 'primevue/select';
-import SelectButton from 'primevue/selectbutton';
 import { useConfirm } from 'primevue/useconfirm';
 import {
   newChapter,
@@ -74,33 +73,14 @@ const session = useProcedure(toRef(props, 'nodeId'));
 const doc = session.doc;
 const node = session.node;
 
-// --- Mode ---
-const MODE_KEY = 'fb.tests.mode';
-const storedMode = (() => {
-  try {
-    return localStorage.getItem(MODE_KEY) === 'edit' ? 'edit' : 'read';
-  } catch {
-    return 'read';
-  }
-})();
-const mode = ref<'read' | 'edit'>(storedMode);
-watch(mode, (value) => {
-  try {
-    localStorage.setItem(MODE_KEY, value);
-  } catch {
-    // Choix gardé pour cette page seulement.
-  }
-});
-const modes = computed(() => [
-  { value: 'read', label: t('Lecture'), icon: 'pi pi-book' },
-  { value: 'edit', label: t('Édition'), icon: 'pi pi-pencil' },
-]);
+// --- Mode : choisi dans la barre des onglets de l'espace (lecture ou édition) ---
+const mode = computed(() => store.procedureMode);
 const canEdit = computed(() => store.canEdit && !connection.offline);
 const editMode = computed(() => mode.value === 'edit' && store.canEdit);
 const writable = computed(() => editMode.value && canEdit.value);
 // Une procédure vide s'ouvre directement en édition pour qui peut l'écrire.
 watch(doc, (value, previous) => {
-  if (value && !previous && store.canEdit && !value.chapters.length) mode.value = 'edit';
+  if (value && !previous && store.canEdit && !value.chapters.length) store.setProcedureMode('edit');
 });
 
 const isTemplate = computed(() => node.value?.kind === 'template');
@@ -461,9 +441,6 @@ const shownSteps = (chapter: TestChapter): TestStep[] => chapter.steps.filter((s
             <UserAvatarGroup v-if="viewers.length" v-tooltip.bottom="$t('Modifient cette procédure : {names}', { names: viewers.map((user) => user.name).join(', ') })" :users="viewers" size="small" />
             <span v-if="session.saving.value" class="muted small saving"><i class="pi pi-spin pi-spinner"></i> {{ $t('Enregistrement…') }}</span>
             <span v-else-if="connection.offline" class="muted small saving"><i class="pi pi-lock"></i> {{ $t('Lecture seule') }}</span>
-            <SelectButton v-if="store.canEdit" v-model="mode" :options="modes" option-value="value" :allow-empty="false" size="small" class="modes" :aria-label="$t('Mode')" data-test="procedure-mode">
-              <template #option="{ option }"><i :class="option.icon"></i> {{ option.label }}</template>
-            </SelectButton>
           </div>
           <h1 v-if="!renaming" class="title" :class="{ editable: writable }" :title="writable ? $t('Renommer') : undefined" @click="startRename">{{ title }}</h1>
           <form v-else class="rename" @submit.prevent="commitRename">
@@ -738,9 +715,6 @@ const shownSteps = (chapter: TestChapter): TestStep[] => chapter.steps.filter((s
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-}
-.modes :deep(.p-togglebutton) {
-  gap: 0.35rem;
 }
 .title {
   margin: 0;
