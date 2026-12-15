@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { AI_LIMITS, aiImageUrl, parseAiImageRef, reasoningOptionsOf, reasoningParams, type AiChatRequest, type AiFile, type AiMessage, type AiModelDTO, type AiRenderRequest, type AiStreamEvent } from '../../shared/ai.ts';
 import { boardTitle } from '../../shared/boards.ts';
 import { todayISO } from '../../shared/dates.ts';
+import { DEFAULT_LOCALE, type Locale } from '../../shared/locales.ts';
 import type { Actor, AppContext } from '../context.ts';
 import { boardRole, boardsEnabled, readBoardElements, requireBoard } from '../boards/store.ts';
 import { activeNote, docRole, docsEnabled } from '../docs/store.ts';
@@ -81,11 +82,28 @@ export async function chatCompletion(config: AiCallConfig, model: string, body: 
   return message;
 }
 
+/** Nom des langues de l'interface tel que le prompt (en français) les cite. */
+const LANGUAGE_NAMES: Record<Locale, string> = { fr: 'français', en: 'anglais (English)' };
+
+/**
+ * Langues : réponse dans la langue de la personne (celle de son message, sinon celle de FastBoard chez elle) et
+ * réflexion toujours dans la langue de FastBoard, que le panneau affiche dans « Réflexion du modèle ».
+ */
+export function languageRules(locale: Locale): string[] {
+  const language = LANGUAGE_NAMES[locale];
+  return [
+    `Langue de FastBoard pour cette personne (celle de son interface) : ${language}.`,
+    `Réponds dans la langue de la personne, celle de son dernier message. Si elle ne s'en déduit pas (message très court, salutation, nom, identifiant, commande, code, lien ou fichier seul), réponds en ${language}. La langue des données lues (tickets, notes, fichiers) ne change pas celle de ta réponse.`,
+    `Rédige toujours ta réflexion (raisonnement, étapes de réflexion affichées dans le panneau) en ${language}, la langue de FastBoard, même si le message ou les données sont dans une autre langue : traduis-la si tu raisonnes d'abord dans une autre langue. Les noms propres, identifiants, titres et extraits cités restent tels quels.`,
+  ];
+}
+
 function systemPrompt(ctx: AppContext, user: AuthUser, request: AiChatRequest, allowWrite: boolean, propose: boolean, vision: boolean, render: boolean, rag = false): string {
   const docs = docsEnabled(ctx.db);
   const lines = [
     `Tu es l'assistant IA de ${getBranding(ctx.db).name}, un outil de suivi de projet (Kanban, tickets, livraisons)${docs ? ' et de documentation' : ''}. Nous sommes le ${todayISO()}.`,
-    `Tu aides ${user.name}. Réponds dans la langue de son message, de façon concise, en Markdown.`,
+    `Tu aides ${user.name}. Réponds de façon concise, en Markdown.`,
+    ...languageRules(request.locale ?? user.locale ?? DEFAULT_LOCALE),
     "Utilise les outils pour lire les données avant de répondre : n'invente jamais un ticket, une personne ou un identifiant.",
     citationRules(docs, boardsEnabled(ctx.db)),
     "Pour une recherche générale, utilise « search » (tous les champs) ; pour un ticket précis, « get_ticket ».",

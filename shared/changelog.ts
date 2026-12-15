@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.74.0';
+export const APP_VERSION = '2.75.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,20 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.75.0',
+    date: '2026-12-15',
+    changes: [
+      {
+        category: 'Amélioration',
+        text: "Assistant IA : il répond dans la langue de votre message, et dans celle de FastBoard quand le message ne permet pas de la deviner.",
+      },
+      {
+        category: 'Amélioration',
+        text: "Assistant IA : sa réflexion (« Réflexion du modèle ») est rédigée dans la langue de FastBoard, et le nom de ses étapes suit la langue de l’interface.",
+      },
+    ],
+  },
   {
     version: '2.74.0',
     date: '2026-12-15',

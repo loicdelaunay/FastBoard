@@ -566,6 +566,10 @@ export const aiChatSchema = z.object({
     .boolean()
     .default(false)
     .describe("Le client sait dessiner des images pour le modèle : il répond aux évènements `render` par `POST /ai/renders/{id}` (vue d'un tableau blanc, image réduite)."),
+  locale: z
+    .enum(LOCALES)
+    .optional()
+    .describe("Langue de l'interface (`fr` ou `en`) : le modèle y rédige sa réflexion, et y répond quand la langue du message ne se déduit pas. Absente : langue du compte, sinon le français."),
 });
 
 /** Image dessinée par le panneau à la demande du serveur, ou la raison de son échec. */

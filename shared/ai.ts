@@ -2,6 +2,7 @@
 
 import type { TicketStatus } from './constants.ts';
 import type { BoardElement } from './boards.ts';
+import type { Locale } from './locales.ts';
 import type { TestProcedure } from './testing.ts';
 
 export const DEFAULT_AI_BASE_URL = 'https://api.openai.com/v1';
@@ -233,6 +234,11 @@ export interface AiChatRequest {
    * dessine pas lui-même, les lui demande pendant la réponse (évènement `render`).
    */
   canRender?: boolean;
+  /**
+   * Langue de l'interface de la personne (langue de FastBoard chez elle) : le modèle y rédige sa réflexion, et y répond
+   * quand la langue du message ne se déduit pas. Absente : langue du compte, sinon le français.
+   */
+  locale?: Locale;
 }
 
 /**

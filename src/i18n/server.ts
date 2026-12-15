@@ -1,3 +1,4 @@
+import { englishAiStep } from './aiSteps';
 import { currentLocale } from './index';
 
 /**
@@ -510,4 +511,9 @@ export function translateServerMessage(message: string): string {
     return `${field[1]} : ${translateServerMessage(field[2]!)}`;
   }
   return message;
+}
+
+/** Nom d'une étape d'outil de l'assistant (« Lecture de CLÉ-12 »), dans la langue de l'interface. */
+export function translateAiStep(label: string): string {
+  return currentLocale() === 'fr' ? label : (englishAiStep(label) ?? label);
 }

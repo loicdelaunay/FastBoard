@@ -5,6 +5,8 @@ import { after, before, describe, it } from 'node:test';
 import { contextOfItems, guessCapabilities, numberLines, parseAiImageRef, REASONING_PRESETS, reasoningPresetOf, type AiChangeDTO, type AiRenderRequest, type AiStreamEvent } from '../../shared/ai.ts';
 import { writeSetting } from '../services/appSettings.ts';
 import { bootServer, TestClient } from './helpers.ts';
+import { TOOLS } from '../ai/tools.ts';
+import { englishAiStep } from '../../src/i18n/aiSteps.ts';
 
 type Booted = Awaited<ReturnType<typeof bootServer>>;
 
@@ -513,6 +515,39 @@ describe('assistant IA', () => {
     const shapeId = (await elementsOf()).find((element) => element.type === 'shape')!.id;
     const merged = await bob.request('PATCH', `/api/boards/nodes/${boardId}/elements`, { upsert: [], remove: [shapeId] });
     assert.equal(merged.body.count, 2, 'la forme part avec son lien');
+  });
+
+  it('répond dans la langue de la personne et réfléchit dans la langue de FastBoard', async () => {
+    const system = () => provider.requests.at(-1)!.body.messages[0]!.content as string;
+    // Langue envoyée par le panneau (langue de l'interface).
+    await chat(bob, 'Hello', {}, false, { locale: 'en' });
+    assert.ok(system().includes('Langue de FastBoard pour cette personne (celle de son interface) : anglais (English).'));
+    assert.match(system(), /Réponds dans la langue de la personne, celle de son dernier message\. Si elle ne s'en déduit pas .*, réponds en anglais \(English\)\./);
+    assert.match(system(), /Rédige toujours ta réflexion .* en anglais \(English\), la langue de FastBoard/);
+    // Sans langue envoyée : celle du compte, sinon le français.
+    await chat(bob, 'Bonjour');
+    assert.ok(system().includes('celle de son interface) : français.'));
+    assert.ok(system().includes('réponds en français.') && system().includes('ta réflexion (raisonnement, étapes de réflexion affichées dans le panneau) en français'));
+    assert.equal((await bob.request('PATCH', '/api/me', { locale: 'en' })).status, 200);
+    await chat(bob, 'Bonjour');
+    assert.ok(system().includes('celle de son interface) : anglais (English).'), 'langue du compte');
+    await chat(bob, 'Bonjour', {}, false, { locale: 'fr' });
+    assert.ok(system().includes('celle de son interface) : français.'), 'la langue de l’interface l’emporte');
+    await bob.request('PATCH', '/api/me', { locale: 'fr' });
+    // Langue inconnue : refusée.
+    assert.equal((await chat(bob, 'Hola', {}, false, { locale: 'es' })).status, 400);
+  });
+
+  it("chaque étape d'outil a son nom en anglais dans le panneau", () => {
+    const samples: Array<Record<string, unknown>> = [
+      {},
+      { query: 'paiement', ticket: 'BTQ-1', target: 'BTQ-2', note: 'Guides/Installation', path: 'Compte/Connexion', name: 'Schéma', title: 'Titre', notes: [{}, {}], region: { x: 0 } },
+    ];
+    const missing = TOOLS.flatMap((tool) => samples.map((args) => tool.label(args)).filter((label) => englishAiStep(label) === null).map((label) => `${tool.name}: ${label}`));
+    assert.deepEqual(missing, []);
+    assert.equal(englishAiStep('Recherche « x » dans la documentation'), 'Searching “x” in the documentation');
+    assert.equal(englishAiStep('Vue d’ensemble de « Rétro »'), 'Overview of “Rétro”');
+    assert.equal(englishAiStep('Ajout de 3 post-it'), 'Adding 3 sticky notes');
   });
 
   it('lit les tests et rédige une procédure, dans les droits de la personne', async () => {

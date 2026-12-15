@@ -4,12 +4,12 @@ import { reasoningOptionsOf } from '@shared/ai';
 import type { AiChangeDTO, AiContext, AiContextKind, AiConversationSummaryDTO, AiFile, AiMessage, AiModelChoiceDTO, AiSourceDTO, AiStreamEvent, AiWriteMode } from '@shared/ai';
 import { api } from '@/api';
 import { httpHeaders } from '@/api/http';
-import { translateServerMessage } from '@/i18n/server';
+import { translateAiStep, translateServerMessage } from '@/i18n/server';
 import { performChange, undoChange } from '@/utils/aiChanges';
 import { renderForAi } from '@/utils/aiRender';
 import { notifyError } from '@/utils/notify';
 
-import { t } from '@/i18n';
+import { currentLocale, t } from '@/i18n';
 export interface AiStep {
   id: string;
   /** `tool` : outil utilisé ; `thought` : raisonnement exposé par le modèle. */
@@ -278,6 +278,8 @@ export const useAiStore = defineStore('ai', () => {
           ...(reasoning.value && reasoningOptionsOf(model.value ?? { reasoning: false }).some((option) => option.id === reasoning.value) ? { reasoning: reasoning.value } : {}),
           // Le panneau dessine pour le modèle les vues de tableaux et les images à réduire (évènement « render »).
           canRender: true,
+          // Langue de FastBoard chez la personne : réflexion du modèle, et réponse quand le message ne la dit pas.
+          locale: currentLocale(),
         }),
         credentials: 'same-origin',
         signal: controller.signal,
@@ -325,7 +327,7 @@ export const useAiStore = defineStore('ai', () => {
         // Le détail d'un échec vient du serveur (en français) : traduit comme ses autres messages.
         const detail = event.detail ? translateServerMessage(event.detail) : undefined;
         if (existing) Object.assign(existing, { status: event.status, detail, ...(event.image ? { image: event.image } : {}) });
-        else turn.steps.push({ id: event.id, kind: 'tool', label: event.label, status: event.status, detail, write: event.write, ...(event.image ? { image: event.image } : {}) });
+        else turn.steps.push({ id: event.id, kind: 'tool', label: translateAiStep(event.label), status: event.status, detail, write: event.write, ...(event.image ? { image: event.image } : {}) });
         break;
       }
       case 'render':
