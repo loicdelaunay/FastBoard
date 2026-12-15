@@ -1,5 +1,6 @@
 import { aiImageUrl, type AiChangeAction } from '@shared/ai';
 import type { BoardElement } from '@shared/boards';
+import type { TestProcedure } from '@shared/testing';
 import { changedPassage, replacePassage } from '@shared/docDiff';
 import { api } from '@/api';
 import { t } from '@/i18n';
@@ -64,6 +65,18 @@ export async function performChange(action: AiChangeAction): Promise<AiChangeAct
       const { node } = await api.testCreateNode(action.spaceId, { path: action.path, kind: 'procedure', procedure: action.procedure });
       return { ...action, nodeId: node.id };
     }
+    case 'test.edit':
+      await swapProcedure(action.nodeId, action.before, action.after);
+      return action;
+    case 'campaign.create': {
+      const { campaign } = await api.testCreateCampaign(action.spaceId, { ...action.input, nodeIds: action.nodeIds, assigneeId: action.assigneeId });
+      return { ...action, campaignId: campaign.id };
+    }
+    case 'campaign.edit': {
+      if (Object.keys(action.after).length) await api.testUpdateCampaign(action.campaignId, action.after);
+      const runs = action.nodeIds.length ? (await api.testAddRuns(action.campaignId, action.nodeIds, action.assigneeId)).runs : [];
+      return { ...action, runIds: runs.map((run) => run.id) };
+    }
     case 'doc.images': {
       const result = await api.docExtractImages(action.nodeId);
       if (!result.images.length) throw new Error(t('Aucune image intégrée à ranger dans cette note.'));
@@ -76,6 +89,13 @@ export async function performChange(action: AiChangeAction): Promise<AiChangeAct
     default:
       throw new Error(OUTDATED());
   }
+}
+
+/** Passe une procédure de `from` à `to`, si personne n'y a touché entre-temps (sinon, rien n'est écrasé). */
+async function swapProcedure(nodeId: number, from: TestProcedure, to: TestProcedure): Promise<void> {
+  const { procedure } = await api.testProcedure(nodeId);
+  if (JSON.stringify(procedure) !== JSON.stringify(from)) throw new Error(t('La procédure a changé depuis : modifiez-la à la main, ou rétablissez une version depuis son historique.'));
+  await api.testReplace(nodeId, to);
 }
 
 /** L'image d'une modification `doc.image` : le SVG de l'assistant dessiné à nouveau, ou l'image copiée. */
@@ -145,6 +165,16 @@ export async function undoChange(action: AiChangeAction): Promise<AiChangeAction
     case 'test.create':
       if (action.nodeId) await api.testDeleteNode(action.nodeId);
       return { ...action, nodeId: null };
+    case 'test.edit':
+      await swapProcedure(action.nodeId, action.after, action.before);
+      return action;
+    case 'campaign.create':
+      if (action.campaignId) await api.testDeleteCampaign(action.campaignId);
+      return { ...action, campaignId: null };
+    case 'campaign.edit':
+      if (Object.keys(action.before).length) await api.testUpdateCampaign(action.campaignId, action.before);
+      for (const runId of action.runIds) await api.testDeleteRun(runId);
+      return { ...action, runIds: [] };
     case 'doc.images':
       await restoreEmbedded(action);
       // Les images créées partent dans la corbeille : la note ne les montre plus.

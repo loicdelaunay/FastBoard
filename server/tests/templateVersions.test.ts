@@ -73,7 +73,7 @@ describe("versions des modèles remises aux copies", () => {
     migrate(db);
     assert.equal(
       db.get<{ user_version: number }>("PRAGMA user_version")!.user_version,
-      43,
+      44,
     );
     const rows = db.all<{
       template_id: number;

@@ -25,6 +25,8 @@ import { useBoardsStore } from '@/stores/boards';
 import { useDocsStore } from '@/stores/docs';
 import { useProjectStore } from '@/stores/project';
 import { useProjectsStore } from '@/stores/projects';
+import { useTestingStore } from '@/stores/testing';
+import { testTitle } from '@shared/testing';
 import { ticketKey } from '@/utils/tickets';
 import { api } from '@/api';
 import type { MentionResolver } from '@/utils/markdown';
@@ -42,6 +44,7 @@ const ai = useAiStore();
 const auth = useAuthStore();
 const docs = useDocsStore();
 const boards = useBoardsStore();
+const testing = useTestingStore();
 const project = useProjectStore();
 const projects = useProjectsStore();
 const route = useRoute();
@@ -198,11 +201,40 @@ const board = computed(() => {
   if (page.value || route.name !== 'board-space' || boards.space?.id !== Number(route.params.spaceId) || !id) return undefined;
   return boards.nodes.find((node) => node.id === id && (node.kind === 'board' || node.kind === 'template'));
 });
+/** Espace de tests ouvert, et la procédure ou la campagne qu'on y regarde. */
+const inTests = computed(() => !page.value && route.name === 'test-space' && testing.space?.id === Number(route.params.spaceId));
+const testProcedure = computed(() => {
+  const id = queryId('procedure');
+  return inTests.value && id ? testing.nodes.find((node) => node.id === id && node.kind !== 'folder') : undefined;
+});
+const testCampaignId = computed(() => (inTests.value ? queryId('campaign') : null));
+const testCampaignName = ref('');
+watch(
+  testCampaignId,
+  async (id) => {
+    testCampaignName.value = '';
+    if (!id) return;
+    try {
+      testCampaignName.value = (await api.testCampaign(id)).campaign.name;
+    } catch {
+      testCampaignName.value = '';
+    }
+  },
+  { immediate: true },
+);
 const pageContext = computed(() => (ai.turns.length ? ai.conversationContext : { projectId: queryId('project'), ticketId: queryId('ticket'), docSpaceId: queryId('space'), docNodeId: queryId('note') }));
 const automaticContext = computed(() =>
   page.value
     ? pageContext.value
-    : { projectId: inProject.value ? routeProjectId.value : null, ticketId: ticket.value?.id ?? null, docSpaceId: inDocs.value ? (docs.space?.id ?? null) : null, docNodeId: note.value?.id ?? null, boardId: board.value?.id ?? null },
+    : {
+        projectId: inProject.value ? routeProjectId.value : null,
+        ticketId: ticket.value?.id ?? null,
+        docSpaceId: inDocs.value ? (docs.space?.id ?? null) : null,
+        docNodeId: note.value?.id ?? null,
+        boardId: board.value?.id ?? null,
+        testNodeId: testProcedure.value?.id ?? null,
+        testCampaignId: testCampaignId.value,
+      },
 );
 /** Contexte de la page ouverte, en éléments affichables. */
 const pageEntries = computed<AiContextEntry[]>(() => {
@@ -216,6 +248,8 @@ const pageEntries = computed<AiContextEntry[]>(() => {
     return entries;
   }
   if (board.value) return [{ kind: 'board', id: board.value.id, label: boardTitle(board.value.path), detail: boards.space?.name }];
+  if (testProcedure.value) return [{ kind: 'test', id: testProcedure.value.id, label: testTitle(testProcedure.value.path), detail: testing.space?.name }];
+  if (testCampaignId.value) return [{ kind: 'campaign', id: testCampaignId.value, label: testCampaignName.value || t('Campagne de test'), detail: testing.space?.name }];
   if (note.value) return [{ kind: 'note', id: note.value.id, label: docTitle(note.value.path), parentId: note.value.spaceId, detail: docs.space?.name }];
   if (inDocs.value && docs.space) return [{ kind: 'space', id: docs.space.id, label: docs.space.name }];
   if (ticket.value) return [{ kind: 'ticket', id: ticket.value.id, label: `${ticketKey(project.project, ticket.value)} — ${ticket.value.title}`, parentId: ticket.value.projectId, detail: project.project?.name }];
@@ -225,7 +259,15 @@ const pageEntries = computed<AiContextEntry[]>(() => {
 /** Ce que l'assistant connaît : le contexte choisi à la main, sinon celui de la page. */
 const contextEntries = computed(() => ai.contextEntries ?? pageEntries.value);
 const context = computed(() => (ai.contextEntries ? contextOfItems(ai.contextEntries) : automaticContext.value));
-const CONTEXT_ICONS: Record<AiContextEntry['kind'], string> = { project: 'pi pi-folder', ticket: 'pi pi-ticket', space: 'pi pi-book', note: 'pi pi-file', board: 'pi pi-objects-column' };
+const CONTEXT_ICONS: Record<AiContextEntry['kind'], string> = {
+  project: 'pi pi-folder',
+  ticket: 'pi pi-ticket',
+  space: 'pi pi-book',
+  note: 'pi pi-file',
+  board: 'pi pi-objects-column',
+  test: 'pi pi-verified',
+  campaign: 'pi pi-flag',
+};
 
 const pickerPanel = ref<InstanceType<typeof Popover> | null>(null);
 const contextPicker = ref<InstanceType<typeof AiContextPicker> | null>(null);
@@ -242,11 +284,13 @@ function followPage(): void {
 const canRead = computed(() => page.value || !inProject.value || project.can('ai.read'));
 /** Droit de laisser l'IA modifier ce projet (et d'y modifier quelque chose soi-même) ; la page dédiée laisse le serveur vérifier. */
 const canWrite = computed(
-  () => page.value || (inDocs.value && docs.canEdit) || (inProject.value && !project.archived && project.can('ai.write') && (project.can('ticket.edit') || project.can('ticket.create') || project.can('comment.create'))),
+  () => page.value || (inDocs.value && docs.canEdit) || (inTests.value && testing.canEdit) || (inProject.value && !project.archived && project.can('ai.write') && (project.can('ticket.edit') || project.can('ticket.create') || project.can('comment.create'))),
 );
 watch(canWrite, (value) => !value && (ai.allowWrite = false));
 
 const contextLabel = computed(() => {
+  if (testProcedure.value) return testTitle(testProcedure.value.path);
+  if (testCampaignId.value) return testCampaignName.value || t('Campagne de test');
   if (note.value) return docTitle(note.value.path);
   if (inDocs.value) return docs.space?.name ?? '';
   if (page.value) {
@@ -264,8 +308,15 @@ const hasProject = computed(() => Boolean(context.value.projectId));
 const hasNote = computed(() => Boolean(context.value.docNodeId));
 const hasSpace = computed(() => Boolean(context.value.docSpaceId));
 
+const hasTest = computed(() => Boolean(context.value.testNodeId));
+const hasCampaign = computed(() => Boolean(context.value.testCampaignId));
+
 const suggestions = computed(() =>
-  hasNote.value
+  hasTest.value
+    ? [t('Relis cette procédure et propose des améliorations'), t('Ajoute un chapitre pour les cas d’erreur'), t('Quels résultats ont donné les dernières exécutions ?')]
+    : hasCampaign.value
+      ? [t('Où en est cette campagne ?'), t('Quels items ont échoué, et pourquoi ?'), t('Ajoute à cette campagne les procédures qui manquent')]
+      : hasNote.value
     ? [t('Résume cette note'), t('Corrige les fautes de cette note'), t('Que manque-t-il à cette note ?'), t('Quelles autres notes parlent de ce sujet ?')]
     : hasSpace.value
       ? [t('De quoi parle cet espace de documentation ?'), t('Quelles notes sont à compléter ?'), t('Rédige une note de synthèse de cet espace')]

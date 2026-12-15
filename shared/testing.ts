@@ -9,6 +9,7 @@
  * le serveur puis diffusées aux autres : chacun travaille sur son item sans écraser celui du voisin.
  */
 
+import { sanitizeDocRequirements, type TestDocRequirement } from './testDocTargets.ts';
 import type { DocMemberDTO, DocRole } from './docs.ts';
 import type { ReactionDTO } from './reactions.ts';
 
@@ -38,6 +39,8 @@ export const TEST_LIMITS = {
   ops: 200,
   /** Exigences (tickets) couvertes par une procédure. */
   requirements: 200,
+  /** Pièces jointes d'une procédure. */
+  attachments: 50,
   campaignsPerSpace: 2000,
   runsPerCampaign: 500,
   commentMax: 10_000,
@@ -212,6 +215,16 @@ export interface TestMedia {
   annotations: TestAnnotation[];
 }
 
+/** Pièce jointe d'une procédure (PDF, tableur, jeu de données…), citée dans ses textes avec `@`. */
+export interface TestAttachment {
+  id: string;
+  /** Clé du fichier de l'espace (`/api/test-assets/{clé}`). */
+  asset: string;
+  name: string;
+  mime: string;
+  size: number;
+}
+
 export interface TestNote {
   id: string;
   type: 'note';
@@ -226,7 +239,10 @@ export interface TestItem {
   action: string;
   /** Ce qu'on doit constater. */
   expected: string;
+  /** Images, GIF et vidéos de l'action (où et comment faire). */
   media: TestMedia[];
+  /** Images, GIF et vidéos du résultat attendu (ce qu'on doit voir). */
+  expectedMedia: TestMedia[];
   /** Encarts sous l'item (info, astuce, attention, note de rédaction). */
   notes: TestNote[];
 }
@@ -249,10 +265,14 @@ export interface TestProcedure {
   priority: TestPriority;
   /** Tickets (exigences) que la procédure vérifie. */
   requirements: number[];
+  /** Notes de la documentation (exigences) que la procédure vérifie, entières ou en partie, à une version donnée. */
+  docRequirements: TestDocRequirement[];
+  /** Fichiers joints à la procédure. */
+  attachments: TestAttachment[];
   chapters: TestChapter[];
 }
 
-export const emptyProcedure = (): TestProcedure => ({ description: '', prerequisites: '', status: 'draft', priority: 'medium', requirements: [], chapters: [] });
+export const emptyProcedure = (): TestProcedure => ({ description: '', prerequisites: '', status: 'draft', priority: 'medium', requirements: [], docRequirements: [], attachments: [], chapters: [] });
 
 /** Identifiant court d'un chapitre, d'une étape, d'une image ou d'une annotation. */
 export const TEST_ID = /^[A-Za-z0-9_-]{1,40}$/;
@@ -263,7 +283,7 @@ export function testId(): string {
   return Array.from(bytes, (byte) => 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_'[byte & 63]).join('');
 }
 
-export const newItem = (): TestItem => ({ id: testId(), type: 'item', action: '', expected: '', media: [], notes: [] });
+export const newItem = (): TestItem => ({ id: testId(), type: 'item', action: '', expected: '', media: [], expectedMedia: [], notes: [] });
 export const newNote = (kind: TestNoteKind = 'info'): TestNote => ({ id: testId(), type: 'note', kind, text: '' });
 export const newChapter = (title = ''): TestChapter => ({ id: testId(), title, intro: '', steps: [newItem()] });
 
@@ -276,7 +296,8 @@ export const cloneJson = <T>(value: T): T => JSON.parse(JSON.stringify(value)) a
 /** Copie d'une étape avec de nouveaux identifiants (dupliquer, insérer un modèle). */
 export function renewStep(step: TestStep): TestStep {
   if (step.type === 'note') return { ...step, id: testId() };
-  return { ...cloneJson(step), id: testId(), media: step.media.map((media) => ({ ...cloneJson(media), id: testId() })), notes: step.notes.map((note) => ({ ...note, id: testId() })) };
+  const renew = (list: TestMedia[]): TestMedia[] => list.map((media) => ({ ...cloneJson(media), id: testId() }));
+  return { ...cloneJson(step), id: testId(), media: renew(step.media), expectedMedia: renew(step.expectedMedia), notes: step.notes.map((note) => ({ ...note, id: testId() })) };
 }
 
 export function renewChapter(chapter: TestChapter): TestChapter {
@@ -375,6 +396,7 @@ export function sanitizeStep(raw: unknown, seen = new Set<string>()): TestStep |
     action: text(source.action, TEST_LIMITS.textMax),
     expected: text(source.expected, TEST_LIMITS.textMax),
     media: sanitizeMediaList(source.media, seen),
+    expectedMedia: sanitizeMediaList(source.expectedMedia, seen),
     notes: (Array.isArray(source.notes) ? source.notes : [])
       .slice(0, TEST_LIMITS.media)
       .map((entry) => asRecord(entry))
@@ -397,6 +419,31 @@ export function sanitizeChapter(raw: unknown, seen = new Set<string>()): TestCha
   };
 }
 
+export function sanitizeAttachments(raw: unknown): TestAttachment[] {
+  const seen = new Set<string>();
+  const assets = new Set<string>();
+  const list: TestAttachment[] = [];
+  for (const entry of (Array.isArray(raw) ? raw : []).slice(0, TEST_LIMITS.attachments)) {
+    const source = asRecord(entry);
+    if (!source || typeof source.asset !== 'string' || !/^[A-Za-z0-9_-]{16,64}$/.test(source.asset) || assets.has(source.asset)) continue;
+    assets.add(source.asset);
+    list.push({
+      id: idOf(source.id, seen),
+      asset: source.asset,
+      name: text(source.name, TEST_ASSET_LIMITS.nameMax) || 'fichier',
+      mime: typeof source.mime === 'string' && /^[a-z]+\/[a-z0-9.+-]{1,60}$/.test(source.mime) ? source.mime : 'application/octet-stream',
+      size: typeof source.size === 'number' && Number.isFinite(source.size) ? Math.max(0, Math.round(source.size)) : 0,
+    });
+  }
+  return list;
+}
+
+/** Lien Markdown vers une pièce jointe, tel qu'écrit par `@` dans les textes d'une procédure. */
+export const testAttachmentLink = (attachment: Pick<TestAttachment, 'asset' | 'name'>): string => `[${attachment.name.replace(/([[\]\\])/g, '\\$1')}](${testAssetUrl(attachment.asset)})`;
+
+/** Clés des fichiers de l'espace citées par un lien dans un texte (`/api/test-assets/{clé}`). */
+export const TEST_ASSET_LINK = /\/api\/test-assets\/([A-Za-z0-9_-]{16,64})/g;
+
 const ticketIds = (raw: unknown): number[] => [...new Set((Array.isArray(raw) ? raw : []).filter((value): value is number => Number.isInteger(value) && (value as number) > 0))].slice(0, TEST_LIMITS.requirements);
 
 /** Procédure lisible quoi qu'on lui donne : champs manquants complétés, identifiants uniques, limites respectées. */
@@ -409,6 +456,8 @@ export function sanitizeProcedure(raw: unknown): TestProcedure {
     status: oneOf(TEST_PROCEDURE_STATUSES, source.status, 'draft'),
     priority: oneOf(TEST_PRIORITIES, source.priority, 'medium'),
     requirements: ticketIds(source.requirements),
+    docRequirements: sanitizeDocRequirements(source.docRequirements, (value) => idOf(value, seen)),
+    attachments: sanitizeAttachments(source.attachments),
     chapters: (Array.isArray(source.chapters) ? source.chapters : [])
       .slice(0, TEST_LIMITS.chapters)
       .map((entry) => sanitizeChapter(entry, seen))
@@ -430,9 +479,9 @@ export function parseProcedure(json: string | null | undefined): TestProcedure {
 // Opérations
 // ---------------------------------------------------------------------------------------------------------------------
 
-export type TestMetaPatch = Partial<Pick<TestProcedure, 'description' | 'prerequisites' | 'status' | 'priority' | 'requirements'>>;
+export type TestMetaPatch = Partial<Pick<TestProcedure, 'description' | 'prerequisites' | 'status' | 'priority' | 'requirements' | 'docRequirements' | 'attachments'>>;
 export type TestChapterPatch = Partial<Pick<TestChapter, 'title' | 'intro'>>;
-export type TestStepPatch = Partial<Pick<TestItem, 'action' | 'expected' | 'media' | 'notes'>> & Partial<Pick<TestNote, 'kind' | 'text'>>;
+export type TestStepPatch = Partial<Pick<TestItem, 'action' | 'expected' | 'media' | 'expectedMedia' | 'notes'>> & Partial<Pick<TestNote, 'kind' | 'text'>>;
 
 /**
  * Modification d'une procédure. Chaque opération vise des identifiants : appliquée deux fois, ou sur un élément déjà
@@ -465,6 +514,11 @@ export function sanitizeOp(raw: unknown): TestOp | null {
       if ('status' in patch) next.status = oneOf(TEST_PROCEDURE_STATUSES, patch.status, 'draft');
       if ('priority' in patch) next.priority = oneOf(TEST_PRIORITIES, patch.priority, 'medium');
       if ('requirements' in patch) next.requirements = ticketIds(patch.requirements);
+      if ('attachments' in patch) next.attachments = sanitizeAttachments(patch.attachments);
+      if ('docRequirements' in patch) {
+        const seen = new Set<string>();
+        next.docRequirements = sanitizeDocRequirements(patch.docRequirements, (value) => idOf(value, seen));
+      }
       return { op: 'meta', patch: next };
     }
     case 'chapter.add': {
@@ -501,6 +555,7 @@ export function sanitizeOp(raw: unknown): TestOp | null {
       if ('text' in patch) next.text = text(patch.text, TEST_LIMITS.textMax);
       if ('kind' in patch) next.kind = oneOf(TEST_NOTE_KINDS, patch.kind, 'info');
       if ('media' in patch) next.media = sanitizeMediaList(patch.media);
+      if ('expectedMedia' in patch) next.expectedMedia = sanitizeMediaList(patch.expectedMedia);
       if ('notes' in patch) next.notes = (sanitizeStep({ type: 'item', notes: patch.notes }) as TestItem).notes;
       return { op: 'step.update', id, patch: next };
     }
@@ -527,7 +582,7 @@ function usedIds(doc: TestProcedure): Set<string> {
       ids.add(step.id);
       if (step.type !== 'item') continue;
       for (const note of step.notes) ids.add(note.id);
-      for (const media of step.media) ids.add(media.id);
+      for (const media of [...step.media, ...step.expectedMedia]) ids.add(media.id);
     }
   }
   return ids;
@@ -596,8 +651,14 @@ export function applyOps(source: TestProcedure, ops: readonly TestOp[]): TestPro
         if (!found) break;
         const step = found.chapter.steps[found.index]!;
         if (step.type === 'item') {
-          const { action, expected, media, notes } = op.patch;
-          Object.assign(step, { ...(action !== undefined ? { action } : {}), ...(expected !== undefined ? { expected } : {}), ...(media !== undefined ? { media } : {}), ...(notes !== undefined ? { notes } : {}) });
+          const { action, expected, media, expectedMedia, notes } = op.patch;
+          Object.assign(step, {
+            ...(action !== undefined ? { action } : {}),
+            ...(expected !== undefined ? { expected } : {}),
+            ...(media !== undefined ? { media } : {}),
+            ...(expectedMedia !== undefined ? { expectedMedia } : {}),
+            ...(notes !== undefined ? { notes } : {}),
+          });
         } else {
           const { kind, text: value } = op.patch;
           Object.assign(step, { ...(kind !== undefined ? { kind } : {}), ...(value !== undefined ? { text: value } : {}) });
@@ -647,12 +708,33 @@ export function itemNumbers(doc: TestProcedure): Map<string, string> {
 
 export function procedureCounts(doc: TestProcedure): { chapters: number; items: number; media: number } {
   const items = procedureItems(doc);
-  return { chapters: doc.chapters.length, items: items.length, media: items.reduce((sum, entry) => sum + entry.item.media.length, 0) };
+  return { chapters: doc.chapters.length, items: items.length, media: items.reduce((sum, entry) => sum + entry.item.media.length + entry.item.expectedMedia.length, 0) };
 }
 
-/** Clés des fichiers d'espace que montre la procédure. */
+/** Clés des fichiers d'espace que montre la procédure : images, pièces jointes, et fichiers cités par un lien dans ses textes. */
 export function procedureAssets(doc: TestProcedure): string[] {
-  return [...new Set(procedureItems(doc).flatMap((entry) => entry.item.media.map((media) => media.asset)))];
+  const linked = procedureTexts(doc).flatMap((value) => [...value.matchAll(TEST_ASSET_LINK)].map((match) => match[1]!));
+  return [...new Set([...procedureItems(doc).flatMap((entry) => [...entry.item.media, ...entry.item.expectedMedia].map((media) => media.asset)), ...doc.attachments.map((entry) => entry.asset), ...linked])];
+}
+
+/** Récrit chaque texte d'une procédure (description, chapitres, items, encarts) ; rend une copie. */
+export function mapProcedureTexts(source: TestProcedure, map: (value: string) => string): TestProcedure {
+  const doc = cloneJson(source);
+  doc.description = map(doc.description);
+  doc.prerequisites = map(doc.prerequisites);
+  for (const chapter of doc.chapters) {
+    chapter.intro = map(chapter.intro);
+    for (const step of chapter.steps) {
+      if (step.type === 'note') {
+        step.text = map(step.text);
+        continue;
+      }
+      step.action = map(step.action);
+      step.expected = map(step.expected);
+      for (const note of step.notes) note.text = map(note.text);
+    }
+  }
+  return doc;
 }
 
 /** Tous les textes d'une procédure, sans les notes de rédaction quand `withEditor` est faux (lecture, exécution). */
@@ -665,9 +747,10 @@ export function procedureTexts(doc: TestProcedure, withEditor = true): string[] 
         if (withEditor || step.kind !== 'editor') texts.push(step.text);
         continue;
       }
-      texts.push(step.action, step.expected, ...step.media.map((media) => media.caption));
+      const media = [...step.media, ...step.expectedMedia];
+      texts.push(step.action, step.expected, ...media.map((entry) => entry.caption));
       for (const note of step.notes) if (withEditor || note.kind !== 'editor') texts.push(note.text);
-      for (const media of step.media) for (const mark of media.annotations) if (mark.type === 'text') texts.push(mark.text);
+      for (const entry of media) for (const mark of entry.annotations) if (mark.type === 'text') texts.push(mark.text);
     }
   }
   return texts.filter(Boolean);
@@ -679,6 +762,7 @@ export function procedureMarkdown(title: string, doc: TestProcedure, withEditor 
   lines.push(`${TEST_PROCEDURE_STATUS_META[doc.status].label} · ${TEST_PRIORITY_META[doc.priority].label}`, '');
   if (doc.description.trim()) lines.push(doc.description.trim(), '');
   if (doc.prerequisites.trim()) lines.push('## Prérequis', '', doc.prerequisites.trim(), '');
+  if (doc.attachments.length) lines.push('## Pièces jointes', '', ...doc.attachments.map((entry) => `- ${entry.name}`), '');
   const numbers = itemNumbers(doc);
   doc.chapters.forEach((chapter, index) => {
     lines.push(`## ${index + 1}. ${chapter.title.trim() || 'Chapitre'}`, '');
@@ -688,9 +772,14 @@ export function procedureMarkdown(title: string, doc: TestProcedure, withEditor 
         if (withEditor || step.kind !== 'editor') lines.push(`> **${TEST_NOTE_META[step.kind].label}** : ${step.text.trim()}`, '');
         continue;
       }
-      lines.push(`### ${numbers.get(step.id)}`, '', `**Action** : ${step.action.trim()}`, '', `**Résultat attendu** : ${step.expected.trim()}`, '');
-      for (const media of step.media) lines.push(`- Image : ${media.caption.trim() || media.name}${media.annotations.length ? ` (${media.annotations.length} annotation(s))` : ''}`);
-      if (step.media.length) lines.push('');
+      const images = (list: TestMedia[]): void => {
+        for (const media of list) lines.push(`- Image : ${media.caption.trim() || media.name}${media.annotations.length ? ` (${media.annotations.length} annotation(s))` : ''}`);
+        if (list.length) lines.push('');
+      };
+      lines.push(`### ${numbers.get(step.id)}`, '', `**Action** : ${step.action.trim()}`, '');
+      images(step.media);
+      lines.push(`**Résultat attendu** : ${step.expected.trim()}`, '');
+      images(step.expectedMedia);
       for (const note of step.notes) if (withEditor || note.kind !== 'editor') lines.push(`> **${TEST_NOTE_META[note.kind].label}** : ${note.text.trim()}`, '');
     }
   });
@@ -711,6 +800,10 @@ export interface TestSpaceDTO {
   procedureCount: number;
   campaignCount: number;
   memberCount: number;
+  /** Les exigences peuvent suivre la dernière version d'une note (`latest`) ; sinon une version étiquetée est exigée. */
+  allowLatest: boolean;
+  /** Bouton « Créer un ticket » sur un item d'une exécution. */
+  failureTickets: boolean;
   createdAt: string;
   updatedAt: string;
 }

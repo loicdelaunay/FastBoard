@@ -401,6 +401,11 @@ export function setResult(ctx: AppContext, actor: Actor, row: RunRow, itemId: st
   const current = ctx.db.get<ResultRow>('SELECT * FROM test_results WHERE run_id = ? AND item_id = ?', row.id, itemId);
   const media: TestMedia[] = input.media !== undefined ? sanitizeMediaList(input.media) : current ? sanitizeMediaList(parseList(current.media)) : [];
   const tickets = input.ticketIds !== undefined ? [...new Set(input.ticketIds)].slice(0, 50) : current ? parseList<number>(current.tickets) : [];
+  // Réglage de l'espace : sans « Créer un ticket », un résultat ne prend pas de nouveau ticket.
+  const linked = new Set(current ? parseList<number>(current.tickets) : []);
+  if (tickets.some((id) => !linked.has(id)) && ctx.db.get<{ on: number }>('SELECT failure_tickets AS "on" FROM test_spaces WHERE id = ?', row.space_id)?.on === 0) {
+    throw forbidden('La création de tickets depuis les exécutions est désactivée dans cet espace de tests.');
+  }
   const now = nowIso();
   let next: RunRow | null = null;
   ctx.db.transaction(() => {

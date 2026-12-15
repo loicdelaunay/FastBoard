@@ -36,7 +36,11 @@ const props = withDefaults(
 const emit = defineEmits<{ update: [patch: TestStepPatch]; remove: []; duplicate: []; move: [delta: number]; insertNote: [kind: TestNoteKind]; comments: []; focus: []; blur: [] }>();
 
 const strip = ref<InstanceType<typeof TestMediaStrip> | null>(null);
-const dropping = ref(false);
+const expectedStrip = ref<InstanceType<typeof TestMediaStrip> | null>(null);
+/** Colonne visée par un dépôt de fichiers (action ou résultat attendu). */
+const dropping = ref<'action' | 'expected' | null>(null);
+/** Dernière colonne où l'on a écrit : ce qu'on colle y va. */
+const lastSide = ref<'action' | 'expected'>('action');
 const noteMenu = ref<InstanceType<typeof Menu> | null>(null);
 
 const locked = computed(() => props.lockedBy.length > 0);
@@ -55,6 +59,18 @@ const noteItems = computed<MenuItem[]>(() => [
 function updateMedia(media: TestMedia[]): void {
   emit('update', { media });
 }
+
+function updateExpectedMedia(expectedMedia: TestMedia[]): void {
+  emit('update', { expectedMedia });
+}
+
+/** Colonne d'un évènement (sous la souris ou dans le champ), sinon la dernière utilisée. */
+function sideOf(event: Event): 'action' | 'expected' {
+  const side = (event.target as HTMLElement | null)?.closest?.('[data-side]')?.getAttribute('data-side');
+  return side === 'expected' || side === 'action' ? side : lastSide.value;
+}
+
+const stripOf = (side: 'action' | 'expected') => (side === 'expected' ? expectedStrip.value : strip.value);
 
 function addNote(kind: TestNoteKind): void {
   if (props.item.notes.length >= TEST_LIMITS.media) return;
@@ -79,22 +95,28 @@ function onPaste(event: ClipboardEvent): void {
   const files = filesOf(event);
   if (!files.length) return;
   event.preventDefault();
-  void strip.value?.addFiles(files);
+  void stripOf(sideOf(event))?.addFiles(files);
 }
 
 function onDragOver(event: DragEvent): void {
   if (!canWrite.value || !event.dataTransfer?.types.includes('Files')) return;
   event.preventDefault();
-  dropping.value = true;
+  dropping.value = sideOf(event);
 }
 
 function onDrop(event: DragEvent): void {
-  dropping.value = false;
+  const side = dropping.value ?? sideOf(event);
+  dropping.value = null;
   if (!canWrite.value) return;
   const files = filesOf(event);
   if (!files.length) return;
   event.preventDefault();
-  void strip.value?.addFiles(files);
+  void stripOf(side)?.addFiles(files);
+}
+
+function focusSide(side: 'action' | 'expected'): void {
+  lastSide.value = side;
+  emit('focus');
 }
 </script>
 
@@ -102,11 +124,11 @@ function onDrop(event: DragEvent): void {
   <article
     :id="`item-${item.id}`"
     class="item"
-    :class="{ editable: canWrite, locked, highlighted, dropping }"
+    :class="{ editable: canWrite, locked, highlighted, dropping: dropping !== null }"
     :data-test="`item-${item.id}`"
     @paste="onPaste"
     @dragover="onDragOver"
-    @dragleave="dropping = false"
+    @dragleave="dropping = null"
     @drop="onDrop"
   >
     <div class="rail">
@@ -121,16 +143,17 @@ function onDrop(event: DragEvent): void {
         <span>{{ lockers.length === 1 ? $t('{name} modifie cet item', { name: lockers[0]!.name }) : $t('{n} personnes modifient cet item', { n: lockers.length }) }}</span>
       </div>
       <div class="columns">
-        <section class="col">
+        <section class="col" data-side="action" :class="{ target: dropping === 'action' }">
           <h4 class="label action"><i class="pi pi-arrow-circle-right"></i> {{ $t('Action') }}</h4>
-          <TestTextField :model-value="item.action" :editable="canWrite" :people="people" :placeholder="$t('Ce qu’il faut faire…')" @commit="(action) => emit('update', { action })" @focus="emit('focus')" @blur="emit('blur')" />
+          <TestTextField :model-value="item.action" :editable="canWrite" :people="people" :placeholder="$t('Ce qu’il faut faire…')" @commit="(action) => emit('update', { action })" @focus="focusSide('action')" @blur="emit('blur')" />
+          <TestMediaStrip v-if="item.media.length || canWrite" ref="strip" :media="item.media" :space-id="spaceId" :editable="canWrite" compact data-test="action-media" @update="updateMedia" />
         </section>
-        <section class="col">
+        <section class="col" data-side="expected" :class="{ target: dropping === 'expected' }">
           <h4 class="label expected"><i class="pi pi-check-circle"></i> {{ $t('Résultat attendu') }}</h4>
-          <TestTextField :model-value="item.expected" :editable="canWrite" :people="people" :placeholder="$t('Ce qu’on doit constater…')" @commit="(expected) => emit('update', { expected })" @focus="emit('focus')" @blur="emit('blur')" />
+          <TestTextField :model-value="item.expected" :editable="canWrite" :people="people" :placeholder="$t('Ce qu’on doit constater…')" @commit="(expected) => emit('update', { expected })" @focus="focusSide('expected')" @blur="emit('blur')" />
+          <TestMediaStrip v-if="item.expectedMedia.length || canWrite" ref="expectedStrip" :media="item.expectedMedia" :space-id="spaceId" :editable="canWrite" compact data-test="expected-media" @update="updateExpectedMedia" />
         </section>
       </div>
-      <TestMediaStrip v-if="item.media.length || canWrite" ref="strip" :media="item.media" :space-id="spaceId" :editable="canWrite" :compact="!item.media.length" @update="updateMedia" />
       <TestNoteCard
         v-for="note in shownNotes"
         :key="note.id"
@@ -146,7 +169,8 @@ function onDrop(event: DragEvent): void {
     <div class="tools">
       <Button v-tooltip.left="$t('Commenter')" icon="pi pi-comment" text rounded size="small" severity="secondary" :aria-label="$t('Commenter')" @click="emit('comments')" />
       <template v-if="canWrite">
-        <Button v-tooltip.left="$t('Ajouter une image ou un GIF')" icon="pi pi-image" text rounded size="small" severity="secondary" :aria-label="$t('Ajouter une image ou un GIF')" @click="strip?.pick()" />
+        <Button v-tooltip.left="$t('Image ou GIF pour l’action')" icon="pi pi-image" text rounded size="small" severity="secondary" :aria-label="$t('Image ou GIF pour l’action')" @click="strip?.pick()" />
+        <Button v-tooltip.left="$t('Image ou GIF pour le résultat attendu')" icon="pi pi-images" text rounded size="small" severity="secondary" :aria-label="$t('Image ou GIF pour le résultat attendu')" @click="expectedStrip?.pick()" />
         <Button v-tooltip.left="$t('Ajouter un encart')" icon="pi pi-info-circle" text rounded size="small" severity="secondary" :aria-label="$t('Ajouter un encart')" aria-haspopup="true" @click="noteMenu?.toggle($event)" />
         <Menu ref="noteMenu" :model="noteItems" popup />
         <Button v-tooltip.left="$t('Dupliquer l’item')" icon="pi pi-copy" text rounded size="small" severity="secondary" :aria-label="$t('Dupliquer l’item')" @click="emit('duplicate')" />
@@ -225,8 +249,15 @@ function onDrop(event: DragEvent): void {
 .col {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
+  gap: 0.45rem;
   min-width: 0;
+  margin: -0.3rem;
+  padding: 0.3rem;
+  border-radius: 8px;
+  transition: background 0.15s;
+}
+.col.target {
+  background: var(--fb-accent-soft);
 }
 .label {
   display: flex;

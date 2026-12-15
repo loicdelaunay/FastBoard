@@ -1374,6 +1374,14 @@ const MIGRATIONS: ReadonlyArray<(db: Db) => void> = [
         END;
     `);
   },
+  // 44 — Réglages d'un espace de tests : `allow_latest` permet aux exigences de suivre la dernière version d'une note
+  // (sinon une version étiquetée est exigée, « Non » par défaut), `failure_tickets` garde le bouton « Créer un ticket »
+  // des exécutions (« Oui » par défaut, comme avant). Idempotente : une colonne déjà là n'est pas ajoutée de nouveau.
+  (db) => {
+    const columns = new Set(db.all<{ name: string }>('PRAGMA table_info(test_spaces)').map((column) => column.name));
+    if (!columns.has('allow_latest')) db.exec('ALTER TABLE test_spaces ADD COLUMN allow_latest INTEGER NOT NULL DEFAULT 0');
+    if (!columns.has('failure_tickets')) db.exec('ALTER TABLE test_spaces ADD COLUMN failure_tickets INTEGER NOT NULL DEFAULT 1');
+  },
 ];
 
 /** Ajoute des permissions aux rôles système existants (une seule fois : l'administrateur peut ensuite les retirer). */

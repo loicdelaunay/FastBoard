@@ -253,6 +253,8 @@ export const useAiStore = defineStore('ai', () => {
         docSpaceId: context.docSpaceId ?? null,
         docNodeId: context.docNodeId ?? null,
         boardId: context.boardId ?? null,
+        testNodeId: context.testNodeId ?? null,
+        testCampaignId: context.testCampaignId ?? null,
         ...(context.items?.length ? { items: context.items } : {}),
       };
     }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, toRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, provide, ref, toRef, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import Button from 'primevue/button';
 import InputText from 'primevue/inputtext';
@@ -21,6 +21,7 @@ import {
   TEST_PROCEDURE_STATUSES,
   TEST_PROCEDURE_STATUS_META,
   TEST_RUN_META,
+  testAttachmentLink,
   testTitle,
   type TestChapter,
   type TestCommentDTO,
@@ -40,6 +41,7 @@ import { t } from '@/i18n';
 import { connection } from '@/offline/connection';
 import { useAuthStore } from '@/stores/auth';
 import { useTestingStore } from '@/stores/testing';
+import { useAppStore } from '@/stores/app';
 import { copyText } from '@/utils/docRender';
 import { formatRelative } from '@/utils/format';
 import { notify, notifyError } from '@/utils/notify';
@@ -48,8 +50,12 @@ import TestLinksPanel from './TestLinksPanel.vue';
 import TestItemCard from './TestItemCard.vue';
 import TestNoteCard from './TestNoteCard.vue';
 import TestRequirements from './TestRequirements.vue';
+import TestDocRequirements from './TestDocRequirements.vue';
 import TestTextField from './TestTextField.vue';
+import TestAttachmentList from './TestAttachmentList.vue';
+import { TEST_MENTION_EXTRA } from './testMentions';
 import { downloadTestExport } from './transfer';
+import { docFileIcon } from '@shared/docs';
 
 /**
  * Une procédure de test : en-tête (statut, importance, exigences), sommaire, puis les chapitres et leurs items. En mode
@@ -60,6 +66,7 @@ const props = defineProps<{ nodeId: number; spaceId: number; users: readonly Use
 const emit = defineEmits<{ open: [nodeId: number]; closed: []; run: [runId: number]; history: [] }>();
 
 const store = useTestingStore();
+const app = useAppStore();
 const auth = useAuthStore();
 const router = useRouter();
 const confirm = useConfirm();
@@ -102,6 +109,11 @@ const folder = computed(() => (node.value?.path.includes('/') ? node.value.path.
 const items = computed(() => (doc.value ? procedureItems(doc.value) : []));
 const numbers = computed(() => new Map(items.value.map((entry) => [entry.item.id, entry.number])));
 const people = computed(() => props.users);
+// Les pièces jointes de la procédure se citent par `@` dans tous ses textes.
+provide(
+  TEST_MENTION_EXTRA,
+  computed(() => (doc.value?.attachments ?? []).map((attachment) => ({ key: attachment.id, label: attachment.name, hint: t('Pièce jointe'), icon: docFileIcon(attachment.name), insert: testAttachmentLink(attachment) }))),
+);
 const userOf = (id: number) => props.users.find((user) => user.id === id) ?? { id, name: '?', avatarVersion: 0 };
 
 // --- Présence : qui modifie quoi ---
@@ -520,7 +532,18 @@ const shownSteps = (chapter: TestChapter): TestStep[] => chapter.steps.filter((s
                 </div>
                 <div class="intro-block">
                   <h3 class="block-title"><i class="pi pi-link"></i> {{ $t('Exigences couvertes') }}</h3>
-                  <TestRequirements :ticket-ids="doc.requirements" :editable="writable" @update="(requirements) => meta({ requirements })" />
+                  <TestRequirements :ticket-ids="doc.requirements" :editable="writable" :others="doc.docRequirements.length" @update="(requirements) => meta({ requirements })" />
+                  <TestDocRequirements
+                    v-if="app.info.docs"
+                    :requirements="doc.docRequirements"
+                    :editable="writable"
+                    :allow-latest="store.space?.allowLatest ?? false"
+                    @update="(docRequirements) => meta({ docRequirements })"
+                  />
+                </div>
+                <div v-if="writable || doc.attachments.length" class="intro-block" data-test="procedure-attachments">
+                  <h3 class="block-title"><i class="pi pi-paperclip"></i> {{ $t('Pièces jointes') }}</h3>
+                  <TestAttachmentList :attachments="doc.attachments" :space-id="spaceId" :editable="writable && !locks.has('meta')" @update="(attachments) => meta({ attachments })" />
                 </div>
               </div>
             </section>

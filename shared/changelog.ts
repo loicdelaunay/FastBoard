@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.71.0';
+export const APP_VERSION = '2.72.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,18 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.72.0',
+    date: '2026-12-15',
+    changes: [
+      { category: 'Nouveauté', text: "Tests : une exigence peut viser une note de la documentation à une version étiquetée, entière ou par zones : spec:v1:l10-15,#Chapitre,<id> (lignes, chapitre Markdown, balise HTML) ; la note montre les procédures qui la couvrent." },
+      { category: 'Nouveauté', text: "Tests : pièces jointes dans les procédures (PDF, tableur, jeu de données…), à citer avec @ dans l’objectif, les chapitres et les items." },
+      { category: 'Nouveauté', text: "Assistant IA : il connaît la procédure ou la campagne ouverte, modifie les procédures (chapitres, items, exigences) et crée ou modifie les campagnes, chaque modification pouvant s’annuler." },
+      { category: 'Amélioration', text: "Tests : un item a ses propres images et GIF pour l’action et pour le résultat attendu." },
+      { category: 'Amélioration', text: "Documentation : une version étiquetée ouverte depuis une exigence ou une citation surligne les lignes visées." },
+      { category: 'Amélioration', text: "Tests : réglages de l’espace pour autoriser latest (la dernière version d’une note, non par défaut) et pour retirer le bouton « Créer un ticket » des exécutions." },
+    ],
+  },
   {
     version: '2.71.0',
     date: '2026-12-15',

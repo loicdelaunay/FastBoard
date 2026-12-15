@@ -485,7 +485,7 @@ export const api = {
   testSpaces: () => http<{ spaces: TestSpaceDTO[] }>('GET', '/tests/spaces'),
   testCreateSpace: (input: { name: string; description: string }) => http<{ space: TestSpaceDTO }>('POST', '/tests/spaces', { body: input }),
   testSpace: (spaceId: number) => http<{ space: TestSpaceDTO; role: TestRole; nodes: TestNodeDTO[]; members: TestMemberDTO[]; groups: SpaceGroupDTO[] }>('GET', `/tests/spaces/${spaceId}`),
-  testUpdateSpace: (spaceId: number, input: { name?: string; description?: string }) => http<{ space: TestSpaceDTO }>('PATCH', `/tests/spaces/${spaceId}`, { body: input }),
+  testUpdateSpace: (spaceId: number, input: { name?: string; description?: string; allowLatest?: boolean; failureTickets?: boolean }) => http<{ space: TestSpaceDTO }>('PATCH', `/tests/spaces/${spaceId}`, { body: input }),
   testDeleteSpace: (spaceId: number) => http<{ ok: true }>('DELETE', `/tests/spaces/${spaceId}`),
   testAddMember: (spaceId: number, userId: number, role: TestRole) => http<{ members: TestMemberDTO[] }>('POST', `/tests/spaces/${spaceId}/members`, { body: { userId, role } }),
   testSetMember: (spaceId: number, userId: number, role: TestRole) => http<{ members: TestMemberDTO[] }>('PUT', `/tests/spaces/${spaceId}/members/${userId}`, { body: { role } }),
@@ -504,6 +504,18 @@ export const api = {
         [FILE_NAME_HEADER]: encodeURIComponent(file.name),
         ...(size && size.width > 0 && size.height > 0 ? { 'X-Media-Size': `${Math.round(size.width)}x${Math.round(size.height)}` } : {}),
       },
+      body: file,
+      credentials: 'same-origin',
+    });
+    const payload = (await response.json().catch(() => null)) as ({ asset: TestAssetDTO } & { error?: { message?: string } }) | null;
+    if (!response.ok || !payload?.asset) throw new Error(translateServerMessage(payload?.error?.message ?? `Erreur ${response.status}`));
+    return payload;
+  },
+  /** Pièce jointe d'une procédure (tout type de fichier), envoyée telle quelle. */
+  testUploadFile: async (spaceId: number, file: File) => {
+    const response = await fetch(`/api/tests/spaces/${spaceId}/assets?kind=file`, {
+      method: 'POST',
+      headers: { ...httpHeaders(), 'Content-Type': 'application/octet-stream', [FILE_NAME_HEADER]: encodeURIComponent(file.name) },
       body: file,
       credentials: 'same-origin',
     });

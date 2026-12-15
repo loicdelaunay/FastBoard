@@ -346,18 +346,25 @@ Une procédure est un document JSON :
 ```json
 {
   "description": "Vérifier la connexion.", "prerequisites": "Compte de test `demo`.", "status": "draft", "priority": "high", "requirements": [12],
+  "docRequirements": [{ "id": "dr1", "nodeId": 34, "versionId": 210, "zones": [{ "kind": "lines", "from": 10, "to": 15 }, { "kind": "heading", "level": 2, "title": "Connexion" }, { "kind": "element", "id": "EX-12" }] }],
+  "attachments": [{ "id": "f1", "asset": "<clé>", "name": "jeu.csv", "mime": "application/octet-stream", "size": 1824 }],
   "chapters": [
     { "id": "ch1", "title": "Connexion", "intro": "", "steps": [
-      { "id": "it1", "type": "item", "action": "Saisir le mot de passe", "expected": "Le tableau de bord s’ouvre", "notes": [],
+      { "id": "it1", "type": "item", "action": "Importer [jeu.csv](/api/test-assets/<clé>)", "expected": "Le tableau de bord s’ouvre", "notes": [],
         "media": [{ "id": "m1", "asset": "<clé>", "name": "ecran.png", "mime": "image/png", "width": 1280, "height": 720, "caption": "Le bouton",
-                    "annotations": [{ "id": "a1", "type": "arrow", "x1": 0.1, "y1": 0.1, "x2": 0.4, "y2": 0.3, "color": "red" }] }] },
+                    "annotations": [{ "id": "a1", "type": "arrow", "x1": 0.1, "y1": 0.1, "x2": 0.4, "y2": 0.3, "color": "red" }] }],
+        "expectedMedia": [] },
       { "id": "n1", "type": "note", "kind": "warning", "text": "Ne pas utiliser un vrai compte." }
     ] }
   ]
 }
 ```
 
-`status` : `draft`, `review`, `approved`, `obsolete` ; `priority` : `low`, `medium`, `high`, `critical` ; un encart (`note`) a le `kind` `info`, `tip`, `warning` ou `editor` (note de rédaction, absente de la lecture et des exécutions). `requirements` : les tickets que la procédure couvre (exigences). Les textes sont en Markdown, avec les mentions `@`. Les annotations ont des coordonnées de 0 à 1 dans l'image : `arrow` (`x1`, `y1`, `x2`, `y2`), `rect`, `ellipse`, `highlight`, `blur` (`x`, `y`, `w`, `h`), `badge` (numéro, `x`, `y`), `text` (`text`, `size` `s`, `m`, `l`), `pen` (`points` : x et y à la suite) ; couleurs `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `black`, `white`. Les images, GIF et vidéos s'envoient avec `POST /tests/spaces/{id}/assets` (le corps est le fichier, nom dans `X-File-Name`) et se lisent à `/test-assets/{clé}`.
+`status` : `draft`, `review`, `approved`, `obsolete` ; `priority` : `low`, `medium`, `high`, `critical` ; un encart (`note`) a le `kind` `info`, `tip`, `warning` ou `editor` (note de rédaction, absente de la lecture et des exécutions). `requirements` : les tickets que la procédure couvre (exigences). Les textes sont en Markdown, avec les mentions `@`. Les annotations ont des coordonnées de 0 à 1 dans l'image : `arrow` (`x1`, `y1`, `x2`, `y2`), `rect`, `ellipse`, `highlight`, `blur` (`x`, `y`, `w`, `h`), `badge` (numéro, `x`, `y`), `text` (`text`, `size` `s`, `m`, `l`), `pen` (`points` : x et y à la suite) ; couleurs `red`, `orange`, `yellow`, `green`, `blue`, `purple`, `black`, `white`. Les images, GIF et vidéos s'envoient avec `POST /tests/spaces/{id}/assets` (le corps est le fichier, nom dans `X-File-Name`) et se lisent à `/test-assets/{clé}` ; `media` montre celles de l'action, `expectedMedia` celles du résultat attendu.
+
+**Pièces jointes.** `POST /tests/spaces/{id}/assets?kind=file` (éditeur) accepte tout fichier : il s'ajoute à `attachments` et se cite dans un texte par un lien `[jeu.csv](/api/test-assets/{clé})` (ce que `@` insère dans l'interface). Un PDF s'ouvre dans le navigateur, tout autre fichier se télécharge. L'export .zip les range dans `files/` et l'import récrit les liens vers leurs nouvelles clés.
+
+**Exigences portées par un document.** `docRequirements` : une note de la documentation (`nodeId`) à une version étiquetée (`versionId`), entière (`zones` vide) ou par zones : lignes (`lines`, `from`, `to`), chapitre Markdown (`heading`, `title`, et `level` pour un niveau précis, `null` sinon ; le chapitre va jusqu'au titre suivant de même niveau ou plus haut) ou balise HTML (`element`, l'`id` de la balise). L'interface les écrit `spec:v1:l10-15,##Connexion,<EX-12>`. `versionId: null` suit la dernière version (`latest`) : seulement si l'espace l'autorise (`PATCH /tests/spaces/{id}` avec `{ "allowLatest": true }`, propriétaire ; non par défaut), sinon `400`. La note doit être lisible par la personne et la version étiquetée ; une exigence déjà posée reste valable si le réglage change. Les liens de la note (`GET /documentation/nodes/{id}/links`) montrent les procédures qui la couvrent (`covers: true`). Le même `PATCH` règle `failureTickets` : `false` retire le bouton « Créer un ticket » des exécutions, et un résultat ne prend alors plus de nouveau ticket (`403`).
 
 Pour modifier une procédure sans écraser ce que d'autres écrivent en même temps : `POST /tests/nodes/{id}/ops` avec une liste d'opérations, appliquées dans l'ordre et sans effet si leur cible a disparu (`meta`, `chapter.add`, `chapter.update`, `chapter.move`, `chapter.remove`, `step.add`, `step.update`, `step.move`, `step.remove`) :
 

@@ -10,7 +10,8 @@ import { api } from '@/api';
  * Exigences couvertes : les tickets que la procédure vérifie. Chacun se montre avec sa clé, son titre et son statut ; un
  * ticket qu'on ne peut pas voir reste compté sans être montré. En édition, on en ajoute par la recherche.
  */
-const props = withDefaults(defineProps<{ ticketIds: readonly number[]; editable?: boolean }>(), { editable: false });
+/** `others` : exigences d'autres sortes (documents), montrées à côté : sans elles, « Aucune exigence liée ». */
+const props = withDefaults(defineProps<{ ticketIds: readonly number[]; editable?: boolean; others?: number }>(), { editable: false, others: 0 });
 const emit = defineEmits<{ update: [ids: number[]] }>();
 
 const previews = ref(new Map<number, TicketPreviewDTO | null>());
@@ -80,7 +81,7 @@ const hidden = (): number => props.ticketIds.filter((id) => !previews.value.get(
       </template>
       <li v-if="hidden()" class="muted small">{{ $t('{n} ticket non visible|{n} tickets non visibles', { n: hidden() }) }}</li>
     </ul>
-    <p v-else-if="!editable" class="muted small none">{{ $t('Aucune exigence liée.') }}</p>
+    <p v-else-if="!editable && !others" class="muted small none">{{ $t('Aucune exigence liée.') }}</p>
     <AutoComplete
       v-if="editable"
       v-model="query"

@@ -4,11 +4,14 @@ import { APP_VERSION } from '../../shared/changelog.ts';
 import { normalizeDocPath } from '../../shared/docs.ts';
 import {
   itemNumbers,
+  mapProcedureTexts,
   procedureAssets,
   procedureMarkdown,
   sanitizeProcedure,
+  TEST_ASSET_LINK,
   TEST_EXPORT,
   TEST_NODE_KINDS,
+  testAssetUrl,
   testTitle,
   type TestExportFile,
   type TestImportResultDTO,
@@ -42,6 +45,7 @@ const EXTENSIONS: Record<string, string> = {
   'video/webm': 'webm',
   'video/ogg': 'ogv',
   'video/quicktime': 'mov',
+  'application/pdf': 'pdf',
 };
 
 /** Nom de fichier sûr pour l'archive (Markdown) : les segments du chemin, sans caractère interdit. */
@@ -60,7 +64,9 @@ function collectAssets(ctx: AppContext, keys: Iterable<string>): { list: TestExp
     } catch {
       continue;
     }
-    const file = `images/${key}.${EXTENSIONS[asset.mime] ?? 'bin'}`;
+    // Une pièce jointe garde son extension d'origine (.xlsx, .csv…).
+    const extension = EXTENSIONS[asset.mime] ?? /\.([A-Za-z0-9]{1,8})$/.exec(asset.name)?.[1]?.toLowerCase() ?? 'bin';
+    const file = `${asset.mime.startsWith('image/') || asset.mime.startsWith('video/') ? 'images' : 'files'}/${key}.${extension}`;
     data.set(file, new Uint8Array(bytes));
     list.push({ key, file, name: asset.name, mime: asset.mime, width: asset.width, height: asset.height, size: asset.size });
   }
@@ -218,7 +224,7 @@ export function importTestContent(ctx: AppContext, actor: Actor, spaceId: number
     if (!data?.length) continue;
     const size = asset.width > 0 && asset.height > 0 ? `${Math.round(asset.width)}x${Math.round(asset.height)}` : undefined;
     try {
-      const stored = storeTestAsset(ctx, actor, spaceId, typeof asset.name === 'string' ? asset.name : 'image', Buffer.from(data), size);
+      const stored = storeTestAsset(ctx, actor, spaceId, typeof asset.name === 'string' ? asset.name : 'image', Buffer.from(data), size, { files: true });
       keys.set(asset.key, { key: stored.key, mime: stored.mime, width: stored.width, height: stored.height });
     } catch {
       // Format refusé : l'image manquera, la procédure est reprise quand même.
@@ -244,9 +250,18 @@ export function importTestContent(ctx: AppContext, actor: Actor, spaceId: number
         existing.add(target.toLowerCase());
         continue;
       }
-      const doc = entry.doc!;
+      // Les liens des textes vers les pièces jointes suivent leurs nouvelles clés.
+      const doc = mapProcedureTexts(entry.doc!, (value) => value.replace(TEST_ASSET_LINK, (link, key: string) => (keys.has(key) ? testAssetUrl(keys.get(key)!.key) : link)));
+      doc.attachments = doc.attachments.flatMap((attachment) => {
+        const stored = keys.get(attachment.asset);
+        return stored ? [{ ...attachment, asset: stored.key }] : [];
+      });
       for (const chapter of doc.chapters) {
-        for (const step of chapter.steps) if (step.type === 'item') step.media = remap(step.media);
+        for (const step of chapter.steps) {
+          if (step.type !== 'item') continue;
+          step.media = remap(step.media);
+          step.expectedMedia = remap(step.expectedMedia);
+        }
       }
       created.push(createTestNode(ctx, actor, spaceId, { path: freeTestPath(ctx.db, spaceId, target, template), kind: entry.kind, procedure: doc }));
     } catch {

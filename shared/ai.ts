@@ -155,7 +155,7 @@ export interface AiMessage {
   files?: AiFile[];
 }
 
-export const AI_CONTEXT_KINDS = ['project', 'ticket', 'space', 'note', 'board'] as const;
+export const AI_CONTEXT_KINDS = ['project', 'ticket', 'space', 'note', 'board', 'test', 'campaign'] as const;
 export type AiContextKind = (typeof AI_CONTEXT_KINDS)[number];
 
 /** Élément ajouté à la main au contexte de l'assistant. */
@@ -175,6 +175,10 @@ export interface AiContext {
   docNodeId?: number | null;
   /** Tableau blanc ouvert. */
   boardId?: number | null;
+  /** Procédure de test ouverte. */
+  testNodeId?: number | null;
+  /** Campagne de test ouverte. */
+  testCampaignId?: number | null;
   items?: AiContextItem[];
 }
 
@@ -186,12 +190,29 @@ export function contextOfItems(entries: ReadonlyArray<AiContextItem & { parentId
   const ticket = entries.find((entry) => entry.kind === 'ticket');
   const note = entries.find((entry) => entry.kind === 'note');
   const board = entries.find((entry) => entry.kind === 'board');
+  const test = entries.find((entry) => entry.kind === 'test');
+  const campaign = entries.find((entry) => entry.kind === 'campaign');
   const projectId = ticket?.parentId ?? entries.find((entry) => entry.kind === 'project')?.id ?? null;
   const spaceId = note?.parentId ?? entries.find((entry) => entry.kind === 'space')?.id ?? null;
   const primary = (entry: AiContextItem): boolean =>
-    entry === ticket || entry === note || entry === board || (entry.kind === 'project' && entry.id === projectId) || (entry.kind === 'space' && entry.id === spaceId);
+    entry === ticket ||
+    entry === note ||
+    entry === board ||
+    entry === test ||
+    entry === campaign ||
+    (entry.kind === 'project' && entry.id === projectId) ||
+    (entry.kind === 'space' && entry.id === spaceId);
   const items = entries.filter((entry) => !primary(entry)).map(({ kind, id }) => ({ kind, id }));
-  return { projectId, ticketId: ticket?.id ?? null, docSpaceId: spaceId, docNodeId: note?.id ?? null, boardId: board?.id ?? null, ...(items.length ? { items } : {}) };
+  return {
+    projectId,
+    ticketId: ticket?.id ?? null,
+    docSpaceId: spaceId,
+    docNodeId: note?.id ?? null,
+    boardId: board?.id ?? null,
+    testNodeId: test?.id ?? null,
+    testCampaignId: campaign?.id ?? null,
+    ...(items.length ? { items } : {}),
+  };
 }
 
 /** `apply` : l'assistant modifie directement ; `propose` : il propose des modifications que la personne valide. */
@@ -301,6 +322,16 @@ export interface AiTicketFields {
   parentId?: number | null;
 }
 
+/** Champs d'une campagne de test que l'assistant peut écrire. */
+export interface AiCampaignFields {
+  name?: string;
+  description?: string;
+  version?: string;
+  status?: 'planned' | 'running' | 'done';
+  startsOn?: string | null;
+  endsOn?: string | null;
+}
+
 /** Ce qu'il faut rejouer pour appliquer (ou annuler) une modification de l'assistant, avec l'API habituelle. */
 export type AiChangeAction =
   | { kind: 'ticket.create'; projectId: number; fields: AiTicketFields & { title: string }; ticketId: number | null }
@@ -316,6 +347,12 @@ export type AiChangeAction =
   | { kind: 'board.elements'; boardId: number; before: BoardElement[]; after: BoardElement[] }
   | { kind: 'board.create'; spaceId: number; path: string; elements: BoardElement[]; nodeId: number | null }
   | { kind: 'test.create'; spaceId: number; path: string; procedure: TestProcedure; nodeId: number | null }
+  /** Procédure modifiée : `before` devient `after` (et l'inverse pour annuler, tant que personne n'y a touché depuis). */
+  | { kind: 'test.edit'; nodeId: number; before: TestProcedure; after: TestProcedure }
+  /** Campagne créée, avec une exécution par procédure. */
+  | { kind: 'campaign.create'; spaceId: number; input: AiCampaignFields & { name: string }; nodeIds: number[]; assigneeId: number | null; campaignId: number | null }
+  /** Campagne modifiée (champs `before` → `after`), et procédures ajoutées (`runIds` : leurs exécutions créées). */
+  | { kind: 'campaign.edit'; campaignId: number; before: AiCampaignFields; after: AiCampaignFields; nodeIds: number[]; assigneeId: number | null; runIds: number[] }
   /**
    * Images intégrées d'une note (base64) rangées comme de vraies images : `imageIds` les images créées, `before` et
    * `after` les versions de la note autour du changement (pour l'annuler).

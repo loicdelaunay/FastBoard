@@ -385,6 +385,11 @@ const EXACT: Record<string, string> = {
   "L’index de la recherche sémantique est en cours de reconstruction (nouveau modèle) : réessayez dans quelques minutes.": "The semantic search index is being rebuilt (new model): try again in a few minutes.",
   "Activez la recherche sémantique et choisissez un modèle avant d’indexer.": "Enable semantic search and choose a model before indexing.",
   "Indiquez le modèle d’embeddings.": "Enter the embedding model.",
+  // 2.72 — Tests : exigences de documents, réglages d'espace.
+  "Document introuvable : choisissez une note de la documentation que vous pouvez lire.": "Document not found: choose a documentation note you can read.",
+  "Cet espace de tests exige une version étiquetée du document (spec:v1) : « latest » n’y est pas autorisé.": "This test space requires a tagged version of the document (spec:v1): “latest” is not allowed here.",
+  "Version étiquetée introuvable pour ce document : étiquetez la version voulue de la note.": "Tagged version not found for this document: tag the wanted version of the note.",
+  "La création de tickets depuis les exécutions est désactivée dans cet espace de tests.": "Creating tickets from runs is disabled in this test space.",
 };
 
 EXACT['(route inconnue)'] = '(unknown route)';

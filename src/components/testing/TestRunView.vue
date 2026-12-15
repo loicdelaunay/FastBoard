@@ -18,6 +18,8 @@ import { formatRelative } from '@/utils/format';
 import { notify, notifyError } from '@/utils/notify';
 import TestFailureTicketDialog from './TestFailureTicketDialog.vue';
 import TestMediaStrip from './TestMediaStrip.vue';
+import TestAttachmentList from './TestAttachmentList.vue';
+import { decorateTestFiles } from './testMentions';
 import TestNoteCard from './TestNoteCard.vue';
 import TestProgressBar from './TestProgressBar.vue';
 import TestTextField from './TestTextField.vue';
@@ -46,6 +48,8 @@ const current = computed(() => items.value.find((entry) => entry.item.id === cur
 const currentResult = computed(() => (current.value ? results.value.get(current.value.item.id) : undefined));
 const currentIndex = computed(() => items.value.findIndex((entry) => entry.item.id === current.value?.item.id));
 const canRun = computed(() => !connection.offline && (store.canEdit || (run.value?.assigneeId !== null && run.value?.assigneeId === auth.user?.id)));
+/** Réglage de l'espace : bouton « Créer un ticket » sur un item. */
+const canTicket = computed(() => canRun.value && store.space?.failureTickets !== false);
 const resolver = computed(() => docResolver([...props.users]));
 const userOf = (id: number | null) => props.users.find((user) => user.id === id);
 
@@ -236,16 +240,21 @@ function refreshProcedure(): void {
               <span class="muted small">{{ $t('Item {i} sur {n}', { i: currentIndex + 1, n: items.length }) }}</span>
             </header>
             <div class="columns">
-              <div>
+              <div class="side">
                 <h4 class="label action"><i class="pi pi-arrow-circle-right"></i> {{ $t('Action') }}</h4>
-                <MarkdownView :text="current.item.action || '—'" :resolver="resolver" />
+                <MarkdownView :text="current.item.action || '—'" :resolver="resolver" :finish="decorateTestFiles" />
+                <TestMediaStrip v-if="current.item.media.length" :media="current.item.media" :space-id="run.spaceId" compact />
               </div>
-              <div>
+              <div class="side">
                 <h4 class="label expected"><i class="pi pi-check-circle"></i> {{ $t('Résultat attendu') }}</h4>
-                <MarkdownView :text="current.item.expected || '—'" :resolver="resolver" />
+                <MarkdownView :text="current.item.expected || '—'" :resolver="resolver" :finish="decorateTestFiles" />
+                <TestMediaStrip v-if="current.item.expectedMedia.length" :media="current.item.expectedMedia" :space-id="run.spaceId" compact />
               </div>
             </div>
-            <TestMediaStrip v-if="current.item.media.length" :media="current.item.media" :space-id="run.spaceId" />
+            <div v-if="procedure?.attachments.length" class="run-files">
+              <h4 class="label"><i class="pi pi-paperclip"></i> {{ $t('Pièces jointes') }}</h4>
+              <TestAttachmentList :attachments="procedure.attachments" />
+            </div>
             <TestNoteCard v-for="note in current.item.notes.filter((entry) => entry.kind !== 'editor')" :key="note.id" :note="note" :people="users" />
           </article>
 
@@ -281,7 +290,7 @@ function refreshProcedure(): void {
               <TestMediaStrip :key="current.item.id" :media="currentResult?.media ?? []" :space-id="run.spaceId" :editable="canRun" compact @update="(media) => save(current!.item.id, { media })" />
               <p v-if="!canRun && !(currentResult?.media ?? []).length" class="muted small">{{ $t('Aucune capture.') }}</p>
             </div>
-            <div class="tickets">
+            <div v-if="canTicket || currentResult?.ticketIds.length" class="tickets">
               <h4 class="label"><i class="pi pi-ticket"></i> {{ $t('Anomalies') }}</h4>
               <ul v-if="currentResult?.ticketIds.length" class="ticket-list">
                 <li v-for="id in currentResult.ticketIds" :key="id">
@@ -292,7 +301,7 @@ function refreshProcedure(): void {
                   </router-link>
                 </li>
               </ul>
-              <Button v-if="canRun" :label="$t('Créer un ticket')" icon="pi pi-plus" size="small" :severity="currentResult?.status === 'failed' ? 'danger' : 'secondary'" :outlined="currentResult?.status !== 'failed'" data-test="result-ticket" @click="ticketOpen = true" />
+              <Button v-if="canTicket" :label="$t('Créer un ticket')" icon="pi pi-plus" size="small" :severity="currentResult?.status === 'failed' ? 'danger' : 'secondary'" :outlined="currentResult?.status !== 'failed'" data-test="result-ticket" @click="ticketOpen = true" />
             </div>
           </section>
 
@@ -474,6 +483,17 @@ function refreshProcedure(): void {
   background: color-mix(in srgb, var(--fb-module-tests) 14%, transparent);
   color: var(--fb-module-tests);
   font-weight: 800;
+}
+.side {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.run-files {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
 }
 .columns {
   display: grid;

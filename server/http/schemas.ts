@@ -513,11 +513,13 @@ const aiContextSchema = z
     docSpaceId: id.nullable().optional().describe('Espace de documentation ouvert.'),
     docNodeId: id.nullable().optional().describe('Note ouverte.'),
     boardId: id.nullable().optional().describe('Tableau blanc ouvert.'),
+    testNodeId: id.nullable().optional().describe('Procédure de test ouverte.'),
+    testCampaignId: id.nullable().optional().describe('Campagne de test ouverte.'),
     items: z
       .array(z.object({ kind: z.enum(AI_CONTEXT_KINDS), id }))
       .max(AI_LIMITS.contextItems)
       .optional()
-      .describe('Autres projets, tickets, espaces ou notes ajoutés au contexte.'),
+      .describe('Autres projets, tickets, espaces, notes, tableaux, procédures ou campagnes ajoutés au contexte.'),
   })
   .default({});
 
@@ -1017,7 +1019,11 @@ export const testSpaceSchema = z.object({
   name: z.string().trim().min(1, 'Donnez un nom à l’espace.').max(TEST_LIMITS.nameMax),
   description: z.string().trim().max(TEST_LIMITS.descriptionMax).default(''),
 });
-export const testSpaceUpdateSchema = testSpaceSchema.partial();
+export const testAssetQuerySchema = z.object({ kind: z.enum(['file']).optional().describe('`file` : pièce jointe de procédure, de tout type (éditeur de l’espace).') });
+export const testSpaceUpdateSchema = testSpaceSchema.partial().extend({
+  allowLatest: z.boolean().optional().describe('Les exigences peuvent viser la dernière version d’une note (`latest`).'),
+  failureTickets: z.boolean().optional().describe('Bouton « Créer un ticket » sur un item d’une exécution.'),
+});
 export const testMemberRoleSchema = docMemberRoleSchema;
 export const testMemberSchema = docMemberSchema;
 const testProcedureBody = z

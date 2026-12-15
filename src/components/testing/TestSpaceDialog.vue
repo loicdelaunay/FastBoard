@@ -4,6 +4,7 @@ import Button from 'primevue/button';
 import Dialog from 'primevue/dialog';
 import InputText from 'primevue/inputtext';
 import Textarea from 'primevue/textarea';
+import ToggleSwitch from 'primevue/toggleswitch';
 import { TEST_LIMITS, type TestSpaceDTO } from '@shared/testing';
 import { api } from '@/api';
 import { t } from '@/i18n';
@@ -16,12 +17,16 @@ const visible = defineModel<boolean>('visible', { required: true });
 
 const name = ref('');
 const description = ref('');
+const allowLatest = ref(false);
+const failureTickets = ref(true);
 const busy = ref(false);
 
 watch(visible, (value) => {
   if (!value) return;
   name.value = props.space?.name ?? '';
   description.value = props.space?.description ?? '';
+  allowLatest.value = props.space?.allowLatest ?? false;
+  failureTickets.value = props.space?.failureTickets ?? true;
 });
 
 async function save(): Promise<void> {
@@ -30,7 +35,7 @@ async function save(): Promise<void> {
   try {
     const input = { name: name.value.trim(), description: description.value.trim() };
     const { space } = props.space
-      ? await api.testUpdateSpace(props.space.id, input)
+      ? await api.testUpdateSpace(props.space.id, { ...input, allowLatest: allowLatest.value, failureTickets: failureTickets.value })
       : await api.testCreateSpace(input);
     visible.value = false;
     emit('saved', space);
@@ -53,6 +58,22 @@ async function save(): Promise<void> {
         <span>{{ $t('Description') }}</span>
         <Textarea v-model="description" :maxlength="TEST_LIMITS.descriptionMax" rows="3" auto-resize fluid />
       </label>
+      <template v-if="space">
+        <div class="option">
+          <ToggleSwitch v-model="allowLatest" input-id="space-latest" data-test="space-latest" />
+          <label for="space-latest">
+            <strong>{{ $t('Cibler un document en « latest »') }}</strong>
+            <span class="muted small">{{ $t('Une exigence peut suivre la dernière version d’une note. Désactivé : elle vise une version étiquetée (spec:v1).') }}</span>
+          </label>
+        </div>
+        <div class="option">
+          <ToggleSwitch v-model="failureTickets" input-id="space-tickets" data-test="space-tickets" />
+          <label for="space-tickets">
+            <strong>{{ $t('Bouton « Créer un ticket » dans les exécutions') }}</strong>
+            <span class="muted small">{{ $t('Les testeurs créent un ticket depuis un item, lié à son résultat. Désactivé : le bouton disparaît.') }}</span>
+          </label>
+        </div>
+      </template>
     </form>
     <template #footer>
       <Button :label="$t('Annuler')" severity="secondary" text @click="visible = false" />
@@ -66,6 +87,22 @@ async function save(): Promise<void> {
   display: flex;
   flex-direction: column;
   gap: 0.9rem;
+}
+.option {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+}
+.option :deep(.p-toggleswitch) {
+  flex-shrink: 0;
+  margin-top: 0.1rem;
+}
+.option label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.9rem;
+  cursor: pointer;
 }
 .field {
   display: flex;

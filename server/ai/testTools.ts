@@ -1,4 +1,7 @@
 import { itemNumbers, procedureMarkdown, sanitizeProcedure, TEST_RESULT_META, testTitle, type TestProcedure } from '../../shared/testing.ts';
+import { docTitle } from '../../shared/docs.ts';
+import { formatDocTarget } from '../../shared/testDocTargets.ts';
+import { docRole } from '../docs/store.ts';
 import { badRequest } from '../http/errors.ts';
 import { getCampaign, getRun, listCampaigns, requireRun, runsOfProcedure } from '../testing/campaigns.ts';
 import { createTestNode, freeTestPath, listTestNodes, listTestSpaces, readProcedure, readTestLinks, requireProcedure, requireTestSpace, searchTests } from '../testing/store.ts';
@@ -36,7 +39,7 @@ function draftProcedure(raw: unknown): TestProcedure {
         intro: entry.intro,
         steps: items.map((item) => {
           const step = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
-          return step.note ? { type: 'note', kind: step.kind ?? 'info', text: step.note } : { type: 'item', action: step.action, expected: step.expected, media: [], notes: [] };
+          return step.note ? { type: 'note', kind: step.kind ?? 'info', text: step.note } : { type: 'item', action: step.action, expected: step.expected, media: [], expectedMedia: [], notes: [] };
         }),
       };
     }),
@@ -65,7 +68,7 @@ export const TEST_TOOLS: ToolDefinition[] = [
   {
     name: 'read_test',
     description:
-      'Lit une procédure de test : objectif, prérequis, chapitres et items numérotés (action, résultat attendu, notes), exigences couvertes (tickets) et ses dernières exécutions. Les images ne sont pas décrites (leur légende seulement).',
+      'Lit une procédure de test : objectif, prérequis, chapitres (identifiants et numéros) et items numérotés (action, résultat attendu, notes ; `itemIds` donne l’identifiant de chaque numéro), exigences couvertes (tickets, et documents `nom:étiquette[:zones]`), pièces jointes et ses dernières exécutions. Les images ne sont pas décrites (leur légende seulement).',
     parameters: { type: 'object', properties: { procedure: PROCEDURE }, required: ['procedure'] },
     write: false,
     tests: true,
@@ -75,10 +78,20 @@ export const TEST_TOOLS: ToolDefinition[] = [
       const doc = readProcedure(tool.ctx.db, node.id);
       const numbers = itemNumbers(doc);
       tool.cite({ kind: 'test', id: node.id, label: testTitle(node.path), detail: node.path });
+      // Exigences de documents écrites comme dans l'interface : nom:étiquette[:zones].
+      const documents = doc.docRequirements.map((requirement) => {
+        const note = tool.ctx.db.get<{ path: string; space_id: number }>('SELECT path, space_id FROM doc_nodes WHERE id = ? AND deleted_at IS NULL', requirement.nodeId);
+        if (!note || !docRole(tool.ctx.db, tool.user, note.space_id)) return { target: '(document inaccessible)' };
+        const tag = requirement.versionId === null ? null : (tool.ctx.db.get<{ tag: string | null }>('SELECT tag FROM doc_versions WHERE id = ?', requirement.versionId)?.tag ?? `#${requirement.versionId}`);
+        return { target: formatDocTarget(docTitle(note.path), tag, requirement.zones), note: requirement.nodeId, versionId: requirement.versionId };
+      });
       return {
         procedure: { id: node.id, path: node.path, kind: node.kind, status: doc.status, priority: doc.priority, items: numbers.size, requirements: readTestLinks(tool.ctx.db, node.id).requirements },
         markdown: clip(procedureMarkdown(testTitle(node.path), doc, true), MAX_TEXT),
+        chapters: doc.chapters.map((chapter, index) => ({ number: index + 1, id: chapter.id, title: chapter.title })),
         itemIds: Object.fromEntries([...numbers].map(([id, number]) => [number, id])),
+        ...(documents.length ? { documents } : {}),
+        ...(doc.attachments.length ? { attachments: doc.attachments.map((attachment) => attachment.name) } : {}),
         runs: runsOfProcedure(tool.ctx.db, node.id)
           .slice(0, 5)
           .map((run) => ({ id: run.id, campaignId: run.campaignId, status: run.status, counts: run.counts, total: run.total, finishedAt: run.finishedAt })),

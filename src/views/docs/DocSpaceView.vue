@@ -1211,6 +1211,22 @@ const versionId = computed(() => {
   return file !== null && file === selected.value?.id ? versionFromQuery(route.query.version) : null;
 });
 const versionView = shallowRef<{ id: number; content: string; version: DocVersionDTO; files: DocVersionFileDTO[] } | null>(null);
+
+// Une version (étiquetée) ouverte sur des lignes citées : surlignées dans son rendu, et amenées à l'écran.
+let versionCitedTimers: number[] = [];
+function showVersionCited(scroll: boolean): void {
+  const view = versionView.value;
+  const ranges = cited.value;
+  const root = document.querySelector<HTMLElement>('.version-body .doc-preview .markdown');
+  if (!view || !ranges || !root) return;
+  const marked = markCitedBlocks(root, view.content, obsidian.value, ranges);
+  if (scroll) marked[0]?.scrollIntoView({ block: 'center' });
+}
+watch([() => versionView.value?.id, citedKey], () => {
+  versionCitedTimers.forEach((timer) => window.clearTimeout(timer));
+  if (!versionView.value || !cited.value) return;
+  versionCitedTimers = [80, 400, 1000].map((delay, index) => window.setTimeout(() => showVersionCited(index === 0 || index === 2), delay));
+});
 const noteVersions = ref<DocVersionDTO[]>([]);
 const versionMenu = ref<InstanceType<typeof Menu> | null>(null);
 

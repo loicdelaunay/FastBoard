@@ -2,7 +2,8 @@ import express, { type Response, type Router } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { FILE_NAME_HEADER } from '../../shared/constants.ts';
-import { sanitizeOp, TEST_ASSET_LIMITS, TEST_EXPORT, TEST_LIMITS, testTitle, type TestOp, type TestRole } from '../../shared/testing.ts';
+import { applyOps, sanitizeOp, sanitizeProcedure, TEST_ASSET_LIMITS, TEST_EXPORT, TEST_LIMITS, testTitle, type TestOp, type TestRole } from '../../shared/testing.ts';
+import { checkDocRequirements } from '../testing/docRequirements.ts';
 import type { AppContext } from '../context.ts';
 import { badRequest, notFound } from '../http/errors.ts';
 import { actorOf, csrfGuard, currentUser, requireAuth, sessionOnly } from '../http/middleware.ts';
@@ -281,17 +282,26 @@ export function testingRouter(ctx: AppContext): Router {
 
   /** Opérations sur la procédure (chapitres, étapes, en-tête) : le reste, que d'autres modifient en même temps, est gardé. */
   router.post('/tests/nodes/:id/ops', (req, res) => {
-    const { node } = requireProcedure(ctx, currentUser(res), idParam(req.params.id), 'editor');
+    const user = currentUser(res);
+    const { node } = requireProcedure(ctx, user, idParam(req.params.id), 'editor');
     const ops = parse(testOpsSchema, req.body).ops.map(sanitizeOp);
     if (ops.some((op) => op === null)) throw badRequest('Opération invalide.');
+    // Exigences de documents posées ou changées : note lisible, version étiquetée (ou « latest » si l'espace le permet).
+    if (ops.some((op) => op!.op === 'meta' && op!.patch.docRequirements !== undefined)) {
+      const current = readProcedure(ctx.db, node.id);
+      checkDocRequirements(ctx, user, node.space_id, current.docRequirements, applyOps(current, ops as TestOp[]).docRequirements);
+    }
     const result = applyProcedureOps(ctx, actorOf(req, res), node, ops as TestOp[]);
     res.json({ revision: result.revision });
   });
 
   /** Remplace tout le contenu (script, import) : les pages ouvertes le relisent. */
   router.put('/tests/nodes/:id/procedure', (req, res) => {
-    const { node } = requireProcedure(ctx, currentUser(res), idParam(req.params.id), 'editor');
-    res.json(replaceProcedure(ctx, actorOf(req, res), node, parse(testProcedureSchema, req.body).procedure));
+    const user = currentUser(res);
+    const { node } = requireProcedure(ctx, user, idParam(req.params.id), 'editor');
+    const procedure = parse(testProcedureSchema, req.body).procedure;
+    checkDocRequirements(ctx, user, node.space_id, readProcedure(ctx.db, node.id).docRequirements, sanitizeProcedure(procedure).docRequirements);
+    res.json(replaceProcedure(ctx, actorOf(req, res), node, procedure));
   });
 
   // --- Historique et étiquettes ----------------------------------------------------------------------------------------
@@ -514,10 +524,12 @@ export function testingUploadRouter(ctx: AppContext): Router {
     const spaceId = idParam(req.params.id);
     const user = currentUser(res);
     // Un testeur assigné (lecteur) joint aussi ses captures : la lecture suffit, l'écriture se vérifie là où elles servent.
-    requireTestSpace(ctx, user, spaceId, 'reader');
+    // Une pièce jointe (`?kind=file`, tout type de fichier) est un ajout à une procédure : il faut pouvoir l'écrire.
+    const files = req.query.kind === 'file';
+    requireTestSpace(ctx, user, spaceId, files ? 'editor' : 'reader');
     const body = req.body as unknown;
     if (!Buffer.isBuffer(body) || body.length === 0) throw badRequest('Fichier vide.');
-    res.status(201).json({ asset: storeTestAsset(ctx, actorOf(req, res), spaceId, decodedName(req.get(FILE_NAME_HEADER)), body, req.get('X-Media-Size')) });
+    res.status(201).json({ asset: storeTestAsset(ctx, actorOf(req, res), spaceId, decodedName(req.get(FILE_NAME_HEADER)), body, req.get('X-Media-Size'), { files }) });
   });
 
   const zipBody = express.raw({ type: () => true, limit: TEST_EXPORT.zipBytes });
@@ -566,7 +578,16 @@ export function testingFilesRouter(ctx: AppContext): Router {
     requireTestSpace(ctx, currentUser(res), asset.spaceId);
     const file = testAssetFile(ctx, asset.key);
     if (!fs.existsSync(file)) throw notFound('Image introuvable.');
-    res.set({ ...MEDIA_HEADERS, 'Content-Type': asset.mime, 'Cache-Control': 'private, max-age=31536000, immutable', 'Content-Disposition': contentDisposition(asset.name, true) });
+    const cache = 'private, max-age=31536000, immutable';
+    if (asset.mime === 'application/pdf') {
+      // Un PDF s'ouvre dans le lecteur du navigateur (qui ne marche pas dans un bac à sable).
+      res.set({ 'Content-Type': 'application/pdf', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': cache, 'Content-Disposition': contentDisposition(asset.name, true) });
+    } else if (asset.mime.startsWith('image/') || asset.mime.startsWith('video/')) {
+      res.set({ ...MEDIA_HEADERS, 'Content-Type': asset.mime, 'Cache-Control': cache, 'Content-Disposition': contentDisposition(asset.name, true) });
+    } else {
+      // Toute autre pièce jointe se télécharge, sans jamais s'afficher dans la page.
+      res.set({ ...MEDIA_HEADERS, 'Content-Type': 'application/octet-stream', 'Cache-Control': cache, 'Content-Disposition': contentDisposition(asset.name, false) });
+    }
     res.sendFile(path.resolve(file));
   });
   return router;

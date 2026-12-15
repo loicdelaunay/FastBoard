@@ -22,7 +22,7 @@ function open(test: TestLinkDTO): void {
       <strong class="truncate">{{ test.title }}</strong>
       <small class="muted truncate"><span class="dot" :style="{ background: TEST_PROCEDURE_STATUS_META[test.status].color }"></span>{{ test.spaceName }} · {{ $t(TEST_PROCEDURE_STATUS_META[test.status].label) }}</small>
     </span>
-    <span v-if="test.covers" v-tooltip.top="$t('Cette procédure vérifie ce ticket (exigence couverte)')" class="covers">{{ $t('couvre') }}</span>
+    <span v-if="test.covers" v-tooltip.top="$t('Cette procédure le vérifie (exigence couverte)')" class="covers">{{ $t('couvre') }}</span>
     <i v-if="test.lastRun" v-tooltip.top="$t(TEST_RUN_META[test.lastRun.status].label)" :class="TEST_RUN_META[test.lastRun.status].icon" class="run" :style="{ color: TEST_RUN_META[test.lastRun.status].color }"></i>
   </button>
 </template>

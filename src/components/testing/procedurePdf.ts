@@ -166,9 +166,9 @@ export async function exportProcedurePdf(title: string, doc: TestProcedure, opti
       const notes = step.notes.filter((note) => note.kind !== 'editor').map((note) => noteHtml(note, markdown)).join('');
       parts.push(
         `<article class="tp-item pdf-atom"><div class="tp-number">${escapeHtml(numbers.get(step.id) ?? '')}</div><div class="tp-item-body">` +
-          `<div class="tp-columns"><div><h4 class="tp-label">${escapeHtml(t('Action'))}</h4><div class="markdown">${markdown(step.action)}</div></div>` +
-          `<div><h4 class="tp-label">${escapeHtml(t('Résultat attendu'))}</h4><div class="markdown">${markdown(step.expected)}</div></div></div>` +
-          `${await mediaHtml(step.media)}${notes}</div></article>`,
+          `<div class="tp-columns"><div><h4 class="tp-label">${escapeHtml(t('Action'))}</h4><div class="markdown">${markdown(step.action)}</div>${await mediaHtml(step.media)}</div>` +
+          `<div><h4 class="tp-label">${escapeHtml(t('Résultat attendu'))}</h4><div class="markdown">${markdown(step.expected)}</div>${await mediaHtml(step.expectedMedia)}</div></div>` +
+          `${notes}</div></article>`,
       );
     }
   }

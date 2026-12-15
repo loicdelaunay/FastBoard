@@ -15,6 +15,7 @@ import { BOARD_TOOLS } from './boardTools.ts';
 import { DOC_TOOLS } from './docTools.ts';
 import { DOC_IMAGE_TOOLS } from './docImageTools.ts';
 import { TEST_TOOLS } from './testTools.ts';
+import { TEST_EDIT_TOOLS } from './testEditTools.ts';
 import { RAG_TOOLS } from './ragTools.ts';
 import { VISION_TOOLS } from './visionTools.ts';
 import { clip, PROPOSED, record, type ToolContext, type ToolDefinition } from './toolKit.ts';
@@ -594,6 +595,7 @@ export const TOOLS: ToolDefinition[] = [
   ...RAG_TOOLS,
   ...BOARD_TOOLS,
   ...TEST_TOOLS,
+  ...TEST_EDIT_TOOLS,
   ...VISION_TOOLS,
 ];
 

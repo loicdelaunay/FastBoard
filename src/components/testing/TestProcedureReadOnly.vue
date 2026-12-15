@@ -6,6 +6,8 @@ import MarkdownView from '@/components/common/MarkdownView.vue';
 import { docResolver } from '@/utils/docRender';
 import TestMediaStrip from './TestMediaStrip.vue';
 import TestNoteCard from './TestNoteCard.vue';
+import TestAttachmentList from './TestAttachmentList.vue';
+import { decorateTestFiles as finish } from './testMentions';
 
 /** Procédure en lecture seule (version de l'historique, procédure copiée dans une exécution) : sans notes de rédaction. */
 const props = withDefaults(defineProps<{ procedure: TestProcedure; spaceId: number; users?: readonly UserSummaryDTO[] }>(), { users: () => [] });
@@ -16,19 +18,23 @@ const resolver = computed(() => docResolver([...props.users]));
 
 <template>
   <div class="readonly">
-    <section v-if="procedure.description.trim() || procedure.prerequisites.trim()" class="intro">
+    <section v-if="procedure.description.trim() || procedure.prerequisites.trim() || procedure.attachments.length" class="intro">
       <div v-if="procedure.description.trim()">
         <h4 class="label"><i class="pi pi-flag"></i> {{ $t('Objectif') }}</h4>
-        <MarkdownView :text="procedure.description" :resolver="resolver" />
+        <MarkdownView :text="procedure.description" :resolver="resolver" :finish="finish" />
       </div>
       <div v-if="procedure.prerequisites.trim()">
         <h4 class="label"><i class="pi pi-key"></i> {{ $t('Prérequis') }}</h4>
-        <MarkdownView :text="procedure.prerequisites" :resolver="resolver" />
+        <MarkdownView :text="procedure.prerequisites" :resolver="resolver" :finish="finish" />
+      </div>
+      <div v-if="procedure.attachments.length">
+        <h4 class="label"><i class="pi pi-paperclip"></i> {{ $t('Pièces jointes') }}</h4>
+        <TestAttachmentList :attachments="procedure.attachments" />
       </div>
     </section>
     <section v-for="(chapter, index) in procedure.chapters" :key="chapter.id" class="chapter">
       <h3 class="chapter-title"><span class="chapter-number">{{ index + 1 }}</span> {{ chapter.title || $t('Sans titre') }}</h3>
-      <MarkdownView v-if="chapter.intro.trim()" :text="chapter.intro" :resolver="resolver" />
+      <MarkdownView v-if="chapter.intro.trim()" :text="chapter.intro" :resolver="resolver" :finish="finish" />
       <template v-for="step in chapter.steps" :key="step.id">
         <article v-if="step.type === 'item'" class="item">
           <span class="number">{{ numbers.get(step.id) }}</span>
@@ -36,14 +42,15 @@ const resolver = computed(() => docResolver([...props.users]));
             <div class="columns">
               <div>
                 <h4 class="label"><i class="pi pi-arrow-circle-right"></i> {{ $t('Action') }}</h4>
-                <MarkdownView :text="step.action || '—'" :resolver="resolver" />
+                <MarkdownView :text="step.action || '—'" :resolver="resolver" :finish="finish" />
+                <TestMediaStrip v-if="step.media.length" :media="step.media" :space-id="spaceId" compact />
               </div>
               <div>
                 <h4 class="label"><i class="pi pi-check-circle"></i> {{ $t('Résultat attendu') }}</h4>
-                <MarkdownView :text="step.expected || '—'" :resolver="resolver" />
+                <MarkdownView :text="step.expected || '—'" :resolver="resolver" :finish="finish" />
+                <TestMediaStrip v-if="step.expectedMedia.length" :media="step.expectedMedia" :space-id="spaceId" compact />
               </div>
             </div>
-            <TestMediaStrip v-if="step.media.length" :media="step.media" :space-id="spaceId" compact />
             <TestNoteCard v-for="note in step.notes.filter((entry) => entry.kind !== 'editor')" :key="note.id" :note="note" :people="users" />
           </div>
         </article>

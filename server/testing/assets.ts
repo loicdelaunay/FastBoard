@@ -61,18 +61,25 @@ function dimensions(data: Buffer, mime: string, announced: string | undefined): 
   return { width: 0, height: 0 };
 }
 
-/** Range une image (PNG, JPEG, WebP, GIF) ou une vidéo (MP4, WebM, Ogg, QuickTime) dans l'espace. */
-export function storeTestAsset(ctx: AppContext, actor: Actor, spaceId: number, rawName: string, data: Buffer, announcedSize?: string): TestAssetDTO {
+/** Un vrai PDF, reconnu à ses premiers octets. */
+const isPdf = (head: Buffer): boolean => head.subarray(0, 5).toString('latin1') === '%PDF-';
+
+/**
+ * Range une image (PNG, JPEG, WebP, GIF) ou une vidéo (MP4, WebM, Ogg, QuickTime) dans l'espace ; avec `files`, tout
+ * autre fichier aussi (pièce jointe d'une procédure : PDF, tableur, jeu de données…), servi en téléchargement.
+ */
+export function storeTestAsset(ctx: AppContext, actor: Actor, spaceId: number, rawName: string, data: Buffer, announcedSize?: string, options: { files?: boolean } = {}): TestAssetDTO {
   if (!data.length) throw badRequest('Fichier vide.');
   const count = ctx.db.get<{ count: number }>('SELECT COUNT(*) AS count FROM test_assets WHERE space_id = ?', spaceId)?.count ?? 0;
   if (count >= TEST_ASSET_LIMITS.perSpace) throw conflict(`Un espace ne peut pas garder plus de ${TEST_ASSET_LIMITS.perSpace} images.`);
   const head = data.subarray(0, 32);
-  const mime = sniffImageMime(head) ?? sniffVideoMime(head);
+  let mime: string | null = sniffImageMime(head) ?? sniffVideoMime(head);
+  if (!mime && options.files) mime = isPdf(head) ? 'application/pdf' : 'application/octet-stream';
   if (!mime) throw badRequest('Format non pris en charge : envoyez une image (PNG, JPEG, WebP, GIF) ou une vidéo (MP4, WebM).');
   const key = randomBytes(18).toString('base64url');
   fs.mkdirSync(assetsDir(ctx), { recursive: true });
   fs.writeFileSync(testAssetFile(ctx, key), data);
-  const name = sanitizeFileName(rawName || 'image', TEST_ASSET_LIMITS.nameMax);
+  const name = sanitizeFileName(rawName || (options.files ? 'fichier' : 'image'), TEST_ASSET_LIMITS.nameMax);
   const { width, height } = dimensions(data, mime, announcedSize);
   const id = ctx.db.run(
     'INSERT INTO test_assets (space_id, key, name, mime, size, width, height, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',

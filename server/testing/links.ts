@@ -58,18 +58,22 @@ function citingItems(content: string, kind: Kind, id: number): string[] {
     .slice(0, 20);
 }
 
-/** Procédures visibles qui citent cet objet ; pour un ticket, aussi celles qui le couvrent (exigence). */
+/** Exigences qu'une procédure couvre : des tickets, ou des notes (exigences de documents). */
+const COVERS: Partial<Record<Kind, string>> = { tickets: 'requirements', docs: 'docRequirements' };
+
+/** Procédures visibles qui citent cet objet ; pour un ticket ou une note, aussi celles qui le couvrent (exigence). */
 export function testsCiting(ctx: AppContext, user: AuthUser, kind: Kind, id: number, except = 0): TestLinkDTO[] {
   const spaces = testSpaces(ctx, user);
   if (!spaces.size) return [];
+  const covers = COVERS[kind];
   const rows = ctx.db.all<Row & { content: string; covers: number }>(
     `SELECT n.id, n.space_id, n.path, n.status, n.content, ${LAST_RUN} AS last_run,
-            EXISTS (SELECT 1 FROM json_each(n.links, '$.requirements') r WHERE r.value = ?) AS covers
+            ${covers ? `EXISTS (SELECT 1 FROM json_each(n.links, '$.${covers}') r WHERE r.value = ?)` : '0'} AS covers
        FROM test_nodes n
       WHERE n.kind = 'procedure' AND n.deleted_at IS NULL AND n.id != ? AND n.space_id IN (${inList(spaces.keys())}) AND json_valid(n.links)
-        AND (EXISTS (SELECT 1 FROM json_each(n.links, '$.${kind}') m WHERE m.value = ?) ${kind === 'tickets' ? "OR EXISTS (SELECT 1 FROM json_each(n.links, '$.requirements') r WHERE r.value = ?)" : ''})
+        AND (EXISTS (SELECT 1 FROM json_each(n.links, '$.${kind}') m WHERE m.value = ?) ${covers ? `OR EXISTS (SELECT 1 FROM json_each(n.links, '$.${covers}') r WHERE r.value = ?)` : ''})
       ORDER BY n.updated_at DESC LIMIT ?`,
-    ...(kind === 'tickets' ? [id, except, id, id, LIST_MAX] : [-1, except, id, LIST_MAX]),
+    ...(covers ? [id, except, id, id, LIST_MAX] : [except, id, LIST_MAX]),
   );
   return rows.map((row) => {
     const items = citingItems(row.content, kind, id);
@@ -147,7 +151,8 @@ export function testLinks(ctx: AppContext, user: AuthUser, node: TestNodeRow): B
   const links = readTestLinks(ctx.db, node.id);
   const ticketIds = [...new Set([...links.tickets, ...links.requirements])];
   const tickets = ticketIds.length && projects.size ? ctx.db.all<TicketRow>(`SELECT id, project_id, number, title FROM tickets WHERE id IN (${inList(ticketIds)}) AND project_id IN (${inList(projects.keys())})`).map(toTicket) : [];
-  const notes = links.docs.length && docs.size ? ctx.db.all<PathRow>(`SELECT id, space_id, path FROM doc_nodes WHERE id IN (${inList(links.docs)}) AND deleted_at IS NULL AND space_id IN (${inList(docs.keys())})`).map(toNote) : [];
+  const noteIds = [...new Set([...links.docs, ...links.docRequirements])];
+  const notes = noteIds.length && docs.size ? ctx.db.all<PathRow>(`SELECT id, space_id, path FROM doc_nodes WHERE id IN (${inList(noteIds)}) AND deleted_at IS NULL AND space_id IN (${inList(docs.keys())})`).map(toNote) : [];
 
   return {
     backlinks: {

@@ -112,7 +112,7 @@ function universe(ctx: AppContext, user: AuthUser): Universe {
     for (const row of procedures) {
       const id = graphNodeId('test', row.id);
       nodes.set(id, { id, kind: 'test', refId: row.id, title: testTitle(row.path), group: testSpaces.get(row.space_id) ?? '', groupId: `testSpace:${row.space_id}`, testStatus: row.status, inScope: true });
-      let targets: { docs?: number[]; tickets?: number[]; boards?: number[]; tests?: number[]; requirements?: number[] };
+      let targets: { docs?: number[]; tickets?: number[]; boards?: number[]; tests?: number[]; requirements?: number[]; docRequirements?: number[] };
       try {
         targets = JSON.parse(row.links ?? '{}') as typeof targets;
       } catch {
@@ -123,6 +123,7 @@ function universe(ctx: AppContext, user: AuthUser): Universe {
       for (const board of targets.boards ?? []) link(id, graphNodeId('board', board), 'mention');
       for (const test of targets.tests ?? []) link(id, graphNodeId('test', test), 'mention');
       for (const ticket of targets.requirements ?? []) link(id, graphNodeId('ticket', ticket), 'covers');
+      for (const note of targets.docRequirements ?? []) link(id, graphNodeId('doc', note), 'covers');
     }
   }
 

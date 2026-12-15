@@ -45,6 +45,8 @@ interface SpaceRow {
   id: number;
   name: string;
   description: string;
+  allow_latest: number;
+  failure_tickets: number;
   created_at: string;
   updated_at: string;
 }
@@ -165,6 +167,8 @@ export function listTestSpaces(ctx: AppContext, user: AuthUser): TestSpaceDTO[] 
     procedureCount: row.procedures,
     campaignCount: row.campaigns,
     memberCount: row.members,
+    allowLatest: row.allow_latest === 1,
+    failureTickets: row.failure_tickets === 1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }));
@@ -187,9 +191,17 @@ export function createTestSpace(ctx: AppContext, user: AuthUser, input: { name: 
   return getTestSpace(ctx, user, spaceId);
 }
 
-export function updateTestSpace(ctx: AppContext, user: AuthUser, spaceId: number, patch: { name?: string; description?: string }): TestSpaceDTO {
+export function updateTestSpace(ctx: AppContext, user: AuthUser, spaceId: number, patch: { name?: string; description?: string; allowLatest?: boolean; failureTickets?: boolean }): TestSpaceDTO {
   const row = ctx.db.get<SpaceRow>('SELECT * FROM test_spaces WHERE id = ?', spaceId)!;
-  ctx.db.run('UPDATE test_spaces SET name = ?, description = ?, updated_at = ? WHERE id = ?', patch.name ?? row.name, patch.description ?? row.description, nowIso(), spaceId);
+  ctx.db.run(
+    'UPDATE test_spaces SET name = ?, description = ?, allow_latest = ?, failure_tickets = ?, updated_at = ? WHERE id = ?',
+    patch.name ?? row.name,
+    patch.description ?? row.description,
+    patch.allowLatest === undefined ? row.allow_latest : patch.allowLatest ? 1 : 0,
+    patch.failureTickets === undefined ? row.failure_tickets : patch.failureTickets ? 1 : 0,
+    nowIso(),
+    spaceId,
+  );
   ctx.testRooms.refreshSpace(spaceId);
   return getTestSpace(ctx, user, spaceId);
 }
@@ -389,22 +401,24 @@ export interface TestLinks {
   boards: number[];
   tests: number[];
   requirements: number[];
+  /** Notes couvertes (exigences de documents). */
+  docRequirements: number[];
 }
 
 export function procedureLinks(doc: TestProcedure): TestLinks {
   const all = procedureTexts(doc).join('\n');
   const found = extractDocLinks(all);
   const tests = [...new Set([...all.matchAll(/@\[[^\]\n]{1,80}\]\(test:(\d+)(?:#[A-Za-z0-9:,_-]{1,400})?\)/g)].map((match) => Number(match[1])))];
-  return { docs: found.docs, tickets: found.tickets, boards: found.boards ?? [], tests, requirements: doc.requirements };
+  return { docs: found.docs, tickets: found.tickets, boards: found.boards ?? [], tests, requirements: doc.requirements, docRequirements: [...new Set(doc.docRequirements.map((entry) => entry.nodeId))] };
 }
 
 export function readTestLinks(db: Db, nodeId: number): TestLinks {
   const raw = db.get<{ links: string }>('SELECT links FROM test_nodes WHERE id = ?', nodeId)?.links;
   try {
     const parsed = JSON.parse(raw ?? '{}') as Partial<TestLinks>;
-    return { docs: parsed.docs ?? [], tickets: parsed.tickets ?? [], boards: parsed.boards ?? [], tests: parsed.tests ?? [], requirements: parsed.requirements ?? [] };
+    return { docs: parsed.docs ?? [], tickets: parsed.tickets ?? [], boards: parsed.boards ?? [], tests: parsed.tests ?? [], requirements: parsed.requirements ?? [], docRequirements: parsed.docRequirements ?? [] };
   } catch {
-    return { docs: [], tickets: [], boards: [], tests: [], requirements: [] };
+    return { docs: [], tickets: [], boards: [], tests: [], requirements: [], docRequirements: [] };
   }
 }
 

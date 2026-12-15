@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import type { UserSummaryDTO } from '@shared/types';
 import MarkdownEditor from '@/components/common/MarkdownEditor.vue';
 import MarkdownView from '@/components/common/MarkdownView.vue';
 import { docResolver } from '@/utils/docRender';
+import { decorateTestFiles, TEST_MENTION_EXTRA } from './testMentions';
 
 /**
  * Texte d'une procédure (action, résultat attendu, introduction, note…) : rendu en Markdown, et modifiable d'un clic en
@@ -31,6 +32,8 @@ let timer = 0;
 let committed = '';
 
 const resolver = computed(() => docResolver([...props.people]));
+/** Pièces jointes de la procédure ouverte, proposées par `@`. */
+const extra = inject(TEST_MENTION_EXTRA, computed(() => []));
 
 function start(): void {
   if (!props.editable || editing.value) return;
@@ -81,6 +84,7 @@ defineExpose({ start });
       ref="editor"
       v-model="draft"
       :people="[...people]"
+      :extra="extra"
       auto-resize
       :rows="small ? 1 : 2"
       fluid
@@ -91,7 +95,7 @@ defineExpose({ start });
       @escape="stop"
     />
     <div v-else-if="modelValue.trim()" class="view" :role="editable ? 'button' : undefined" :tabindex="editable ? 0 : undefined" @click="start" @keydown.enter.prevent="start">
-      <MarkdownView :text="modelValue" :resolver="resolver" />
+      <MarkdownView :text="modelValue" :resolver="resolver" :finish="decorateTestFiles" />
     </div>
     <button v-else-if="editable" type="button" class="placeholder" @click="start">{{ placeholder }}</button>
   </div>

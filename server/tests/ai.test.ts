@@ -552,6 +552,71 @@ describe('assistant IA', () => {
     assert.equal((await bob.get(`/api/tests/spaces/${spaceId}`)).body.nodes.filter((node: { kind: string }) => node.kind === 'procedure').length, 1);
   });
 
+  it('connaît la procédure ou la campagne ouverte, modifie une procédure et gère les campagnes', async () => {
+    const spaceId = (await bob.post('/api/tests/spaces', { name: 'Recette IA 2' })).body.space.id as number;
+    const toolOutput = () => JSON.parse(provider.requests.at(-1)!.body.messages.at(-1)!.content as string) as Record<string, any>;
+    const system = () => provider.requests.at(-1)!.body.messages[0]!.content as string;
+    const procedure = { chapters: [{ id: 'c1', title: 'Connexion', intro: '', steps: [{ id: 'i1', type: 'item', action: 'Saisir le mot de passe', expected: 'Accueil', media: [], expectedMedia: [], notes: [] }] }] };
+    const nodeId = (await bob.post(`/api/tests/spaces/${spaceId}/nodes`, { path: 'Connexion', kind: 'procedure', procedure })).body.node.id as number;
+
+    await chat(bob, 'Bonjour', { testNodeId: nodeId });
+    assert.ok(system().includes(`Procédure de test ouverte : « Connexion » (id ${nodeId}`), 'la procédure ouverte est dans le contexte');
+    await chat(bob, 'Bonjour', { ...contextOfItems([{ kind: 'test', id: nodeId }]) });
+    assert.ok(system().includes(`Procédure de test ouverte : « Connexion »`), 'choisie à la main aussi');
+    await chat(vera, 'Bonjour', { testNodeId: nodeId });
+    assert.ok(!system().includes('Connexion'), 'hors de l’espace, rien');
+
+    await chat(bob, `outil:read_test {"procedure":${nodeId}}`);
+    assert.deepEqual(toolOutput().chapters, [{ number: 1, id: 'c1', title: 'Connexion' }]);
+
+    // Une note étiquetée à couvrir.
+    await admin.request('PUT', '/api/admin/documentation', { enabled: true });
+    const docSpace = (await bob.post('/api/documentation/spaces', { name: 'Specs IA' })).body.space.id as number;
+    const note = (await bob.post(`/api/documentation/spaces/${docSpace}/nodes`, { path: 'spec-ia', content: '# Spec\n\n## Connexion\n\nTexte' })).body.node.id as number;
+    await bob.post(`/api/documentation/nodes/${note}/tags`, { name: 'v1' });
+
+    const changes = [
+      { type: 'set', field: 'description', value: 'Vérifier la connexion' },
+      { type: 'add_items', chapter: '1', after: '1.1', items: [{ action: 'Se déconnecter', expected: 'Écran de connexion' }] },
+      { type: 'update_item', item: '1.1', expected: 'Le tableau de bord s’ouvre' },
+      { type: 'add_chapter', title: 'Erreurs', items: [{ action: 'Mauvais mot de passe', expected: 'Message d’erreur' }] },
+      { type: 'requirements', documents: ['spec-ia:v1:##Connexion'] },
+    ];
+    const [change] = changesOf(events((await chat(bob, `outil:edit_test ${JSON.stringify({ procedure: nodeId, changes })}`, {}, true)).body));
+    assert.equal(change?.state, 'applied', JSON.stringify(toolOutput()));
+    assert.ok(change?.action.kind === 'test.edit' && change.action.before.chapters[0]!.steps.length === 1);
+    const stored = (await bob.get(`/api/tests/nodes/${nodeId}`)).body.procedure;
+    assert.equal(stored.description, 'Vérifier la connexion');
+    assert.deepEqual(stored.chapters.map((chapter: { title: string; steps: unknown[] }) => [chapter.title, chapter.steps.length]), [['Connexion', 2], ['Erreurs', 1]]);
+    assert.equal(stored.chapters[0].steps[0].expected, 'Le tableau de bord s’ouvre');
+    assert.equal(stored.chapters[0].steps[1].action, 'Se déconnecter');
+    assert.deepEqual(stored.docRequirements.map((entry: { nodeId: number; zones: unknown[] }) => [entry.nodeId, entry.zones]), [[note, [{ kind: 'heading', level: 2, title: 'Connexion' }]]]);
+    assert.deepEqual(change.action.after, stored, 'de quoi annuler : la procédure d’après');
+
+    // latest refusé par l'espace ; une référence inconnue s'explique.
+    await chat(bob, `outil:edit_test ${JSON.stringify({ procedure: nodeId, changes: [{ type: 'requirements', documents: ['spec-ia:latest'] }] })}`, {}, true);
+    assert.match(String(toolOutput().error), /latest/);
+    await chat(bob, `outil:edit_test ${JSON.stringify({ procedure: nodeId, changes: [{ type: 'remove_item', item: '9.9' }] })}`, {}, true);
+    assert.match(String(toolOutput().error), /introuvable/);
+    // Proposer n'écrit rien.
+    const proposed = changesOf(events((await chat(bob, `outil:edit_test ${JSON.stringify({ procedure: nodeId, changes: [{ type: 'remove_chapter', chapter: '2' }] })}`, {}, true, { writeMode: 'propose' })).body));
+    assert.equal(proposed[0]?.state, 'pending');
+    assert.equal((await bob.get(`/api/tests/nodes/${nodeId}`)).body.procedure.chapters.length, 2);
+
+    // Campagnes : création avec la procédure, puis modification et ajout.
+    const [created] = changesOf(events((await chat(bob, `outil:create_test_campaign ${JSON.stringify({ space: spaceId, name: 'Recette 3.0', version: '3.0.0', procedures: [nodeId] })}`, {}, true)).body));
+    assert.ok(created?.action.kind === 'campaign.create' && created.action.campaignId);
+    const campaignId = created.action.campaignId;
+    assert.equal((await bob.get(`/api/tests/campaigns/${campaignId}`)).body.runs.length, 1);
+    await chat(bob, 'Bonjour', { testCampaignId: campaignId });
+    assert.ok(system().includes(`Campagne de test ouverte : « Recette 3.0 » (id ${campaignId}`));
+    const [edited] = changesOf(events((await chat(bob, `outil:edit_test_campaign ${JSON.stringify({ campaign: campaignId, status: 'running', procedures: [nodeId] })}`, {}, true)).body));
+    assert.ok(edited?.action.kind === 'campaign.edit');
+    assert.deepEqual([edited.action.before, edited.action.after, edited.action.runIds.length], [{ status: 'planned' }, { status: 'running' }, 1]);
+    const campaign = (await bob.get(`/api/tests/campaigns/${campaignId}`)).body;
+    assert.deepEqual([campaign.campaign.status, campaign.runs.length], ['running', 2]);
+  });
+
   describe('documentation', () => {
     let spaceId = 0;
     let noteId = 0;

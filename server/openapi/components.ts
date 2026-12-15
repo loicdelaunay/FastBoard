@@ -422,6 +422,8 @@ export const componentSchemas: Record<string, Schema> = {
     procedureCount: int(),
     campaignCount: int(),
     memberCount: int(),
+    allowLatest: bool('Les exigences peuvent viser la dernière version d’une note (`latest`) ; sinon une version étiquetée est exigée (non par défaut).'),
+    failureTickets: bool('Bouton « Créer un ticket » sur un item d’une exécution (oui par défaut).'),
     createdAt: dateTime(),
     updatedAt: dateTime(),
   }),
@@ -442,7 +444,7 @@ export const componentSchemas: Record<string, Schema> = {
   TestProcedure: {
     type: 'object',
     description:
-      'Procédure : `description`, `prerequisites` (Markdown), `status`, `priority`, `requirements` (tickets couverts), `chapters` : `{ id, title, intro, steps }` ; une étape est un item `{ type: "item", id, action, expected, media, notes }` ou une note `{ type: "note", id, kind: info|tip|warning|editor, text }`. Une image : `{ id, asset, name, mime, width, height, caption, annotations }`, ses annotations en coordonnées de 0 à 1 (`arrow`, `rect`, `ellipse`, `highlight`, `blur`, `badge`, `text`, `pen`).',
+      'Procédure : `description`, `prerequisites` (Markdown), `status`, `priority`, `requirements` (tickets couverts), `docRequirements` (notes couvertes : `{ id, nodeId, versionId, zones }`, `versionId` une version étiquetée ou `null` pour la dernière version si l’espace le permet ; zones `{ kind: "lines", from, to }`, `{ kind: "heading", level, title }` ou `{ kind: "element", id }`), `attachments` (pièces jointes : `{ id, asset, name, mime, size }`), `chapters` : `{ id, title, intro, steps }` ; une étape est un item `{ type: "item", id, action, expected, media, expectedMedia, notes }` (`media` : images de l’action, `expectedMedia` : celles du résultat attendu) ou une note `{ type: "note", id, kind: info|tip|warning|editor, text }`. Une image : `{ id, asset, name, mime, width, height, caption, annotations }`, ses annotations en coordonnées de 0 à 1 (`arrow`, `rect`, `ellipse`, `highlight`, `blur`, `badge`, `text`, `pen`).',
   },
   TestVersion: obj({
     id: int(),

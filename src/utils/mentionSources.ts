@@ -43,6 +43,15 @@ export interface MentionSuggestion {
   suffix?: string;
 }
 
+/** Élément proposé par `@` en plus des autres, propre au texte en cours (pièce jointe d'une procédure…) : `insert` est écrit tel quel. */
+export interface MentionExtra {
+  key: string;
+  label: string;
+  hint: string;
+  icon: string;
+  insert: string;
+}
+
 export interface MentionSources {
   people: readonly UserSummaryDTO[];
   /** Tickets du projet ouvert, cherchés sur place ; sans eux, la recherche du serveur. */

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 import {
+  testAttachmentLink,
   applyOps,
   countResults,
   emptyProcedure,
@@ -18,10 +19,11 @@ import { strFromU8, unzipSync } from 'fflate';
 import { Db } from '../db/database.ts';
 import { migrate } from '../db/migrations.ts';
 import { bootServer, type TestClient } from './helpers.ts';
+import { formatDocTarget, parseDocTarget, zoneLines, type TestDocZone } from '../../shared/testDocTargets.ts';
 
 type Booted = Awaited<ReturnType<typeof bootServer>>;
 
-const item = (id: string, action = `Faire ${id}`, expected = `Voir ${id}`): TestItem => ({ id, type: 'item', action, expected, media: [], notes: [] });
+const item = (id: string, action = `Faire ${id}`, expected = `Voir ${id}`): TestItem => ({ id, type: 'item', action, expected, media: [], expectedMedia: [], notes: [] });
 const chapter = (id: string, title: string, steps: TestChapter['steps']): TestChapter => ({ id, title, intro: '', steps });
 
 /** Une image PNG de 2 × 1 pixels. */
@@ -104,7 +106,7 @@ describe('procédures de test : document et opérations', () => {
     assert.throws(() => db.run("INSERT INTO space_favorites (user_id, kind, space_id, created_at) VALUES (?, 'tests', 3, ?)", userId, now), /CHECK/);
 
     migrate(db);
-    assert.equal(db.get<{ user_version: number }>('PRAGMA user_version')!.user_version, 43);
+    assert.equal(db.get<{ user_version: number }>('PRAGMA user_version')!.user_version, 44);
     assert.equal(db.get<{ n: number }>('SELECT COUNT(*) AS n FROM space_snapshot_files')!.n, 1, 'les fichiers des étiquettes sont gardés');
     assert.equal(db.get<{ n: number }>('SELECT COUNT(*) AS n FROM space_favorites')!.n, 1);
     assert.equal(db.get<{ n: number }>('SELECT COUNT(*) AS n FROM reactions')!.n, 1);
@@ -114,6 +116,21 @@ describe('procédures de test : document et opérations', () => {
     assert.equal(db.get<{ n: number }>('SELECT COUNT(*) AS n FROM space_snapshot_files')!.n, 0, 'la suppression en cascade marche toujours');
     migrate(db);
     assert.equal(db.get<{ n: number }>('SELECT COUNT(*) AS n FROM space_favorites')!.n, 2, 'un second passage ne fait rien');
+    db.close();
+  });
+
+  it('migration 44 : réglages des espaces (latest non, bouton « Créer un ticket » oui), une seule fois', () => {
+    const db = new Db(':memory:');
+    migrate(db, 43);
+    const now = new Date().toISOString();
+    db.run("INSERT INTO test_spaces (name, description, created_at, updated_at) VALUES ('Recette', '', ?, ?)", now, now);
+    migrate(db);
+    assert.equal(db.get<{ user_version: number }>('PRAGMA user_version')!.user_version, 44);
+    assert.deepEqual({ ...db.get<{ allow_latest: number; failure_tickets: number }>('SELECT allow_latest, failure_tickets FROM test_spaces') }, { allow_latest: 0, failure_tickets: 1 }, 'l’espace existant garde son bouton');
+    // Une base qui aurait déjà ces colonnes (branche de développement) passe sans erreur.
+    db.exec('PRAGMA user_version = 43');
+    migrate(db);
+    assert.equal(db.get<{ user_version: number }>('PRAGMA user_version')!.user_version, 44);
     db.close();
   });
 });
@@ -281,6 +298,15 @@ describe('module Tests (API)', () => {
     // Une autre personne non assignée et lectrice ne pose rien.
     await bob.post(`/api/tests/spaces/${ids.space}/members`, { userId: ids.eve, role: 'reader' });
     assert.equal((await eve.put(`/api/tests/runs/${run.id}/results/it1`, { status: 'failed' })).status, 403);
+
+    // Réglage de l'espace : sans le bouton « Créer un ticket », un résultat ne prend plus de nouveau ticket.
+    const ticket = (await bob.post(`/api/projects/${project}/tickets`, { title: 'Erreur 500' })).body.ticket.id as number;
+    const space = (await bob.patch(`/api/tests/spaces/${ids.space}`, { failureTickets: false })).body.space;
+    assert.deepEqual([space.failureTickets, space.allowLatest], [false, false]);
+    assert.equal((await vera.put(`/api/tests/runs/${run.id}/results/it2`, { ticketIds: [ticket] })).status, 403);
+    assert.equal((await vera.patch(`/api/tests/spaces/${ids.space}`, { failureTickets: true })).status, 403, 'réglage du propriétaire');
+    await bob.patch(`/api/tests/spaces/${ids.space}`, { failureTickets: true });
+    assert.deepEqual((await vera.put(`/api/tests/runs/${run.id}/results/it2`, { ticketIds: [ticket] })).body.result.ticketIds, [ticket]);
     ids.run = run.id;
   });
 
@@ -324,6 +350,100 @@ describe('module Tests (API)', () => {
     const hidden = (await vera.get(`/api/tests/nodes/${ids.proc}/links`)).body;
     assert.deepEqual([hidden.backlinks.notes.length, hidden.outgoing.tickets.length], [0, 0]);
     assert.deepEqual((await vera.get(`/api/graph?scope=test&id=${ids.proc}`)).body.graph.edges, []);
+  });
+
+  it('couvre une note à une version étiquetée, sur des zones ; latest seulement si l’espace le permet', async () => {
+    const docSpace = (await bob.get('/api/documentation/spaces')).body.spaces.find((entry: { name: string }) => entry.name === 'Spécifications').id as number;
+    const spec = `# Spec\n\nIntro\n\n## Connexion\n\nLigne A\n\n<div id="EX-12">\nExigence douze\n</div>\n\n## Paiement\n\nFin`;
+    const note = (await bob.post(`/api/documentation/spaces/${docSpace}/nodes`, { path: 'spec', content: spec })).body.node.id as number;
+    const tagged = await bob.post(`/api/documentation/nodes/${note}/tags`, { name: 'v1' });
+    assert.equal(tagged.status, 201, JSON.stringify(tagged.body));
+    const versionId = tagged.body.version.id as number;
+    const ops = (docRequirements: unknown[]) => bob.post(`/api/tests/nodes/${ids.proc}/ops`, { ops: [{ op: 'meta', patch: { docRequirements } }] });
+
+    const zones: TestDocZone[] = [{ kind: 'lines', from: 3, to: 5 }, { kind: 'heading', level: 2, title: 'Connexion' }, { kind: 'element', id: 'EX-12' }];
+    assert.equal((await ops([{ id: 'dr1', nodeId: note, versionId, zones }])).status, 200);
+    const stored = (await bob.get(`/api/tests/nodes/${ids.proc}`)).body.procedure.docRequirements;
+    assert.deepEqual(stored, [{ id: 'dr1', nodeId: note, versionId, zones }]);
+    // Les zones se retrouvent dans le texte de la version : lignes, chapitre (jusqu'au suivant), balise.
+    assert.equal(formatDocTarget('spec', 'v1', zones), 'spec:v1:l3-5,##Connexion,<EX-12>');
+    assert.deepEqual(parseDocTarget('spec:v1:l3-5, ##Connexion ,<EX-12>'), { name: 'spec', tag: 'v1', zones });
+    assert.deepEqual(zoneLines(spec, zones[1] as TestDocZone), { from: 5, to: 11 });
+    assert.deepEqual(zoneLines(spec, zones[2] as TestDocZone), { from: 9, to: 11 });
+    assert.equal(zoneLines(spec, { kind: 'heading', level: null, title: 'Absent' }), null);
+
+    // Une version non étiquetée, ou latest dans un espace qui l'interdit : refusé.
+    const plain = (await bob.get(`/api/documentation/nodes/${note}/versions`)).body.versions.find((entry: { id: number; tag: string | null }) => !entry.tag);
+    if (plain) assert.equal((await ops([...stored, { id: 'dr2', nodeId: note, versionId: plain.id, zones: [] }])).status, 400);
+    const latest = await ops([...stored, { id: 'dr3', nodeId: note, versionId: null, zones: [] }]);
+    assert.equal(latest.status, 400);
+    assert.match(latest.body.error.message, /latest/);
+    await bob.patch(`/api/tests/spaces/${ids.space}`, { allowLatest: true });
+    assert.equal((await ops([...stored, { id: 'dr3', nodeId: note, versionId: null, zones: [] }])).status, 200);
+    // Le réglage repasse à non : l'exigence déjà là reste, les autres modifications passent.
+    await bob.patch(`/api/tests/spaces/${ids.space}`, { allowLatest: false });
+    assert.equal((await bob.post(`/api/tests/nodes/${ids.proc}/ops`, { ops: [{ op: 'meta', patch: { description: 'Toujours là' } }] })).status, 200);
+    // Une note qu'on ne peut pas lire : refusée.
+    const hidden = (await admin.post('/api/documentation/spaces', { name: 'Privé' })).body.space.id as number;
+    const secret = (await admin.post(`/api/documentation/spaces/${hidden}/nodes`, { path: 'secret', content: 'x' })).body.node.id as number;
+    assert.equal((await ops([{ id: 'dr4', nodeId: secret, versionId: null, zones: [] }])).status, 400);
+
+    // La note montre le test qui la couvre ; le graphe aussi.
+    const noteLinks = (await bob.get(`/api/documentation/nodes/${note}/links`)).body;
+    assert.deepEqual(noteLinks.backlinks.tests.map((entry: { id: number; covers?: boolean }) => [entry.id, entry.covers]), [[ids.proc, true]]);
+    const edges = (await bob.get(`/api/graph?scope=test&id=${ids.proc}`)).body.graph.edges.map((edge: { source: string; target: string; kind: string }) => `${edge.source}>${edge.target}:${edge.kind}`);
+    assert.ok(edges.includes(`test:${ids.proc}>doc:${note}:covers`));
+    await ops([]);
+  });
+
+  it('joint des fichiers à une procédure et sépare les images de l’action et du résultat attendu', async () => {
+    // Un espace à part : les tests suivants comptent les fichiers et procédures de l'espace principal.
+    const spaceId = (await bob.post('/api/tests/spaces', { name: 'Pièces jointes' })).body.space.id as number;
+    await bob.post(`/api/tests/spaces/${spaceId}/members`, { userId: ids.vera, role: 'reader' });
+    const procedure = { ...emptyProcedure(), chapters: [chapter('ch1', 'Import', [item('it1')])] };
+    const proc = (await bob.post(`/api/tests/spaces/${spaceId}/nodes`, { path: 'Import', kind: 'procedure', procedure })).body.node.id as number;
+    const csv = Buffer.from('nom;valeur\nA;1\n');
+    assert.equal((await vera.raw('POST', `/api/tests/spaces/${spaceId}/assets?kind=file`, csv, { 'Content-Type': 'application/octet-stream', 'X-File-Name': 'jeu.csv' })).status, 403, 'un lecteur ne joint pas de fichier');
+    const file = (await bob.raw('POST', `/api/tests/spaces/${spaceId}/assets?kind=file`, csv, { 'Content-Type': 'application/octet-stream', 'X-File-Name': 'jeu.csv' })).json.asset;
+    assert.equal(file.mime, 'application/octet-stream');
+    assert.equal((await bob.raw('POST', `/api/tests/spaces/${spaceId}/assets`, csv, { 'Content-Type': 'application/octet-stream', 'X-File-Name': 'jeu.csv' })).status, 400, 'sans kind=file, une image seulement');
+    const pdf = (await bob.raw('POST', `/api/tests/spaces/${spaceId}/assets?kind=file`, Buffer.from('%PDF-1.4\n%%EOF'), { 'Content-Type': 'application/pdf', 'X-File-Name': 'plan.pdf' })).json.asset;
+    assert.equal(pdf.mime, 'application/pdf');
+    const download = await bob.raw('GET', `/api/test-assets/${file.key}`);
+    assert.equal(download.headers.get('content-type'), 'application/octet-stream');
+    assert.match(download.headers.get('content-disposition') ?? '', /^attachment/);
+    const opened = await bob.raw('GET', `/api/test-assets/${pdf.key}`);
+    assert.match(opened.headers.get('content-disposition') ?? '', /^inline/);
+    assert.equal(opened.headers.get('content-security-policy'), null, 'le lecteur PDF du navigateur marche');
+
+    const image = (await bob.raw('POST', `/api/tests/spaces/${spaceId}/assets`, PNG, { 'Content-Type': 'image/png', 'X-File-Name': 'ok.png' })).json.asset;
+    const shot = { id: 'm9', asset: image.key, name: 'ok.png', mime: 'image/png', width: 2, height: 1, caption: 'Écran attendu', annotations: [] };
+    const link = testAttachmentLink({ asset: file.key, name: 'jeu.csv' });
+    const saved = await bob.post(`/api/tests/nodes/${proc}/ops`, {
+      ops: [
+        { op: 'meta', patch: { attachments: [{ id: 'f1', asset: file.key, name: 'jeu.csv', mime: file.mime, size: file.size }, { id: 'f2', asset: pdf.key, name: 'plan.pdf', mime: pdf.mime, size: pdf.size }] } },
+        { op: 'step.update', id: 'it1', patch: { action: `Importer ${link}`, expectedMedia: [shot] } },
+      ],
+    });
+    assert.equal(saved.status, 200);
+    const doc = (await bob.get(`/api/tests/nodes/${proc}`)).body.procedure;
+    assert.deepEqual(doc.attachments.map((entry: { name: string }) => entry.name), ['jeu.csv', 'plan.pdf']);
+    const step = doc.chapters[0].steps.find((entry: { id: string }) => entry.id === 'it1');
+    assert.deepEqual([step.media.length, step.expectedMedia.length, step.expectedMedia[0].caption], [0, 1, 'Écran attendu'], 'l’image va au résultat attendu');
+
+    // Export puis import : fichiers rangés sous de nouvelles clés, et les liens des textes les suivent.
+    const exported = await bob.raw('GET', `/api/tests/nodes/${proc}/export`);
+    const files = unzipSync(new Uint8Array(exported.bytes));
+    assert.ok(Object.keys(files).some((name) => name.startsWith('files/') && name.endsWith('.csv')), 'la pièce jointe est dans l’archive');
+    const imported = await bob.raw('POST', `/api/tests/spaces/${spaceId}/import?folder=Copie`, Buffer.from(exported.bytes), { 'Content-Type': 'application/zip' });
+    assert.equal(imported.status, 200, JSON.stringify(imported.json));
+    const copyId = (imported.json as { nodes: Array<{ id: number; kind: string }> }).nodes.find((entry) => entry.kind === 'procedure')!.id;
+    const copy = (await bob.get(`/api/tests/nodes/${copyId}`)).body.procedure;
+    const newKey = copy.attachments.find((entry: { name: string }) => entry.name === 'jeu.csv').asset as string;
+    assert.notEqual(newKey, file.key);
+    assert.equal(copy.chapters[0].steps[0].action, `Importer [jeu.csv](/api/test-assets/${newKey})`);
+    assert.equal(copy.chapters[0].steps[0].expectedMedia.length, 1);
+    assert.equal(step.action, `Importer [jeu.csv](/api/test-assets/${file.key})`);
   });
 
   it('exporte en .zip (JSON lisible, images, Markdown) et réimporte dans un espace ou un nouvel espace', async () => {

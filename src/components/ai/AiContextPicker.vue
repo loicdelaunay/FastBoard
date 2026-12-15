@@ -37,7 +37,15 @@ onMounted(() => {
   if (!projects.loaded) void projects.fetch().catch(() => undefined);
 });
 
-const ICONS: Record<AiContextEntry['kind'], string> = { project: 'pi pi-folder', ticket: 'pi pi-ticket', space: 'pi pi-book', note: 'pi pi-file', board: 'pi pi-objects-column' };
+const ICONS: Record<AiContextEntry['kind'], string> = {
+  project: 'pi pi-folder',
+  ticket: 'pi pi-ticket',
+  space: 'pi pi-book',
+  note: 'pi pi-file',
+  board: 'pi pi-objects-column',
+  test: 'pi pi-verified',
+  campaign: 'pi pi-flag',
+};
 const keyOf = (entry: Pick<AiContextEntry, 'kind' | 'id'>): string => `${entry.kind}:${entry.id}`;
 const present = computed(() => new Set(props.entries.map(keyOf)));
 const full = computed(() => props.entries.length >= AI_LIMITS.contextItems);
@@ -163,9 +171,10 @@ watch(query, (value) => {
 
 async function search(text: string): Promise<void> {
   const id = ++request;
-  const [found, files] = await Promise.all([
+  const [found, files, tests] = await Promise.all([
     api.search(text, { type: ['projects', 'tickets'], limit: 6 }).catch(() => null),
     app.info.docs ? api.docSearch(text).catch(() => null) : Promise.resolve(null),
+    app.info.tests ? api.testSearch(text, 6).catch(() => null) : Promise.resolve(null),
   ]);
   if (id !== request) return;
   const lower = text.toLocaleLowerCase();
@@ -174,6 +183,7 @@ async function search(text: string): Promise<void> {
     ...(found?.tickets.items ?? []).map((item): AiContextEntry => ({ kind: 'ticket', id: item.id, label: `${item.key} — ${item.title}`, parentId: item.projectId, detail: item.projectName })),
     ...docs.spaces.filter((space) => space.name.toLocaleLowerCase().includes(lower)).slice(0, 4).map((space): AiContextEntry => ({ kind: 'space', id: space.id, label: space.name, detail: t('Espace de documentation') })),
     ...(files?.files ?? []).slice(0, 6).map((item): AiContextEntry => ({ kind: 'note', id: item.id, label: item.title, parentId: item.spaceId, detail: `${item.spaceName} · ${item.path}` })),
+    ...(tests?.procedures ?? []).slice(0, 6).map((item): AiContextEntry => ({ kind: 'test', id: item.id, label: item.title, parentId: item.spaceId, detail: `${item.spaceName} · ${item.path}` })),
   ];
   searching.value = false;
 }
@@ -188,7 +198,7 @@ defineExpose({ focus: () => root.value?.querySelector('input')?.focus() });
   <div ref="root" class="picker">
     <IconField>
       <InputIcon :class="searching ? 'pi pi-spin pi-spinner' : 'pi pi-search'" />
-      <InputText v-model="query" size="small" fluid :placeholder="$t('Chercher un projet, un ticket ou une note…')" :aria-label="$t('Chercher un élément à ajouter au contexte')" />
+      <InputText v-model="query" size="small" fluid :placeholder="$t('Chercher un projet, un ticket, une note ou un test…')" :aria-label="$t('Chercher un élément à ajouter au contexte')" />
     </IconField>
 
     <template v-if="query.trim()">

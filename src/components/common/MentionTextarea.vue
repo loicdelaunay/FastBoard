@@ -8,7 +8,7 @@ import UserAvatar from '@/components/common/UserAvatar.vue';
 import { useAppStore } from '@/stores/app';
 import { useProjectStore } from '@/stores/project';
 import { activeMentionQuery, mentionToken } from '@/utils/mentions';
-import { mentionFilterInfo, mentionFilters, searchMentions, type MentionFilter, type MentionSources, type MentionSuggestion } from '@/utils/mentionSources';
+import { mentionFilterInfo, mentionFilters, searchMentions, type MentionExtra, type MentionFilter, type MentionSources, type MentionSuggestion } from '@/utils/mentionSources';
 import { matchesQuery } from '@/utils/search';
 import { ticketKey } from '@/utils/tickets';
 
@@ -20,7 +20,7 @@ import { ticketKey } from '@/utils/tickets';
 defineOptions({ inheritAttrs: false });
 const model = defineModel<string>({ required: true });
 /** Hors d'un projet : personnes proposées ; les tickets viennent alors de la recherche. */
-const props = defineProps<{ people?: UserSummaryDTO[] }>();
+const props = defineProps<{ people?: UserSummaryDTO[]; extra?: readonly MentionExtra[] }>();
 const emit = defineEmits<{ blur: [event: FocusEvent]; focus: [event: FocusEvent]; keydown: [event: KeyboardEvent] }>();
 
 const project = useProjectStore();
@@ -48,8 +48,14 @@ const sources = computed<MentionSources>(() => ({
   tests: app.info.tests,
 }));
 const filters = computed(() => mentionFilters(sources.value));
+/** Éléments propres au texte (pièces jointes d'une procédure…), en tête de la liste. */
+const extras = computed<MentionExtra[]>(() => {
+  if (!mention.value || filter.value !== 'all' || !props.extra?.length) return [];
+  const query = mention.value.query;
+  return props.extra.filter((entry) => !query || matchesQuery(query, [entry.label, entry.hint])).slice(0, 6);
+});
 /** Une ligne « Voir tout » suit la liste quand d'autres éléments correspondent. */
-const rowCount = computed(() => results.value.length + (more.value ? 1 : 0));
+const rowCount = computed(() => extras.value.length + results.value.length + (more.value ? 1 : 0));
 
 // Les personnes et les tickets du projet sont sur place ; le reste vient du serveur, après une courte pause dans la frappe.
 let token = 0;
@@ -110,6 +116,22 @@ function insertAt(suggestion: MentionSuggestion, start: number, caret: number): 
   });
 }
 
+/** Écrit un élément propre au texte à la place de `@texte`. */
+function insertExtra(entry: MentionExtra): void {
+  const el = element();
+  if (!el || !mention.value) return;
+  const start = mention.value.start;
+  const caret = el.selectionStart ?? model.value.length;
+  const token = `${entry.insert} `;
+  model.value = model.value.slice(0, start) + token + model.value.slice(caret);
+  const position = start + token.length;
+  mention.value = null;
+  void nextTick(() => {
+    el.focus();
+    el.setSelectionRange(position, position);
+  });
+}
+
 function insert(suggestion: MentionSuggestion): void {
   const el = element();
   if (!el || !mention.value) return;
@@ -141,8 +163,13 @@ function pickFromDialog(suggestion: MentionSuggestion): void {
 }
 
 function choose(index: number): void {
-  if (index >= results.value.length) openPicker();
-  else insert(results.value[index]!);
+  if (index < extras.value.length) {
+    insertExtra(extras.value[index]!);
+    return;
+  }
+  const rest = index - extras.value.length;
+  if (rest >= results.value.length) openPicker();
+  else insert(results.value[rest]!);
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -198,20 +225,34 @@ defineExpose({ focus: () => element()?.focus(), element });
       <CategoryChips v-model="filter" :filters="filters" />
       <ul v-if="rowCount" role="listbox" :aria-label="$t('Mentionner')">
         <li
-          v-for="(suggestion, index) in results"
-          :key="`${suggestion.kind}-${suggestion.id}-${suggestion.suffix ?? ''}`"
+          v-for="(entry, index) in extras"
+          :key="`extra-${entry.key}`"
           role="option"
           :aria-selected="index === highlighted"
           :class="{ active: index === highlighted }"
-          @click="insert(suggestion)"
+          data-test="mention-extra"
+          @click="insertExtra(entry)"
           @mouseenter="highlighted = index"
+        >
+          <i :class="entry.icon" class="mention-kind-icon" style="--chip-color: var(--fb-module-tests)"></i>
+          <strong class="truncate">{{ entry.label }}</strong>
+          <span class="muted small truncate">{{ entry.hint }}</span>
+        </li>
+        <li
+          v-for="(suggestion, index) in results"
+          :key="`${suggestion.kind}-${suggestion.id}-${suggestion.suffix ?? ''}`"
+          role="option"
+          :aria-selected="index + extras.length === highlighted"
+          :class="{ active: index + extras.length === highlighted }"
+          @click="insert(suggestion)"
+          @mouseenter="highlighted = index + extras.length"
         >
           <UserAvatar v-if="suggestion.kind === 'user'" :user="peopleList.find((user) => user.id === suggestion.id)" size="small" />
           <i v-else :class="mentionFilterInfo(suggestion.group).icon" class="mention-kind-icon" :style="{ '--chip-color': mentionFilterInfo(suggestion.group).color }"></i>
           <strong class="truncate">{{ suggestion.label }}</strong>
           <span class="muted small truncate">{{ suggestion.hint }}</span>
         </li>
-        <li v-if="more" role="option" class="see-all" :aria-selected="highlighted === results.length" :class="{ active: highlighted === results.length }" @click="openPicker" @mouseenter="highlighted = results.length">
+        <li v-if="more" role="option" class="see-all" :aria-selected="highlighted === extras.length + results.length" :class="{ active: highlighted === extras.length + results.length }" @click="openPicker" @mouseenter="highlighted = extras.length + results.length">
           <i class="pi pi-search-plus mention-kind-icon"></i>
           <strong>{{ $t('Voir tout…') }}</strong>
           <span class="muted small truncate">{{ $t('Chercher parmi tous les éléments') }}</span>
