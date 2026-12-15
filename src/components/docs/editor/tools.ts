@@ -3,6 +3,7 @@ import type { Completion, CompletionContext, CompletionResult } from '@codemirro
 import { pickedCompletion } from '@codemirror/autocomplete';
 import type { EditorView } from '@codemirror/view';
 import { t } from '@/i18n';
+import { LINK_SHORTCUT } from '@/utils/shortcuts';
 import { CURSOR, insertBlock, insertText, setLinePrefix, wrapSelection, type TextRange } from './commands';
 import { insertProperties } from './properties';
 
@@ -30,7 +31,7 @@ export function inlineTools(): DocTool[] {
     { label: t('Italique'), icon: 'fb-glyph-italic', shortcut: 'Ctrl+I', run: (view, range) => wrapSelection(view, '_', '_', t('texte'), range) },
     { label: t('Barré'), icon: 'pi pi-minus', run: (view, range) => wrapSelection(view, '~~', '~~', t('texte'), range) },
     { label: t('Code'), icon: 'pi pi-code', run: (view, range) => wrapSelection(view, '`', '`', 'code', range) },
-    { label: t('Lien'), icon: 'pi pi-link', shortcut: 'Ctrl+K', keywords: 'url link', run: (view, range) => wrapSelection(view, '[', '](https://)', t('texte du lien'), range) },
+    { label: t('Lien'), icon: 'pi pi-link', shortcut: LINK_SHORTCUT, keywords: 'url link', run: (view, range) => wrapSelection(view, '[', '](https://)', t('texte du lien'), range) },
   ];
 }
 
