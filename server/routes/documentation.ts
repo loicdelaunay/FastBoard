@@ -63,6 +63,7 @@ import { forgetRagSources, setRagScope } from '../rag/index.ts';
 import { docVersionFile, docVersionFiles } from '../docs/frozen.ts';
 import { forkDocVersion, restoreDocVersion, searchDocTags, tagDocVersion } from '../docs/tags.ts';
 import { extractNoteImages } from '../docs/embedded.ts';
+import { docCoverage } from '../testing/links.ts';
 import { readReactions, toggleReaction } from '../services/reactions.ts';
 
 function decodedName(raw: string | undefined): string {
@@ -440,6 +441,12 @@ export function documentationRouter(ctx: AppContext): Router {
   router.get('/documentation/nodes/:id/links', (req, res) => {
     const { node } = nodeAccess(res, idParam(req.params.id));
     res.json(noteLinks(ctx, currentUser(res), node));
+  });
+
+  // Vue couverture : les procédures de test (visibles) qui couvrent la note, par version et par zone.
+  router.get('/documentation/nodes/:id/coverage', (req, res) => {
+    const { node } = nodeAccess(res, idParam(req.params.id));
+    res.json({ procedures: docCoverage(ctx, currentUser(res), node.id) });
   });
 
   // Vers un autre espace : éditeur des deux côtés. Ce qui part quitte aussitôt l'index du RAG de l'ancien espace.

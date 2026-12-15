@@ -11,6 +11,8 @@
  * - `spec:latest` : la dernière version de la note.
  */
 
+import { diffParts } from './docDiff.ts';
+
 export type TestDocZone = { kind: 'lines'; from: number; to: number } | { kind: 'heading'; level: number | null; title: string } | { kind: 'element'; id: string };
 
 export interface TestDocRequirement {
@@ -201,4 +203,36 @@ export function zoneLines(content: string, zone: TestDocZone): { from: number; t
     return { from: index + 1, to: index + 1 };
   }
   return null;
+}
+
+/** Lignes `from` à `to` (à partir de 1) d'un texte. */
+export const linesText = (content: string, range: { from: number; to: number }): string => content.split('\n').slice(range.from - 1, range.to).join('\n');
+
+/**
+ * Reporte des lignes d'une version d'un texte (`source`) sur une autre (`target`) : les lignes restées identiques suivent
+ * leur déplacement, celles qui ont changé prennent la place de leur remplaçante ; `null` si toutes ont disparu.
+ */
+export function mapLines(source: string, target: string, range: { from: number; to: number }): { from: number; to: number } | null {
+  if (source === target) return range;
+  const parts = diffParts(source, target);
+  const mapLine = (line: number): number | null => {
+    for (const part of parts) {
+      if (part.type === 'same') {
+        if (line >= part.leftStart && line < part.leftStart + part.lines.length) return part.rightStart + (line - part.leftStart);
+      } else {
+        const { hunk } = part;
+        if (line >= hunk.leftStart && line < hunk.leftStart + hunk.left.length) return hunk.right.length ? hunk.rightStart + Math.min(line - hunk.leftStart, hunk.right.length - 1) : null;
+      }
+    }
+    return null;
+  };
+  let from: number | null = null;
+  let to: number | null = null;
+  for (let line = range.from - 1; line <= range.to - 1; line += 1) {
+    const mapped = mapLine(line);
+    if (mapped === null) continue;
+    from = from === null ? mapped : Math.min(from, mapped);
+    to = to === null ? mapped : Math.max(to, mapped);
+  }
+  return from === null || to === null ? null : { from: from + 1, to: to + 1 };
 }

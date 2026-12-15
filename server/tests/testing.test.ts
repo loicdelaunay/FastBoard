@@ -19,7 +19,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { Db } from '../db/database.ts';
 import { migrate } from '../db/migrations.ts';
 import { bootServer, type TestClient } from './helpers.ts';
-import { formatDocTarget, parseDocTarget, zoneLines, type TestDocZone } from '../../shared/testDocTargets.ts';
+import { formatDocTarget, mapLines, parseDocTarget, zoneLines, type TestDocZone } from '../../shared/testDocTargets.ts';
 
 type Booted = Awaited<ReturnType<typeof bootServer>>;
 
@@ -387,6 +387,18 @@ describe('module Tests (API)', () => {
     const hidden = (await admin.post('/api/documentation/spaces', { name: 'Privé' })).body.space.id as number;
     const secret = (await admin.post(`/api/documentation/spaces/${hidden}/nodes`, { path: 'secret', content: 'x' })).body.node.id as number;
     assert.equal((await ops([{ id: 'dr4', nodeId: secret, versionId: null, zones: [] }])).status, 400);
+
+    // Vue couverture de la note : la procédure, son dernier passage, et ses exigences sur la note (version, zones).
+    const coverage = (await bob.get(`/api/documentation/nodes/${note}/coverage`)).body.procedures;
+    assert.deepEqual(
+      coverage.map((entry: { id: number; requirements: unknown }) => [entry.id, entry.requirements]),
+      [[ids.proc, [{ versionId, tag: 'v1', zones }, { versionId: null, tag: null, zones: [] }]]],
+    );
+    assert.deepEqual((await eve.get(`/api/documentation/nodes/${note}/coverage`)).status, 404, 'note hors de portée');
+    // Les lignes d'une version suivent le texte qui a changé depuis.
+    const edited = spec.replace('Intro', 'Intro\nNouvelle ligne');
+    assert.deepEqual(mapLines(spec, edited, { from: 5, to: 7 }), { from: 6, to: 8 });
+    assert.equal(mapLines(spec, spec.split('\n').filter((_line, index) => index !== 2).join('\n'), { from: 3, to: 3 }), null, 'une ligne retirée ne se retrouve pas');
 
     // La note montre le test qui la couvre ; le graphe aussi.
     const noteLinks = (await bob.get(`/api/documentation/nodes/${note}/links`)).body;

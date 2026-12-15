@@ -608,3 +608,83 @@ button {
   color: var(--chip-color);
   text-align: center;
 }
+
+/* Vue couverture d'une note : blocs couverts par des procédures de test, et leurs procédures dans la marge. */
+.doc-preview .md-covered {
+  --covered-pad: 0.45rem;
+  box-shadow: inset 3px 0 0 var(--covered, #94a3b8);
+  background: color-mix(in srgb, var(--covered, #94a3b8) 7%, transparent);
+  padding-left: var(--covered-pad);
+  margin-left: calc(-1 * var(--covered-pad));
+  border-radius: 2px;
+}
+.coverage-on {
+  position: relative;
+}
+.coverage-layer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+.coverage-tag {
+  position: absolute;
+  right: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  max-width: 15rem;
+  padding: 0.3rem 0.4rem;
+  border: 1px solid var(--fb-border);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--fb-panel) 94%, transparent);
+  box-shadow: var(--fb-shadow);
+  font-size: 0.78rem;
+  pointer-events: auto;
+}
+.coverage-tag.in-margin {
+  right: auto;
+}
+.coverage-tag .coverage-zone {
+  overflow: hidden;
+  color: var(--fb-muted);
+  font-family: var(--fb-font-mono, ui-monospace, monospace);
+  font-size: 0.7rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.coverage-tag .coverage-procedure {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+  padding: 0.1rem 0.2rem;
+  border-radius: 5px;
+  color: var(--fb-text);
+  text-decoration: none;
+}
+.coverage-tag .coverage-procedure:hover {
+  background: var(--fb-panel-alt);
+  color: var(--fb-accent);
+}
+.coverage-tag .coverage-procedure > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.coverage-tag .coverage-procedure small {
+  flex: none;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--fb-panel-alt);
+  color: var(--fb-muted);
+  font-size: 0.68rem;
+}
+.coverage-tag .changed {
+  flex: none;
+  color: #f59e0b;
+  font-size: 0.75rem;
+}

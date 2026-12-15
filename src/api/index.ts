@@ -58,7 +58,7 @@ import type { NotificationCategory, NotificationCounts } from '@shared/notificat
 import type { FavoriteKind, FavoriteSpaceDTO, HomeDTO } from '@shared/home';
 import type { HomeLayout } from '@shared/homeLayout';
 import type { ReactionDTO, ReactionTarget } from '@shared/reactions';
-import type {
+import type { DocCoverageDTO,
   TestAssetDTO,
   TestCampaignDTO,
   TestCampaignStatus,
@@ -657,6 +657,7 @@ export const api = {
   docImportPreview: (spaceId: number, file: File, folder = '') => uploadDocFile<DocImportPreviewDTO>(`/documentation/spaces/${spaceId}/import${folder ? `?folder=${encodeURIComponent(folder)}` : ''}`, file),
   docFileImportPreview: (nodeId: number, file: File) => uploadDocFile<DocImportPreviewDTO>(`/documentation/nodes/${nodeId}/import`, file),
   docLinks: (nodeId: number) => http<DocLinksDTO>('GET', `/documentation/nodes/${nodeId}/links`),
+  docCoverage: (nodeId: number) => http<{ procedures: DocCoverageDTO[] }>('GET', `/documentation/nodes/${nodeId}/coverage`),
   docComments: (nodeId: number) => http<{ comments: DocCommentDTO[] }>('GET', `/documentation/nodes/${nodeId}/comments`),
   docAddComment: (nodeId: number, input: Partial<DocQuote> & { body: string; parentId?: number }) => http<{ comment: DocCommentDTO }>('POST', `/documentation/nodes/${nodeId}/comments`, { body: input }),
   docResolveComment: (commentId: number, resolved: boolean) => http<{ comment: DocCommentDTO }>('PATCH', `/documentation/comments/${commentId}`, { body: { resolved } }),

@@ -987,6 +987,11 @@ export interface TestLinkDTO {
   items?: string[];
 }
 
+/** Procédure qui couvre une note (vue couverture) : ses exigences sur cette note, version et zones. */
+export interface DocCoverageDTO extends TestLinkDTO {
+  requirements: Array<{ versionId: number | null; tag: string | null; zones: TestDocRequirement['zones'] }>;
+}
+
 /** Qui modifie quoi, en direct : `target` est le chapitre, l'étape ou `meta` (en-tête) en cours d'édition. */
 export interface TestPresenceDTO {
   userId: number;

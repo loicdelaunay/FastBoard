@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.72.0';
+export const APP_VERSION = '2.73.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,13 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.73.0',
+    date: '2026-12-15',
+    changes: [
+      { category: 'Nouveauté', text: "Documentation : « Vue couverture » dans le menu ⋯ d’une note montre quelles procédures de test couvrent chaque zone (couleur de leur dernier passage, étiquette visée), la part des lignes couvertes et les zones introuvables ; un clic ouvre la procédure." },
+    ],
+  },
   {
     version: '2.72.0',
     date: '2026-12-15',

@@ -16,6 +16,9 @@ import { citedLinesFromQuery, linesLabel, linesParam, versionFromQuery } from '@
 import type { DocCommentDTO, DocQuote } from '@shared/docComments';
 import { docBaseName, docNodeIcon, docParent, docTitle, type DocLinksDTO, type DocNodeDTO, type DocVersionDTO, type DocVersionFileDTO } from '@shared/docs';
 import { hasEmbeddedImages } from '@shared/embeddedImages';
+import type { DocCoverageDTO } from '@shared/testing';
+import { clearCoverage, markCoverage, resolveCoverage, type CoverageResult } from '@/utils/docCoverage';
+import DocCoverageBar from '@/components/docs/DocCoverageBar.vue';
 import { docOutline } from '@shared/docOutline';
 import { searchHasMarkdown } from '@shared/noteSearch';
 import { applyDocTemplate, DOC_TEMPLATE_VARIABLES } from '@shared/docTemplates';
@@ -50,6 +53,7 @@ import { useReadingShift } from '@/composables/useReadingShift';
 import { DocSession } from '@/realtime/docSession';
 import { useAuthStore } from '@/stores/auth';
 import { useDocsStore } from '@/stores/docs';
+import { useAppStore } from '@/stores/app';
 import { downloadFrom } from '@/utils/files';
 import { clearCitedBlocks, clearPreviewLines, markCitedBlocks, numberPreviewLines } from '@/utils/citedPreview';
 import { pendingAnchor } from '@/utils/docRender';
@@ -1160,6 +1164,9 @@ const noteMenuItems = computed<MenuItem[]>(() => {
   return [
     { label: t('Historique'), icon: 'pi pi-history', command: () => (historyOpen.value = true) },
     ...(node.kind === 'markdown' ? [graphMenuItem('doc', node.id, docTitle(node.path))] : []),
+    ...(node.kind === 'markdown' && app.info.tests
+      ? [{ label: t('Vue couverture'), icon: coverageOn.value ? 'pi pi-check-square' : 'pi pi-verified', command: toggleCoverage }]
+      : []),
     { label: t('Infos'), icon: 'pi pi-info-circle', command: () => showInfo(node, 'info') },
     ...(store.canEdit ? [{ label: node.memo ? t('Modifier la note') : t('Ajouter une note'), icon: 'pi pi-comment', command: () => showInfo(node, 'memo') }] : []),
     ...(store.canEdit && node.kind === 'markdown' ? [{ label: t('Enregistrer comme modèle'), icon: 'pi pi-clone', command: () => askSaveAsTemplate(node) }] : []),
@@ -1211,6 +1218,122 @@ const versionId = computed(() => {
   return file !== null && file === selected.value?.id ? versionFromQuery(route.query.version) : null;
 });
 const versionView = shallowRef<{ id: number; content: string; version: DocVersionDTO; files: DocVersionFileDTO[] } | null>(null);
+
+// --- Vue couverture (menu ⋯) : les procédures de test qui couvrent la note, zone par zone ---
+const app = useAppStore();
+const COVERAGE_KEY = 'fb.docs.coverage';
+function storedCoverage(): boolean {
+  try {
+    return localStorage.getItem(COVERAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+const coverageOn = ref(storedCoverage());
+watch(coverageOn, (on) => {
+  try {
+    localStorage.setItem(COVERAGE_KEY, on ? '1' : '0');
+  } catch {
+    // Choix non gardé : sans conséquence.
+  }
+});
+const coverageVisible = computed(() => coverageOn.value && Boolean(app.info.tests) && selected.value?.kind === 'markdown');
+const coverageList = shallowRef<DocCoverageDTO[] | null>(null);
+const coverageLoading = ref(false);
+const coverage = shallowRef<CoverageResult | null>(null);
+/** Textes des versions visées par les exigences (le temps de la vue). */
+const coverageTexts = new Map<number, Promise<string | null>>();
+
+function toggleCoverage(): void {
+  coverageOn.value = !coverageOn.value;
+  // La couverture se lit sur le rendu : depuis l'écriture, on passe en lecture.
+  if (coverageOn.value && writing.value && (live.value || !showPreview.value)) chooseMode('read');
+}
+
+watch(
+  [coverageVisible, () => selected.value?.id],
+  async ([visible, nodeId]) => {
+    coverageList.value = null;
+    coverage.value = null;
+    coverageTexts.clear();
+    if (!visible || !nodeId) return;
+    coverageLoading.value = true;
+    try {
+      const { procedures } = await api.docCoverage(nodeId);
+      if (selected.value?.id === nodeId) coverageList.value = procedures;
+    } catch (error) {
+      notifyError(error, t('Couverture illisible'));
+    } finally {
+      coverageLoading.value = false;
+    }
+  },
+  { immediate: true },
+);
+
+const coverageText = (versionId: number | null): Promise<string | null> => {
+  if (versionId === null) return Promise.resolve(content.value);
+  if (!coverageTexts.has(versionId)) coverageTexts.set(versionId, api.docVersion(versionId).then((found) => found.content, () => null));
+  return coverageTexts.get(versionId)!;
+};
+
+let coverageResolveTimer: number | undefined;
+let coverageToken = 0;
+function resolveShownCoverage(): void {
+  window.clearTimeout(coverageResolveTimer);
+  const list = coverageList.value;
+  if (!list) {
+    coverage.value = null;
+    return;
+  }
+  const mine = ++coverageToken;
+  coverageResolveTimer = window.setTimeout(async () => {
+    const view = versionView.value;
+    const result = await resolveCoverage(list, view ? { text: view.content, versionId: view.id } : { text: content.value, versionId: null }, coverageText);
+    if (mine === coverageToken) coverage.value = result;
+  }, 150);
+}
+watch([coverageList, () => versionView.value?.id], resolveShownCoverage);
+// Le texte change (frappe, autre personne) : la couverture suit, un peu après.
+watch(content, () => coverageList.value && !versionView.value && window.setTimeout(resolveShownCoverage, 250));
+
+/** Rendu sur lequel poser la couverture : la version ouverte, sinon la lecture (ou l'aperçu à côté de l'éditeur). */
+function coverageTarget(): { root: HTMLElement; pane: HTMLElement; text: string } | null {
+  const pane = versionView.value ? document.querySelector<HTMLElement>('.version-pane') : previewPane.value;
+  const root = pane?.querySelector<HTMLElement>('.doc-preview .markdown');
+  if (!pane || !root) return null;
+  return { root, pane, text: versionView.value?.content ?? content.value };
+}
+
+let coverageTimers: number[] = [];
+function paintCoverage(): void {
+  const target = coverageTarget();
+  for (const layer of document.querySelectorAll<HTMLElement>('.coverage-layer')) if (layer.parentElement !== target?.pane) layer.remove();
+  if (!target) return;
+  if (!coverageVisible.value || !coverage.value) {
+    clearCoverage(target.root, target.pane.querySelector<HTMLElement>(':scope > .coverage-layer'));
+    return;
+  }
+  markCoverage(target.root, target.pane, target.text, obsidian.value, coverage.value.zones);
+}
+function scheduleCoverage(): void {
+  coverageTimers.forEach((timer) => window.clearTimeout(timer));
+  coverageTimers = [60, 400, 1000].map((delay) => window.setTimeout(paintCoverage, delay));
+}
+watch([coverage, coverageVisible, mode, writing, showPreview, () => versionView.value?.id], scheduleCoverage);
+onMounted(() => window.addEventListener('resize', scheduleCoverage));
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', scheduleCoverage);
+  coverageTimers.forEach((timer) => window.clearTimeout(timer));
+  window.clearTimeout(coverageResolveTimer);
+});
+
+/** Un clic sur une procédure de la marge l'ouvre dans l'application (Ctrl clic : dans un autre onglet). */
+function onCoverageClick(event: MouseEvent): void {
+  const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('a.coverage-procedure');
+  if (!link || event.ctrlKey || event.metaKey || event.button !== 0) return;
+  event.preventDefault();
+  void router.push({ name: 'test-file', params: { nodeId: link.dataset.testId } });
+}
 
 // Une version (étiquetée) ouverte sur des lignes citées : surlignées dans son rendu, et amenées à l'écran.
 let versionCitedTimers: number[] = [];
@@ -1642,7 +1765,8 @@ const recent = computed(() =>
                 <Button :label="$t('Dernière version')" icon="pi pi-arrow-right" icon-pos="right" size="small" @click="leaveVersion" />
               </span>
             </div>
-            <div class="pane preview version-pane">
+            <DocCoverageBar v-if="coverageVisible" :result="coverage" :loading="coverageLoading" @close="coverageOn = false" />
+            <div class="pane preview version-pane" :class="{ 'coverage-on': coverageVisible }" @click="onCoverageClick">
               <DocPreview :text="versionView.content" :nodes="store.nodes" :note-path="selected.path" :users="users" :comments="[]" :obsidian="obsidian" :editable="false" :frozen-files="versionView.files" @open="openNode" />
             </div>
           </div>
@@ -1654,6 +1778,7 @@ const recent = computed(() =>
                 <div class="follow-frame" :style="{ '--follow': follow.followed.value.color }"></div>
                 <FollowPill class="follow-banner" :name="follow.followed.value.name" :color="follow.followed.value.color" @stop="follow.stop()" />
               </template>
+              <DocCoverageBar v-if="coverageVisible && (!writing || (showPreview && !live))" :result="coverage" :loading="coverageLoading" @close="coverageOn = false" />
               <div v-if="cited" class="cited-banner" :class="{ raised: follow.followed.value }" role="status">
                 <i class="pi pi-bookmark"></i>
                 <span>{{ $t('Ligne {lines} citée|Lignes {lines} citées', { n: citedCount, lines: linesLabel(cited) }) }}</span>
@@ -1698,7 +1823,7 @@ const recent = computed(() =>
                   @cursor-line="onCursorLine"
                 />
               </div>
-              <div v-if="!writing || (showPreview && !live)" ref="previewPane" class="pane preview" @scroll.passive="onPreviewScroll">
+              <div v-if="!writing || (showPreview && !live)" ref="previewPane" class="pane preview" :class="{ 'coverage-on': coverageVisible }" @scroll.passive="onPreviewScroll" @click="onCoverageClick">
                 <DocPreview v-if="content" :text="content" :nodes="store.nodes" :note-path="selected.path" :users="users" :comments="store.comments" :obsidian="obsidian" :editable="store.canEdit" :writable="canWrite" @open="openNode" @comment="startComment" @focus-comment="focusComment" @code-language="setCodeLanguage" @meta-bind="setMetaBind" />
                 <p v-else class="muted empty-note">{{ canWrite ? $t('Cette note est vide. Passez en écriture pour la rédiger.') : $t('Cette note est vide.') }}</p>
               </div>
@@ -2071,6 +2196,7 @@ const recent = computed(() =>
 /* En bas à gauche : le panneau de l'assistant, d'où vient souvent la citation, couvre la droite. */
 /* Version de l'historique, en lecture seule. */
 .note-body.version-body {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;

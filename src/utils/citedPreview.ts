@@ -100,6 +100,15 @@ function codeBands(element: HTMLElement, source: string, first: number, last: nu
   return any;
 }
 
+/** Blocs rendus d'une note et leurs lignes (à partir de 1) ; `null` si le rendu ne correspond pas bloc à bloc au texte. */
+export function renderedBlocks(root: HTMLElement, text: string, obsidian: boolean): Array<{ element: HTMLElement; first: number; last: number }> | null {
+  const blocks = withPropertyBlocks(text, markdownBlocks(text, obsidian));
+  const elements = [...root.children] as HTMLElement[];
+  if (!blocks.length || blocks.length !== elements.length) return null;
+  const lineAt = lineCounter(text);
+  return blocks.map((block, index) => ({ element: elements[index]!, first: lineAt(block.from), last: lineAt(Math.max(block.from, block.to - 1)) }));
+}
+
 export function markCitedBlocks(root: HTMLElement, text: string, obsidian: boolean, ranges: readonly LineRange[]): HTMLElement[] {
   clearCitedBlocks(root);
   const blocks = withPropertyBlocks(text, markdownBlocks(text, obsidian));

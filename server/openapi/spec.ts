@@ -1020,6 +1020,30 @@ const OPERATIONS: Operation[] = [
   { method: 'delete', path: '/documentation/nodes/{id}', tag: 'Espaces de documentation', permission: 'éditeur de l’espace', summary: 'Mettre à la corbeille', description: 'Un dossier y part avec son contenu. La corbeille est vidée après 15 jours.', params: DOC_NODE_ID, ok: obj({ ok: bool() }) },
   { method: 'put', path: '/documentation/nodes/{id}/content', tag: 'Espaces de documentation', permission: 'éditeur de l’espace', summary: 'Remplacer le texte d’une note', description: 'Diffusé en direct aux personnes qui éditent la note.', params: DOC_NODE_ID, body: S.docContentSchema, ok: obj({ ok: bool() }) },
   {
+    method: 'get',
+    path: '/documentation/nodes/{id}/coverage',
+    tag: 'Espaces de documentation',
+    summary: 'Couverture d’une note par les tests',
+    description:
+      "Les procédures de test (des espaces de tests que la personne voit) dont une exigence porte sur cette note : leur dernier passage, et chacune de leurs exigences sur elle — version étiquetée (`versionId`, `tag`) ou dernière version (`null`), et zones (`lines`, `heading`, `element` ; vide : toute la note). L'interface s'en sert pour la vue couverture de la note.",
+    params: DOC_NODE_ID,
+    ok: obj({
+      procedures: arr(
+        obj({
+          id: int(),
+          spaceId: int(),
+          spaceName: str(),
+          path: str(),
+          title: str(),
+          status: str(),
+          lastRun: nullable(obj({ id: int(), status: str(), at: dateTime() })),
+          covers: bool(),
+          requirements: arr(obj({ versionId: nullable(int()), tag: nullable(str()), zones: arr({ type: 'object', description: '`{ kind: "lines", from, to }`, `{ kind: "heading", level, title }` ou `{ kind: "element", id }`.' }) })),
+        }),
+      ),
+    }),
+  },
+  {
     method: 'post',
     path: '/documentation/nodes/{id}/extract-images',
     tag: 'Espaces de documentation',

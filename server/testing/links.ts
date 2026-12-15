@@ -1,6 +1,6 @@
 import type { BoardLinksDTO } from '../../shared/boards.ts';
 import { docTitle, type DocLinkNoteDTO, type DocLinkTicketDTO } from '../../shared/docs.ts';
-import { parseProcedure, procedureItems, testTitle, type TestLinkDTO, type TestProcedureStatus } from '../../shared/testing.ts';
+import { parseProcedure, procedureItems, testTitle, type DocCoverageDTO, type TestLinkDTO, type TestProcedureStatus } from '../../shared/testing.ts';
 import { citingLines, visibleBoards } from '../boards/links.ts';
 import { boardsEnabled, listBoardSpaces } from '../boards/store.ts';
 import type { AppContext } from '../context.ts';
@@ -79,6 +79,35 @@ export function testsCiting(ctx: AppContext, user: AuthUser, kind: Kind, id: num
     const items = citingItems(row.content, kind, id);
     return toLink(spaces, row, { ...(row.covers ? { covers: true } : {}), ...(items.length ? { items } : {}) });
   });
+}
+
+/**
+ * Vue couverture d'une note : les procédures visibles qui la couvrent, avec leurs exigences sur elle (version
+ * étiquetée ou dernière version, zones) et leur dernier passage.
+ */
+export function docCoverage(ctx: AppContext, user: AuthUser, nodeId: number): DocCoverageDTO[] {
+  const spaces = testSpaces(ctx, user);
+  if (!spaces.size) return [];
+  const rows = ctx.db.all<Row & { content: string }>(
+    `SELECT n.id, n.space_id, n.path, n.status, n.content, ${LAST_RUN} AS last_run
+       FROM test_nodes n
+      WHERE n.kind = 'procedure' AND n.deleted_at IS NULL AND n.space_id IN (${inList(spaces.keys())}) AND json_valid(n.links)
+        AND EXISTS (SELECT 1 FROM json_each(n.links, '$.docRequirements') r WHERE r.value = ?)
+      ORDER BY n.path LIMIT ?`,
+    nodeId,
+    LIST_MAX,
+  );
+  const tags = new Map<number, string | null>();
+  const tagOf = (versionId: number): string | null => {
+    if (!tags.has(versionId)) tags.set(versionId, ctx.db.get<{ tag: string | null }>('SELECT tag FROM doc_versions WHERE id = ? AND node_id = ?', versionId, nodeId)?.tag ?? null);
+    return tags.get(versionId)!;
+  };
+  return rows.map((row) => ({
+    ...toLink(spaces, row, { covers: true }),
+    requirements: parseProcedure(row.content)
+      .docRequirements.filter((requirement) => requirement.nodeId === nodeId)
+      .map((requirement) => ({ versionId: requirement.versionId, tag: requirement.versionId === null ? null : tagOf(requirement.versionId), zones: requirement.zones })),
+  }));
 }
 
 /** Les procédures de cette liste que la personne peut voir. */
