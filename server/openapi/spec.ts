@@ -1020,6 +1020,17 @@ const OPERATIONS: Operation[] = [
   { method: 'delete', path: '/documentation/nodes/{id}', tag: 'Espaces de documentation', permission: 'éditeur de l’espace', summary: 'Mettre à la corbeille', description: 'Un dossier y part avec son contenu. La corbeille est vidée après 15 jours.', params: DOC_NODE_ID, ok: obj({ ok: bool() }) },
   { method: 'put', path: '/documentation/nodes/{id}/content', tag: 'Espaces de documentation', permission: 'éditeur de l’espace', summary: 'Remplacer le texte d’une note', description: 'Diffusé en direct aux personnes qui éditent la note.', params: DOC_NODE_ID, body: S.docContentSchema, ok: obj({ ok: bool() }) },
   {
+    method: 'post',
+    path: '/documentation/nodes/{id}/extract-images',
+    tag: 'Espaces de documentation',
+    permission: 'éditeur de l’espace',
+    summary: 'Ranger les images intégrées d’une note',
+    description:
+      "Les images intégrées au texte en base64 (`data:image/…;base64,…`, comme dans un export Markdown de Google Docs : `![][image1]` et `[image1]: <data:…>`) deviennent de vraies images, rangées dans le dossier des images de l'espace à côté de la note ; la note les montre par leur chemin et perd ses définitions devenues inutiles. Une image SVG, illisible ou de plus de 10 Mo reste dans le texte (`kept`). `before` et `after` sont les versions de la note avant et après, pour revenir en arrière ; `null` si rien n'a changé. L'import d'un fichier Markdown le fait de lui-même.",
+    params: DOC_NODE_ID,
+    ok: obj({ images: arr(ref('DocNode')), kept: int('Images laissées dans le texte.'), before: nullable(int()), after: nullable(int()) }),
+  },
+  {
     method: 'get',
     path: '/documentation/nodes/{id}/raw',
     tag: 'Espaces de documentation',

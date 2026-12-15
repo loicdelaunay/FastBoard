@@ -4,10 +4,11 @@ import { t } from '@/i18n';
 /**
  * Images dessinées pour l'assistant, à la demande du serveur pendant une réponse (le serveur ne dessine pas) : un
  * tableau blanc, entier ou une zone, d'après son aperçu SVG ; ou une image réduite (grande photo, SVG). Le résultat est
- * une image WebP (JPEG sinon) sur fond blanc, que tous les modèles avec vision savent lire.
+ * une image WebP (JPEG sinon) sur fond blanc, que tous les modèles avec vision savent lire. Et les schémas que
+ * l'assistant dessine en SVG pour les enregistrer dans la documentation (`drawSvg`).
  */
 
-function sourceOf(request: AiRenderRequest): { url: string; maxSide: number } {
+function sourceOf(request: Exclude<AiRenderRequest, { kind: 'svg' }>): { url: string; maxSide: number } {
   if (request.kind === 'image') return { url: aiImageUrl(request.source), maxSide: request.maxSide };
   const query = new URLSearchParams({ width: String(request.width) });
   if (request.region) for (const key of ['x', 'y', 'w', 'h'] as const) query.set(key, String(request.region[key]));
@@ -28,7 +29,50 @@ function encode(canvas: HTMLCanvasElement, quality: number): string {
   return webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/jpeg', quality);
 }
 
+/**
+ * Dessine un SVG écrit par l'assistant, pour l'enregistrer comme image : PNG de `width` pixels de large (WebP s'il est
+ * trop lourd), à la hauteur que donne sa `viewBox`. Chargé comme une image, le SVG n'exécute rien et ne charge rien.
+ */
+export async function drawSvg(svg: string, width: number, background: string | null): Promise<string> {
+  const parsed = new DOMParser().parseFromString(svg, 'image/svg+xml');
+  const root = parsed.documentElement;
+  if (root.localName !== 'svg' || parsed.getElementsByTagName('parsererror').length) throw new Error(t('Dessin SVG invalide.'));
+  const box = (root.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number);
+  const hasBox = box.length === 4 && box[2]! > 0 && box[3]! > 0;
+  const ownWidth = parseFloat(root.getAttribute('width') ?? '');
+  const ownHeight = parseFloat(root.getAttribute('height') ?? '');
+  // Dessiné en vectoriel à la taille voulue (net), d'après ses proportions.
+  if (!hasBox && ownWidth > 0 && ownHeight > 0) root.setAttribute('viewBox', `0 0 ${ownWidth} ${ownHeight}`);
+  const ratio = hasBox ? box[3]! / box[2]! : ownWidth > 0 && ownHeight > 0 ? ownHeight / ownWidth : 0.625;
+  const height = Math.max(1, Math.min(width * 4, Math.round(width * ratio)));
+  root.setAttribute('width', String(width));
+  root.setAttribute('height', String(height));
+  if (!root.getAttribute('xmlns')) root.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+  const objectUrl = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(root)], { type: 'image/svg+xml' }));
+  try {
+    const image = await load(objectUrl);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) throw new Error(t('Impossible de dessiner l’image dans ce navigateur.'));
+    if (background) {
+      context.fillStyle = background;
+      context.fillRect(0, 0, width, height);
+    }
+    context.drawImage(image, 0, 0, width, height);
+    const png = canvas.toDataURL('image/png');
+    if (png.length <= AI_LIMITS.imageChars) return png;
+    const webp = encode(canvas, 0.9);
+    if (webp.length <= AI_LIMITS.imageChars) return webp;
+    throw new Error(t('Image trop lourde pour l’assistant.'));
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
 export async function renderForAi(request: AiRenderRequest): Promise<string> {
+  if (request.kind === 'svg') return drawSvg(request.svg, request.width, request.background);
   const { url, maxSide } = sourceOf(request);
   const response = await fetch(url, { credentials: 'same-origin' });
   if (!response.ok) throw new Error(t('Image inaccessible ({status}).', { status: response.status }));

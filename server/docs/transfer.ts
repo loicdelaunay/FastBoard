@@ -8,6 +8,7 @@ import type { Actor, AppContext } from '../context.ts';
 import { nowIso } from '../db/database.ts';
 import { badRequest, notFound } from '../http/errors.ts';
 import { markDifferences, mergeThreeWay } from './merge.ts';
+import { storeEmbeddedImages } from './embedded.ts';
 import { deleteNode, findNodeByPath, listNodes, putImported, putImportedFolder, readBytes, readText, uniquePath, type NodeRow } from './store.ts';
 
 /**
@@ -304,14 +305,11 @@ export function applyImport(ctx: AppContext, actor: Actor, spaceId: number, impo
       continue;
     }
     if (entry.incoming === null) continue;
-    if (decision.action === 'both') {
-      const dot = entry.path.lastIndexOf('.');
-      putImported(ctx, actor, spaceId, uniquePath(ctx.db, spaceId, `${entry.path.slice(0, dot)} (import)${entry.path.slice(dot)}`), entry.incoming);
-    } else if (decision.action === 'incoming') {
-      putImported(ctx, actor, spaceId, entry.path, entry.incoming);
-    } else {
-      putImported(ctx, actor, spaceId, entry.path, decision.content ?? entry.merged ?? entry.incoming);
-    }
+    const dot = entry.path.lastIndexOf('.');
+    const target = decision.action === 'both' ? uniquePath(ctx.db, spaceId, `${entry.path.slice(0, dot)} (import)${entry.path.slice(dot)}`) : entry.path;
+    const data = decision.action === 'both' || decision.action === 'incoming' ? entry.incoming : (decision.content ?? entry.merged ?? entry.incoming);
+    // Images intégrées en base64 (export Markdown de Google Docs…) : rangées comme de vraies images de l'espace.
+    putImported(ctx, actor, spaceId, target, typeof data === 'string' ? storeEmbeddedImages(ctx, actor, spaceId, target, data).text : data);
     written += 1;
   }
   pending.delete(importId);

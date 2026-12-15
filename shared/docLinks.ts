@@ -240,7 +240,12 @@ export function attachmentMarkdown(notePath: string, filePath: string): string {
 
 /** Texte à insérer pour une image rangée dans `imagePath`, depuis la note `notePath`. */
 export function imageMarkdown(notePath: string, imagePath: string): string {
+  return `![${docBaseName(imagePath)}](${imageUrl(notePath, imagePath)})`;
+}
+
+/** Adresse d'une image de l'espace écrite dans une note : relative au dossier de la note quand elle y est rangée. */
+export function imageUrl(notePath: string, imagePath: string): string {
   const folder = docParent(notePath);
   const relative = folder && imagePath.startsWith(`${folder}/`) ? imagePath.slice(folder.length + 1) : imagePath;
-  return `![${docBaseName(imagePath)}](${encodePath(relative)})`;
+  return encodePath(relative);
 }

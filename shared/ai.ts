@@ -262,7 +262,9 @@ export interface AiBoardRegion {
 /** Image demandée au panneau pendant une réponse : vue d'un tableau (entier ou une zone), ou image réduite. */
 export type AiRenderRequest =
   | { kind: 'board'; boardId: number; region: AiBoardRegion | null; width: number }
-  | { kind: 'image'; source: AiImageSource; maxSide: number };
+  | { kind: 'image'; source: AiImageSource; maxSide: number }
+  /** Image dessinée par l'assistant (schéma en SVG), à enregistrer : PNG de `width` pixels de large, fond transparent sans `background`. */
+  | { kind: 'svg'; svg: string; width: number; background: string | null };
 
 /** Adresse (dans l'application) d'une image lisible par l'assistant. */
 export function aiImageUrl(source: AiImageSource): string {
@@ -313,7 +315,17 @@ export type AiChangeAction =
   /** Éléments d'un tableau blanc : `before` (absents s'ils sont ajoutés) devient `after` (absents s'ils sont retirés). */
   | { kind: 'board.elements'; boardId: number; before: BoardElement[]; after: BoardElement[] }
   | { kind: 'board.create'; spaceId: number; path: string; elements: BoardElement[]; nodeId: number | null }
-  | { kind: 'test.create'; spaceId: number; path: string; procedure: TestProcedure; nodeId: number | null };
+  | { kind: 'test.create'; spaceId: number; path: string; procedure: TestProcedure; nodeId: number | null }
+  /**
+   * Images intégrées d'une note (base64) rangées comme de vraies images : `imageIds` les images créées, `before` et
+   * `after` les versions de la note autour du changement (pour l'annuler).
+   */
+  | { kind: 'doc.images'; nodeId: number; imageIds: number[]; before: number | null; after: number | null }
+  /**
+   * Image créée dans un espace de documentation, dans le dossier des images de `folder` : dessinée d'après un SVG écrit
+   * par l'assistant, ou copiée d'une image lisible (`source`).
+   */
+  | { kind: 'doc.image'; spaceId: number; folder: string; name: string; svg: string | null; width: number; background: string | null; source: AiImageSource | null; nodeId: number | null; path: string | null };
 
 /** Une modification faite (ou proposée) par l'assistant, telle qu'affichée dans le panneau. */
 export interface AiChangeDTO {
@@ -377,6 +389,10 @@ export const AI_LIMITS = {
   renderSide: 1568,
   /** Délai laissé au panneau pour dessiner une image demandée. */
   renderTimeoutSeconds: 45,
+  /** SVG d'une image dessinée par l'assistant (en caractères), et largeur de l'image enregistrée (en pixels). */
+  svgChars: 100_000,
+  drawWidth: 1200,
+  drawWidthMax: 2400,
   /** Éléments ajoutés à la main au contexte. */
   contextItems: 12,
   /** Taille maximale d'une image jointe (URL data, en caractères). */

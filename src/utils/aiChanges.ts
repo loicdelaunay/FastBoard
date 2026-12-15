@@ -1,8 +1,9 @@
-import type { AiChangeAction } from '@shared/ai';
+import { aiImageUrl, type AiChangeAction } from '@shared/ai';
 import type { BoardElement } from '@shared/boards';
-import { replacePassage } from '@shared/docDiff';
+import { changedPassage, replacePassage } from '@shared/docDiff';
 import { api } from '@/api';
 import { t } from '@/i18n';
+import { drawSvg } from '@/utils/aiRender';
 
 /** Conversation enregistrée avant la version 2 : ses sous-tâches n'existent plus. */
 const OUTDATED = () => t('Cette modification date d’une version précédente : elle ne peut plus être rejouée.');
@@ -63,9 +64,44 @@ export async function performChange(action: AiChangeAction): Promise<AiChangeAct
       const { node } = await api.testCreateNode(action.spaceId, { path: action.path, kind: 'procedure', procedure: action.procedure });
       return { ...action, nodeId: node.id };
     }
+    case 'doc.images': {
+      const result = await api.docExtractImages(action.nodeId);
+      if (!result.images.length) throw new Error(t('Aucune image intégrée à ranger dans cette note.'));
+      return { ...action, imageIds: result.images.map((image) => image.id), before: result.before, after: result.after };
+    }
+    case 'doc.image': {
+      const { node } = await api.docUploadImage(action.spaceId, action.folder, await imageFile(action));
+      return { ...action, nodeId: node.id, path: node.path };
+    }
     default:
       throw new Error(OUTDATED());
   }
+}
+
+/** L'image d'une modification `doc.image` : le SVG de l'assistant dessiné à nouveau, ou l'image copiée. */
+async function imageFile(action: Extract<AiChangeAction, { kind: 'doc.image' }>): Promise<File> {
+  let blob: Blob;
+  if (action.svg) {
+    blob = await (await fetch(await drawSvg(action.svg, action.width, action.background))).blob();
+  } else if (action.source) {
+    const response = await fetch(aiImageUrl(action.source), { credentials: 'same-origin' });
+    if (!response.ok) throw new Error(t('Image inaccessible ({status}).', { status: response.status }));
+    blob = await response.blob();
+  } else {
+    throw new Error(OUTDATED());
+  }
+  const extension = blob.type === 'image/jpeg' ? 'jpg' : (blob.type.split('/')[1] ?? 'png');
+  return new File([blob], `${action.name}.${extension}`, { type: blob.type });
+}
+
+/** Remet le texte d'avant le rangement des images intégrées, si la note n'a pas changé à cet endroit depuis. */
+async function restoreEmbedded(action: Extract<AiChangeAction, { kind: 'doc.images' }>): Promise<void> {
+  if (action.before === null || action.after === null) return;
+  const [{ content }, before, after] = await Promise.all([api.docNode(action.nodeId), api.docVersion(action.before), api.docVersion(action.after)]);
+  const passage = changedPassage(after.content, before.content);
+  const next = replacePassage(content ?? '', passage.before, passage.after);
+  if (next === null) throw new Error(t('La note a changé depuis : rétablissez la version précédente depuis son historique.'));
+  await api.docSetContent(action.nodeId, next);
 }
 
 /** Passe un tableau de `from` à `to` sans toucher à ses autres éléments. */
@@ -109,6 +145,14 @@ export async function undoChange(action: AiChangeAction): Promise<AiChangeAction
     case 'test.create':
       if (action.nodeId) await api.testDeleteNode(action.nodeId);
       return { ...action, nodeId: null };
+    case 'doc.images':
+      await restoreEmbedded(action);
+      // Les images créées partent dans la corbeille : la note ne les montre plus.
+      for (const id of action.imageIds) await api.docDeleteNode(id).catch(() => undefined);
+      return { ...action, imageIds: [], before: null, after: null };
+    case 'doc.image':
+      if (action.nodeId) await api.docDeleteNode(action.nodeId);
+      return { ...action, nodeId: null, path: null };
     default:
       throw new Error(OUTDATED());
   }

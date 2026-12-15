@@ -835,6 +835,76 @@ describe('assistant IA', () => {
       assert.equal((await bob.request('POST', '/api/ai/renders/pas-un-id', { image: DRAWN })).status, 400);
     });
 
+    it('abrège les images intégrées d’une note, les range comme de vraies images et refuse de les écrire abrégées', async () => {
+      const spaceId = (await bob.post('/api/documentation/spaces', { name: 'Import Google Docs' })).body.space.id as number;
+      const base64 = PNG.toString('base64');
+      const webp = DRAWN.slice(DRAWN.indexOf(',') + 1);
+      const content = `# Procédure\n\nAvant ![][image1] après.\n\n![Écran d’accueil](data:image/webp;base64,${webp})\n\n[image1]: <data:image/png;base64,${base64}>\n`;
+      const note = (await bob.post(`/api/documentation/spaces/${spaceId}/nodes`, { path: 'Procédure', content })).body.node.id as number;
+
+      await chat(bob, `outil:read_doc {"note":${note}}`, {}, true);
+      const read = toolOutput();
+      assert.ok(!read.content.includes(base64) && read.content.includes('[image1]: <data:image/png;base64,⟦1 Ko, image abrégée⟧>'), 'le base64 est abrégé');
+      assert.equal(read.embeddedImages, 2);
+      assert.match(read.hint, /extract_doc_images/);
+
+      await chat(bob, `outil:rewrite_doc ${JSON.stringify({ note, content: '# Procédure\n\nRemaniée.' })}`, {}, true);
+      assert.match(toolOutput().error, /extract_doc_images/, 'réécrire perdrait les images');
+      await chat(bob, `outil:edit_doc ${JSON.stringify({ note, old: '[image1]: <data:image/png;base64,⟦1 Ko, image abrégée⟧>', new: '' })}`, {}, true);
+      assert.match(toolOutput().error, /image abrégée/);
+
+      const proposed = changesOf(events((await chat(bob, `outil:extract_doc_images {"note":${note}}`, {}, true, { writeMode: 'propose' })).body));
+      assert.equal(proposed[0]?.state, 'pending');
+      assert.deepEqual(proposed[0]?.action, { kind: 'doc.images', nodeId: note, imageIds: [], before: null, after: null });
+      assert.equal((await bob.get(`/api/documentation/nodes/${note}`)).body.content, content, 'une proposition n’écrit rien');
+
+      const [change] = changesOf(events((await chat(bob, `outil:extract_doc_images {"note":${note}}`, {}, true)).body));
+      assert.equal(change?.state, 'applied');
+      assert.ok(change?.action.kind === 'doc.images' && change.action.imageIds.length === 2 && change.action.before && change.action.after);
+      assert.deepEqual(change.diff, [{ field: 'docImages', from: '2', to: 'Pictures' }]);
+      assert.deepEqual(toolOutput().images.map((image: { path: string }) => image.path), ['Pictures/Procédure 1.png', 'Pictures/Écran d’accueil.webp']);
+      const now = (await bob.get(`/api/documentation/nodes/${note}`)).body.content as string;
+      assert.equal(now, `# Procédure\n\nAvant ![](Pictures/Proc%C3%A9dure%201.png) après.\n\n![Écran d’accueil](Pictures/%C3%89cran%20d%E2%80%99accueil.webp)\n`);
+      assert.equal((await bob.get(`/api/documentation/versions/${change.action.before}`)).body.content, content, 'la version d’avant permet d’annuler');
+
+      await chat(bob, `outil:extract_doc_images {"note":${note}}`, {}, true);
+      assert.equal(toolOutput().extracted, 0, 'plus rien à ranger');
+      await chat(vera, `outil:extract_doc_images {"note":${note}}`, {}, true);
+      assert.ok(toolOutput().error, 'hors de l’espace, rien');
+    });
+
+    it('crée une image d’après un SVG dessiné par le panneau, ou copiée d’une image lisible', async () => {
+      const spaceId = (await bob.post('/api/documentation/spaces', { name: 'Schémas' })).body.space.id as number;
+      const note = (await bob.post(`/api/documentation/spaces/${spaceId}/nodes`, { path: 'Réseau/Architecture', content: '# Architecture\n' })).body.node.id as number;
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><rect x="10" y="10" width="80" height="40" fill="#3b82f6"/></svg>';
+      const model = `${providerId}:modele-test`;
+
+      await chat(bob, 'Bonjour', {}, true);
+      assert.ok(toolNames().includes('extract_doc_images') && toolNames().includes('create_doc_image'));
+      await chat(bob, 'Bonjour');
+      assert.ok(!toolNames().includes('create_doc_image'), 'en lecture seule, pas d’outil d’écriture');
+
+      const { stream, renders } = await chatDrawing(bob, `outil:create_doc_image ${JSON.stringify({ note, name: 'Schéma réseau', svg, background: '#ffffff' })}`, {}, () => `data:image/png;base64,${PNG.toString('base64')}`, { allowWrite: true, model });
+      assert.deepEqual(renders, [{ kind: 'svg', svg, width: 1200, background: '#ffffff' }], 'le panneau dessine, même pour un modèle sans vision');
+      const [change] = changesOf(stream);
+      assert.ok(change?.action.kind === 'doc.image' && change.action.nodeId && change.action.svg === svg);
+      assert.equal(change.action.path, 'Réseau/Pictures/Schéma réseau.png');
+      assert.equal(toolOutput().markdown, '![Schéma réseau](Pictures/Sch%C3%A9ma%20r%C3%A9seau.png)');
+      const drawn = await fetch(`${app.base}/api/documentation/nodes/${change.action.nodeId}/raw`, { headers: { Cookie: bob.cookie } });
+      assert.deepEqual(Buffer.from(await drawn.arrayBuffer()), PNG);
+
+      const copied = changesOf(events((await chat(bob, `outil:create_doc_image ${JSON.stringify({ note, name: 'Capture du ticket', source: `attachment:${attachmentId}` })}`, {}, true)).body))[0];
+      assert.ok(copied?.action.kind === 'doc.image' && copied.action.path === 'Réseau/Pictures/Capture du ticket.png');
+      assert.deepEqual(copied.action.source, { kind: 'attachment', id: attachmentId });
+
+      await chat(bob, `outil:create_doc_image ${JSON.stringify({ note, name: 'x', svg })}`, {}, true);
+      assert.match(toolOutput().error, /panneau/, 'sans panneau pour dessiner, pas de SVG');
+      await chat(bob, `outil:create_doc_image ${JSON.stringify({ note, name: 'x', svg, source: `doc:${imageId}` })}`, {}, true);
+      assert.match(toolOutput().error, /soit un SVG/);
+      await chat(bob, `outil:create_doc_image ${JSON.stringify({ note, name: 'x', svg: '<script>alert(1)</script>' })}`, {}, true, { canRender: true });
+      assert.match(toolOutput().error, /balise <svg>/);
+    });
+
     it('dessine une zone d’un tableau en SVG, à la largeur demandée', async () => {
       const svg = String((await bob.get(`/api/boards/nodes/${boardId}/preview?x=68&y=18&w=264&h=164&width=900`)).body);
       assert.match(svg, /viewBox="68 18 264 164" width="900"/);

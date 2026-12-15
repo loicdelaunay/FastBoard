@@ -15,6 +15,7 @@ import type { MenuItem } from 'primevue/menuitem';
 import { citedLinesFromQuery, linesLabel, linesParam, versionFromQuery } from '@shared/citations';
 import type { DocCommentDTO, DocQuote } from '@shared/docComments';
 import { docBaseName, docNodeIcon, docParent, docTitle, type DocLinksDTO, type DocNodeDTO, type DocVersionDTO, type DocVersionFileDTO } from '@shared/docs';
+import { hasEmbeddedImages } from '@shared/embeddedImages';
 import { docOutline } from '@shared/docOutline';
 import { searchHasMarkdown } from '@shared/noteSearch';
 import { applyDocTemplate, DOC_TEMPLATE_VARIABLES } from '@shared/docTemplates';
@@ -1120,6 +1121,27 @@ async function exportPdf(node: DocNodeDTO): Promise<void> {
 
 // --- Note : menu « ⋯ » ---
 const noteMenu = ref<InstanceType<typeof Menu> | null>(null);
+// --- Images intégrées en base64 (export Markdown de Google Docs…) : rangées comme de vraies images de l'espace ---
+const embedBusy = ref(false);
+
+async function extractImages(node: DocNodeDTO): Promise<void> {
+  if (embedBusy.value) return;
+  embedBusy.value = true;
+  try {
+    const { images, kept } = await api.docExtractImages(node.id);
+    if (images.length) {
+      const folder = docParent(images[0]!.path);
+      notify('success', images.length > 1 ? t('{n} images extraites', { n: images.length }) : t('1 image extraite'), t('Rangées dans « {folder} » : la note les montre par leur chemin.', { folder }));
+    }
+    if (kept) notify('warn', t('Images laissées dans le texte'), t('{n} image(s) en SVG, illisible(s) ou de plus de 10 Mo.', { n: kept }));
+    if (!images.length && !kept) notify('info', t('Aucune image intégrée'), t('Cette note ne contient plus d’image en base64.'));
+  } catch (error) {
+    notifyError(error, t('Extraction impossible'));
+  } finally {
+    embedBusy.value = false;
+  }
+}
+
 const noteMenuItems = computed<MenuItem[]>(() => {
   const node = selected.value;
   if (!node) return [];
@@ -1145,6 +1167,9 @@ const noteMenuItems = computed<MenuItem[]>(() => {
     { label: t('Exporter en .md'), icon: 'pi pi-download', command: () => exportNode(node) },
     ...(node.kind === 'markdown' ? [{ label: t('Exporter en PDF'), icon: 'pi pi-file-pdf', disabled: pdfBusy.value, command: () => void exportPdf(node) }] : []),
     ...(store.canEdit ? [{ label: t('Importer un .md'), icon: 'pi pi-upload', command: () => askImport(node) }] : []),
+    ...(canWrite.value && node.kind === 'markdown' && session.value?.nodeId === node.id && hasEmbeddedImages(content.value)
+      ? [{ label: t('Extraire les images intégrées'), icon: 'pi pi-images', disabled: embedBusy.value, command: () => void extractImages(node) }]
+      : []),
     ...(store.canEdit ? [{ separator: true }, { label: t('Renommer'), icon: 'pi pi-pencil', command: () => askRename(node) }, { label: t('Supprimer'), icon: 'pi pi-trash', command: () => askRemove(node) }] : []),
   ];
 });

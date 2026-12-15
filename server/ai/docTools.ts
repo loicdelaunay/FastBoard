@@ -2,6 +2,7 @@ import { numberLines, withoutLineNumbers } from '../../shared/ai.ts';
 import { changedPassage } from '../../shared/docDiff.ts';
 import { docTitle, DOC_LIMITS, normalizeDocPath, withMarkdownExtension, type DocRole } from '../../shared/docs.ts';
 import { docOutline } from '../../shared/docOutline.ts';
+import { countEmbeddedImages, elideEmbeddedImages, ELIDED_IMAGE } from '../../shared/embeddedImages.ts';
 import { applyDocTemplate } from '../../shared/docTemplates.ts';
 import { listComments } from '../docs/comments.ts';
 import { authorNames, createNode, findNodeByPath, isTextNode, listNodes, listSpaces, listTemplates, readText, requireNode, requireSpace, writeContent, type NodeRow } from '../docs/store.ts';
@@ -17,7 +18,7 @@ const READ_CHARS = 20_000;
 const CHANGE_CHARS = 300_000;
 const FILES_LISTED = 500;
 
-const NOTE_PROPERTIES = {
+export const NOTE_PROPERTIES = {
   note: { oneOf: [{ type: 'integer' }, { type: 'string' }], description: 'Identifiant de la note (ou d’un modèle), ou son chemin dans l’espace (avec spaceId).' },
   spaceId: { type: 'integer', description: 'Espace de la note, si elle est donnée par son chemin.' },
 };
@@ -41,11 +42,18 @@ export function findNote(tool: ToolContext, args: Record<string, unknown>, minim
   return node;
 }
 
-function requireWrite(tool: ToolContext): void {
+export function requireWrite(tool: ToolContext): void {
   if (!tool.allowWrite) throw forbidden("Modifications désactivées : la personne doit cocher « Autoriser les modifications » dans le panneau de l'assistant.");
 }
 
 export const noteText = (tool: ToolContext, node: NodeRow): string => tool.ctx.docRooms.currentText(node.id) ?? readText(tool.ctx, node);
+
+const ELIDED_REFUSED = 'Ce texte contient une image abrégée (« ⟦… image abrégée⟧ ») : appelez d’abord extract_doc_images pour ranger les images intégrées de la note, relisez-la, puis modifiez-la.';
+
+/** Refuse d'écrire une image abrégée par read_doc à la place de son contenu. */
+function refuseElided(...texts: string[]): void {
+  if (texts.some((text) => ELIDED_IMAGE.test(text))) throw badRequest(ELIDED_REFUSED);
+}
 
 /** Modifie (ou propose de modifier) une note, en gardant le passage touché pour pouvoir annuler. */
 function changeNote(tool: ToolContext, node: NodeRow, next: string) {
@@ -105,7 +113,10 @@ export const DOC_TOOLS: ToolDefinition[] = [
     label: (args) => `Lecture de ${String(args.note)}`,
     run: (tool, args) => {
       const node = findNote(tool, args);
-      const text = noteText(tool, node);
+      const full = noteText(tool, node);
+      const embedded = countEmbeddedImages(full);
+      // Le base64 des images intégrées (des centaines de milliers de caractères) est abrégé : il ne dit rien au modèle.
+      const text = embedded ? elideEmbeddedImages(full) : full;
       const offset = Math.max(0, Number(args.offset) || 0);
       const end = offset + READ_CHARS;
       // Numéro de la première ligne lue : celles d'avant, plus une.
@@ -125,6 +136,14 @@ export const DOC_TOOLS: ToolDefinition[] = [
           .filter((comment) => !comment.resolvedAt)
           .slice(-20)
           .map((comment) => ({ quote: comment.quote || undefined, body: clip(comment.body, 500) })),
+        ...(embedded
+          ? {
+              embeddedImages: embedded,
+              hint: tool.allowWrite
+                ? 'Images intégrées en base64 (abrégées ici) : « extract_doc_images » en fait de vraies images de l’espace. Fais-le avant de remanier la note.'
+                : 'Images intégrées en base64 (abrégées ici) : pour les ranger comme de vraies images, il faut cocher « Autoriser les modifications ».',
+            }
+          : {}),
       };
     },
   },
@@ -201,6 +220,7 @@ ${content}` : base;
       const text = noteText(tool, node);
       // Des numéros de ligne recopiés de read_doc ne font pas partie du texte.
       const raw = String(args.old ?? '');
+      refuseElided(raw, String(args.new ?? ''));
       const old = text.includes(raw) ? raw : withoutLineNumbers(raw);
       if (!old) throw badRequest('old est vide.');
       const index = text.indexOf(old);
@@ -220,6 +240,9 @@ ${content}` : base;
       requireWrite(tool);
       const node = findNote(tool, args, 'editor');
       if (typeof args.content !== 'string') throw badRequest('content est obligatoire.');
+      // Réécrire une note aux images intégrées les perdrait (le modèle n'en lit qu'une version abrégée).
+      if (countEmbeddedImages(noteText(tool, node))) throw badRequest('Cette note contient des images intégrées en base64 : appelez d’abord extract_doc_images pour les ranger comme de vraies images, relisez-la, puis réécrivez-la.');
+      refuseElided(args.content);
       return changeNote(tool, node, withoutLineNumbers(args.content));
     },
   },

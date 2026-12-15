@@ -62,6 +62,7 @@ import { contentDisposition } from '../services/attachments.ts';
 import { forgetRagSources, setRagScope } from '../rag/index.ts';
 import { docVersionFile, docVersionFiles } from '../docs/frozen.ts';
 import { forkDocVersion, restoreDocVersion, searchDocTags, tagDocVersion } from '../docs/tags.ts';
+import { extractNoteImages } from '../docs/embedded.ts';
 import { readReactions, toggleReaction } from '../services/reactions.ts';
 
 function decodedName(raw: string | undefined): string {
@@ -365,6 +366,12 @@ export function documentationRouter(ctx: AppContext): Router {
     const node = activeNote(res, idParam(req.params.id), 'editor');
     writeContent(ctx, actorOf(req, res), node, parse(docContentSchema, req.body).content, 'api');
     res.json({ ok: true });
+  });
+
+  // Images intégrées en base64 (export Markdown de Google Docs…) : rangées comme de vraies images, la note les montre par leur chemin.
+  router.post('/documentation/nodes/:id/extract-images', (req, res) => {
+    const node = activeNote(res, idParam(req.params.id), 'editor');
+    res.json(extractNoteImages(ctx, actorOf(req, res), node, 'api'));
   });
 
   router.get('/documentation/nodes/:id/raw', (req, res) => {

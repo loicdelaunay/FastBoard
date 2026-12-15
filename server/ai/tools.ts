@@ -13,6 +13,7 @@ import { createPart, requirePart, updatePart } from '../services/parts.ts';
 import { createTicket, foldText, getTicketDTO, listTicketDTOs, moveTicket, requireTicket, ticketKeyOf, updateTicket } from '../services/tickets.ts';
 import { BOARD_TOOLS } from './boardTools.ts';
 import { DOC_TOOLS } from './docTools.ts';
+import { DOC_IMAGE_TOOLS } from './docImageTools.ts';
 import { TEST_TOOLS } from './testTools.ts';
 import { RAG_TOOLS } from './ragTools.ts';
 import { VISION_TOOLS } from './visionTools.ts';
@@ -589,6 +590,7 @@ export const TOOLS: ToolDefinition[] = [
     },
   },
   ...DOC_TOOLS,
+  ...DOC_IMAGE_TOOLS,
   ...RAG_TOOLS,
   ...BOARD_TOOLS,
   ...TEST_TOOLS,

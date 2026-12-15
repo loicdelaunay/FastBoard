@@ -20,6 +20,8 @@ export interface ToolContext {
   vision: boolean;
   /** Demande une image au panneau (vue d'un tableau, image réduite) ; `null` : il ne sait pas en dessiner. */
   render: ((request: AiRenderRequest) => Promise<string>) | null;
+  /** Fait dessiner au panneau une image à enregistrer (SVG écrit par l'assistant), même sans vision ; `null` : il ne sait pas. */
+  draw: ((request: AiRenderRequest) => Promise<string>) | null;
   /** Montre une image au modèle : elle suit les résultats des outils, dans un message à part. */
   attach: (label: string, image: string) => void;
   /** Images regardées pendant cette réponse (bornées par `AI_LIMITS.viewsPerAnswer`). */

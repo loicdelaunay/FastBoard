@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.70.0';
+export const APP_VERSION = '2.71.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,14 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.71.0',
+    date: '2026-12-15',
+    changes: [
+      { category: 'Nouveauté', text: "Assistant IA, avec « Autoriser les modifications » : il range les images intégrées en base64 d’une note (export Markdown de Google Docs ou de Word) comme de vraies images de l’espace avant de la remanier, et crée des images pour les notes : schéma qu’il dessine, ou copie d’une capture d’un ticket, d’une note ou d’un tableau." },
+      { category: 'Amélioration', text: "Documentation : l’import d’un fichier Markdown range ses images intégrées en base64 dans le dossier des images, et le menu ⋯ d’une note qui en contient propose « Extraire les images intégrées »." },
+    ],
+  },
   {
     version: '2.70.0',
     date: '2026-12-14',

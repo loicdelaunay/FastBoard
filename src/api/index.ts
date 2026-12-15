@@ -623,6 +623,8 @@ export const api = {
   wikiSearch: (slug: string, q: string) => http<{ results: WikiSearchHitDTO[] }>('GET', `/wiki/${encodeURIComponent(slug)}/search?q=${encodeURIComponent(q)}`, { silent401: true }),
   wikiPage: (slug: string, nodeId: number) => http<WikiPageDTO>('GET', `/wiki/${encodeURIComponent(slug)}/pages/${nodeId}`, { silent401: true }),
   docSetContent: (nodeId: number, content: string) => http<{ ok: true }>('PUT', `/documentation/nodes/${nodeId}/content`, { body: { content } }),
+  docExtractImages: (nodeId: number) =>
+    http<{ images: DocNodeDTO[]; kept: number; before: number | null; after: number | null }>('POST', `/documentation/nodes/${nodeId}/extract-images`),
   docMoveNode: (nodeId: number, path: string) => http<{ node: DocNodeDTO }>('PATCH', `/documentation/nodes/${nodeId}`, { body: { path } }),
   /** Vers un autre espace (à sa racine, ou dans `folder`). */
   docMoveToSpace: (nodeIds: number[], spaceId: number, folder = '') => http<{ nodes: DocNodeDTO[] }>('POST', '/documentation/nodes/move', { body: { nodeIds, spaceId, folder } }),

@@ -6,6 +6,7 @@ import type { AppContext } from '../context.ts';
 import { nowIso, type Db } from '../db/database.ts';
 import { readBoardElements } from '../boards/store.ts';
 import { readText } from '../docs/store.ts';
+import { elideEmbeddedImages } from '../../shared/embeddedImages.ts';
 import { readSetting, writeSetting } from '../services/appSettings.ts';
 import { listComments } from '../services/comments.ts';
 import { listTicketDTOs, ticketKeyOf } from '../services/tickets.ts';
@@ -149,7 +150,8 @@ function collectSources(ctx: AppContext, config: RagConfig): Source[] {
     for (const note of notes) {
       const text = readText(ctx, note);
       const title = docTitle(note.path);
-      sources.push({ kind: 'doc', id: note.id, containerId: spaceId, hash: hashOf(note.path, text), chunks: () => docChunks(title, text, config.chunkChars) });
+      // Le base64 des images intégrées ne dit rien : il est abrégé avant d'être découpé.
+      sources.push({ kind: 'doc', id: note.id, containerId: spaceId, hash: hashOf(note.path, text), chunks: () => docChunks(title, elideEmbeddedImages(text), config.chunkChars) });
     }
   }
   for (const spaceId of ragScopeIds(db, 'boards')) {

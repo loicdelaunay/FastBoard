@@ -41,7 +41,7 @@ function noteImages(tool: ToolContext, args: Record<string, unknown>): Record<st
     if (/^https?:/i.test(target)) {
       images.push({ url: target, ...(alt ? { alt } : {}), readable: false, why: 'image d’un autre site : non lisible par l’assistant' });
     } else if (/^data:/i.test(target)) {
-      images.push({ inline: true, ...(alt ? { alt } : {}), readable: false, why: 'image écrite dans le texte' });
+      images.push({ inline: true, ...(alt ? { alt } : {}), readable: false, why: 'image intégrée au texte (base64) : « extract_doc_images » en fait une vraie image de l’espace' });
     } else {
       const found = resolveDocLink(nodes, node.path, target);
       if (found?.kind === 'image') images.push(imageEntry({ source: { kind: 'doc', id: found.id }, name: docBaseName(found.path) }, { path: found.path, ...(alt ? { alt } : {}) }));

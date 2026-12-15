@@ -51,6 +51,8 @@ const FIELD_LABELS = computed<Record<string, string>>(() => ({
   link: t('Dépendance'),
   doc: t('Texte de la note'),
   docPath: t('Note'),
+  docImages: t('Images intégrées'),
+  docImage: t('Image'),
 }));
 
 const STATE = computed<Record<AiChangeDTO['state'], { label: string; icon: string }>>(() => ({
