@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.75.0';
+export const APP_VERSION = '2.76.0';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,16 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.76.0',
+    date: '2026-12-16',
+    changes: [
+      {
+        category: 'Amélioration',
+        text: 'Dans les notes, les descriptions de tickets et les commentaires, Ctrl + K ouvre la recherche globale et Ctrl + Alt + K insère un lien.',
+      },
+    ],
+  },
   {
     version: '2.75.0',
     date: '2026-12-15',

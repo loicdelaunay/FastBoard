@@ -12,6 +12,7 @@ import UserAvatar from '@/components/common/UserAvatar.vue';
 import { useAppStore } from '@/stores/app';
 import { useDocsStore } from '@/stores/docs';
 import { useUiStore } from '@/stores/ui';
+import { isSearchShortcut } from '@/utils/shortcuts';
 
 /**
  * Recherche générale en palette, au centre de l'écran un peu en hauteur : projets, tickets, documents, tableaux blancs,
@@ -148,6 +149,15 @@ function close(): void {
   ui.searchOpen = false;
 }
 
+/** Une fenêtre de ticket qui termine son ouverture peut reprendre le focus derrière la palette. */
+function keepFocus(event: FocusEvent): void {
+  const palette = event.currentTarget as HTMLElement;
+  if (!(event.relatedTarget instanceof Node) || palette.contains(event.relatedTarget)) return;
+  void nextTick(() => {
+    if (ui.searchOpen && !palette.contains(document.activeElement)) input.value?.focus();
+  });
+}
+
 function choose(hit: Hit | undefined): void {
   if (hit) hit.go();
   else if (query.value.trim()) {
@@ -189,26 +199,38 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
-/** Ctrl + K (ou « / » hors d'un champ) ouvre la palette de partout. */
-function onGlobalKey(event: KeyboardEvent): void {
-  const target = event.target as HTMLElement | null;
-  const typing = target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
-  // « / » déjà pris par la page (l'ajout rapide d'un tableau blanc) : elle garde la main.
-  if (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') || (event.key === '/' && !typing && !event.defaultPrevented)) {
-    event.preventDefault();
-    ui.searchOpen = true;
-  }
+/** Ctrl + K ouvre la palette de partout, même depuis un éditeur ou un champ qui bloque la propagation. */
+function onSearchShortcut(event: KeyboardEvent): void {
+  if (!isSearchShortcut(event)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  ui.searchOpen = true;
 }
 
-onMounted(() => window.addEventListener('keydown', onGlobalKey));
-onBeforeUnmount(() => window.removeEventListener('keydown', onGlobalKey));
+/** « / » laisse la priorité aux champs de saisie et à la page (ajout rapide sur un tableau blanc). */
+function onSlash(event: KeyboardEvent): void {
+  if (event.key !== '/' || event.defaultPrevented) return;
+  const target = event.target as HTMLElement | null;
+  if (target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))) return;
+  event.preventDefault();
+  ui.searchOpen = true;
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onSearchShortcut, true);
+  window.addEventListener('keydown', onSlash);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onSearchShortcut, true);
+  window.removeEventListener('keydown', onSlash);
+});
 </script>
 
 <template>
   <Teleport to="body">
     <Transition name="palette">
       <div v-if="ui.searchOpen" class="palette-mask" @mousedown.self="close">
-        <div class="palette" role="dialog" aria-modal="true" :aria-label="$t('Recherche')">
+        <div class="palette" role="dialog" aria-modal="true" :aria-label="$t('Recherche')" @focusout="keepFocus">
           <label class="box">
             <i class="pi" :class="loading ? 'pi-spin pi-spinner' : 'pi-search'" aria-hidden="true"></i>
             <input

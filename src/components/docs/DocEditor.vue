@@ -626,6 +626,7 @@ function runTool(tool: DocTool): void {
 }
 
 const shortcut = (label: string): Command => (editor) => {
+  if (editor.state.readOnly) return false;
   inlineTools().find((tool) => tool.label === label)?.run(editor);
   return true;
 };
@@ -1179,7 +1180,7 @@ onMounted(() => {
         keymap.of([
           { key: 'Mod-b', run: shortcut(t('Gras')) },
           { key: 'Mod-i', run: shortcut(t('Italique')) },
-          { key: 'Mod-k', run: shortcut(t('Lien')), stopPropagation: true },
+          { key: 'Ctrl-Alt-k', run: shortcut(t('Lien')), stopPropagation: true },
           ...yUndoManagerKeymap,
           ...closeBracketsKeymap,
           ...defaultKeymap,

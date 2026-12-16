@@ -113,7 +113,7 @@ Jeu de données de démonstration (facultatif) : `npm run seed:demo` crée 4 uti
 
 **Clic droit sur un ticket** — renommer, assignés, dates, priorité, livraison, colonne, ou déplacement vers un autre projet (nouvelle clé, listes reprises par leur nom). **Clic droit sur un projet** (page d'accueil) — export CSV ou JSON complet.
 
-**Recherche globale** — en haut à droite (`Ctrl+K`) : projets, tickets et utilisateurs, aperçu instantané et page « tous les résultats ». **Page utilisateur** : projets communs, tickets en cours, actions des 30 derniers jours.
+**Recherche globale** — `Ctrl+K` (`Cmd+K` sur Mac) ouvre la recherche, même en écrivant une note, une description de ticket ou un commentaire. Dans ces éditeurs, `Ctrl+Alt+K` (`Ctrl+Option+K` sur Mac) insère un lien autour du texte sélectionné. La recherche propose un aperçu instantané des projets, tickets et utilisateurs et une page « tous les résultats ». **Page utilisateur** : projets communs, tickets en cours, actions des 30 derniers jours.
 
 **Personnalisation et maintenance (administration)** — nom et logo de l'application (en-tête, page de connexion, onglet du navigateur) ; bandeau de maintenance à trois niveaux (information, perturbations, interruption), programmable, diffusé en direct à tous.
 
