@@ -6,7 +6,7 @@
  * traduction anglaise dans `src/i18n/en.c.ts`. Voir AGENTS.md.
  */
 
-export const APP_VERSION = '2.75.0';
+export const APP_VERSION = '2.75.1';
 
 export type ChangeCategory = 'Nouveauté' | 'Amélioration' | 'Correction' | 'Sécurité';
 
@@ -25,6 +25,13 @@ export interface ChangelogRelease {
 }
 
 export const CHANGELOG: ChangelogRelease[] = [
+  {
+    version: '2.75.1',
+    date: '2026-12-16',
+    changes: [
+      { category: 'Correction', text: 'Tickets : appuyer sur Échap pendant l’édition de la description enregistre désormais les modifications.' },
+    ],
+  },
   {
     version: '2.75.0',
     date: '2026-12-15',

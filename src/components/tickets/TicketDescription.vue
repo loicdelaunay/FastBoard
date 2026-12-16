@@ -44,13 +44,9 @@ function saveDraft(): void {
 }
 
 function commit(): void {
+  if (!editing.value) return;
   editing.value = false;
   saveDraft();
-}
-
-function cancel(): void {
-  draft.value = props.value;
-  editing.value = false;
 }
 
 function openFullscreen(): void {
@@ -107,9 +103,9 @@ function onViewDrop(event: DragEvent): void {
         maxlength="20000"
         :placeholder="$t('Contexte, critères d\'acceptation, liens utiles… (Markdown, @ pour mentionner)')"
         @blur="commit"
-        @escape="cancel"
+        @escape="commit"
       />
-      <small class="muted hint">{{ $t('Markdown comme dans la documentation : **gras**, ==surlignage==, listes, tableaux, `code`, $formule$, ```mermaid, encadrés > [!note], propriétés --- en tête. Échap annule, cliquer ailleurs enregistre.') }}<template v-if="canAttachHere">{{ ` ${$t('Collez ou glissez une image pour l’insérer au curseur.')}` }}</template></small>
+      <small class="muted hint">{{ $t('Markdown comme dans la documentation : **gras**, ==surlignage==, listes, tableaux, `code`, $formule$, ```mermaid, encadrés > [!note], propriétés --- en tête. Pour enregistrer, appuyez sur Échap ou cliquez ailleurs.') }}<template v-if="canAttachHere">{{ ` ${$t('Collez ou glissez une image pour l’insérer au curseur.')}` }}</template></small>
     </template>
     <div
       v-else
@@ -138,7 +134,7 @@ function onViewDrop(event: DragEvent): void {
       @hide="closeFullscreen"
     >
       <div class="split" :class="{ single: !editable }">
-        <MarkdownEditor v-if="editable" ref="bigEditor" v-model="draft" :images="editable ? images : undefined" maxlength="20000" class="big-editor" :placeholder="$t('Markdown, @ pour mentionner')" @escape="fullscreen = false" />
+        <MarkdownEditor v-if="editable" ref="bigEditor" v-model="draft" :images="editable ? images : undefined" maxlength="20000" class="big-editor" :placeholder="$t('Markdown, @ pour mentionner')" @escape="closeFullscreen" />
         <div class="preview">
           <DocPreview v-if="draft.trim()" :text="draft" :nodes="[]" note-path="" :users="[]" obsidian standalone :fold-key="foldKey" />
           <p v-else class="muted">{{ $t('Aucune description.') }}</p>
