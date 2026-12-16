@@ -51,7 +51,7 @@
     "swagger-ui-dist": "^5.33.2",
     "vue": "^3.5.44",
     "vue-router": "^4.6.4",
-    "ws": "^8.22.0",
+    "ws": "^8.23.0",
     "y-codemirror.next": "^0.3.6",
     "y-protocols": "^1.0.7",
     "yjs": "^13.6.33",
